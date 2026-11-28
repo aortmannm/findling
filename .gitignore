@@ -1,0 +1,11 @@
+# Indexed data and offline bundles - private, never commit
+data/
+*.sqlite
+*.db
+.env
+# Machine-specific notes and scripts
+*.local.*
+CLAUDE.local.md
+__pycache__/
+node_modules/
+.venv/
