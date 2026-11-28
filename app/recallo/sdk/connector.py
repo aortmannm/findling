@@ -21,6 +21,11 @@ class ConnectorConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     poll_interval: int = Field(60, ge=5, description="Seconds between incremental syncs.")
+    webhook_secret: SecretStr | None = Field(
+        None,
+        description="Enables /api/v1/hooks/<source>; callers send it as X-Recallo-Secret "
+        "header or ?secret= query parameter.",
+    )
 
 
 class HttpConnectorConfig(ConnectorConfig):

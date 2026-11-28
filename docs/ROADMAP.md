@@ -11,7 +11,7 @@
 - [x] `tools/check.sh`: privacy guard, ruff, types, tests (pre-commit and CI)
 
 ## M1 – First two connectors, fast search
-- [ ] `paperless` connector (full sync + webhook + poll fallback)
+- [x] `paperless` connector (full sync + webhook + poll fallback)
 - [ ] `nextcloud` connector (files via WebDAV, text extraction)
 - [ ] `/api/search` hybrid; measure p95 latency (target < 150 ms end to end)
 - [ ] Minimal web app: one box, grouped results, deep links
