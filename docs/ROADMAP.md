@@ -1,11 +1,12 @@
 # Roadmap
 
 ## M0 – Skeleton
-- [ ] `pyproject.toml` (uv), FastAPI app, `compose.yaml` with Meilisearch
+- [ ] `pyproject.toml` (uv), FastAPI app, Meilisearch client
 - [ ] Connector SDK: protocol, config model, HTTP helpers, cursor store, entry-point loading
 - [ ] Ingest: extract, chunk, hash
 - [ ] Connector conformance test suite and `recallo connector new` scaffold
-- [ ] Embedder client for Ollama `/api/embed` and OpenAI-compatible `/v1/embeddings`
+- [ ] Embedder: built-in ONNX (default, CPU) plus Ollama and OpenAI-compatible clients
+- [ ] `compose.yaml` with profiles `ollama` and `tika`; multi-arch image build in CI
 - [x] Privacy guard: `tools/privacy-guard.sh` as pre-commit and pre-push hook
 - [ ] `tools/check.sh`: privacy guard, ruff, types, tests (pre-commit and CI)
 
@@ -14,7 +15,7 @@
 - [ ] `nextcloud` connector (files via WebDAV, text extraction)
 - [ ] `/api/search` hybrid; measure p95 latency (target < 150 ms end to end)
 - [ ] Minimal web app: one box, grouped results, deep links
-- [ ] Spike: compare `bge-m3` vs `multilingual-e5` on a set of real EN↔DE queries
+- [ ] Spike: built-in `multilingual-e5-small` vs `bge-m3` (Ollama) on invented EN↔DE queries; decide the default
 
 ## M2 – Everything else
 - [ ] `keep`, `mealie`, `homeassistant`, `immich`, `dawarich`, `bambuddy`, `homepage`, `markdown`

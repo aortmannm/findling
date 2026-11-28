@@ -12,7 +12,7 @@ service it lives in. Searching for "fork settings" finds your note
 
 ## Principles
 
-- **Local only.** Everything (the index, the embedding model, the optional LLM)
+- **Local only.** Everything (the index, the built-in embedding model, the optional LLM)
   runs on your own hardware. No cloud API is required, and the server is not
   meant to be exposed to the internet.
 - **Sources stay where they are.** Recallo only reads. It never moves, edits or
@@ -48,12 +48,22 @@ Adding a connector means writing one small Python class (about 50 lines for a si
 ## How it works
 
 ```
- services ──► connectors ──► chunk + embed (Ollama) ──► search index ◄── web app / PWA
+ services ──► connectors ──► chunk + embed ─────────► search index ◄── web app / PWA
               (webhook or                                     │                │
                incremental poll)                              └── offline bundle ──► phone (IndexedDB)
 ```
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Running it (planned)
+
+```sh
+docker compose up -d                      # Recallo + Meilisearch, CPU only
+docker compose --profile ollama up -d     # plus Ollama for a GPU and "Ask"
+```
+
+No GPU and no model server needed: a small multilingual embedding model runs
+inside Recallo. Images for amd64 and arm64.
 
 ## License
 

@@ -9,7 +9,7 @@ spike, not by guessing.
 |---|---|
 | **Connectors** | One per service. Read-only. Full sync once, then incremental updates. Each yields `Item`s (see [CONNECTORS.md](CONNECTORS.md)) |
 | **Ingest** | Extracts text (Tika or `pypdf`/`python-docx`, OCR only when a PDF has no text layer), splits it into chunks, hashes each chunk so unchanged text is never re-embedded |
-| **Embedder** | Calls an embedding model through the Ollama HTTP API. Default: a multilingual model (`bge-m3`, 1024 dims). Any OpenAI-compatible `/v1/embeddings` server also works |
+| **Embedder** | Default: **built in**, a small multilingual model running in-process on the CPU (`fastembed`/ONNX, e.g. `multilingual-e5-small`), so Recallo works without any model server. Optional: Ollama (e.g. `bge-m3` on a GPU) or any OpenAI-compatible `/v1/embeddings` server. Recallo computes all vectors itself and hands them to the index |
 | **Index** | Meilisearch with hybrid search: keyword (typo-tolerant) and vector, combined with a semantic ratio. Holds items and chunks with their deep links |
 | **API** | FastAPI. `/api/search` (as-you-type), `/api/ask` (optional LLM answer with cited sources), `/api/hooks/<connector>` (webhooks), `/api/offline/bundle` (the phone copy), `/api/status` |
 | **Web app** | Static SvelteKit build served by the API. One search box, results grouped by source, filters by source, type and date. Installable PWA |
@@ -50,8 +50,10 @@ server can't be reached.
   offline tier needs a small multilingual model that runs in the browser
   (transformers.js / ONNX, e.g. `multilingual-e5-small`, about 100 MB once).
   Its vectors are not compatible with the server model's, so the server computes
-  a second, small vector per chunk for the bundle. *Open:* whether one small
-  model everywhere is good enough, which would remove the second vector.
+  a second, small vector per chunk for the bundle. When the server uses the
+  built-in default model, it is the same model as on the phone and the second
+  vector is not needed. *Open:* whether that small model is good enough as the
+  only one.
 - **Originals offline:** only on demand. The user can pin a document, and the PWA
   then stores the file itself. Everything else opens via its link once online.
 - **Sync:** delta bundles by sequence number, so a sync after a day moves only
@@ -71,10 +73,34 @@ server can't be reached.
 - The offline bundle on a phone is as sensitive as the index. *Open:* encrypting
   it at rest with a key derived from a PIN.
 
-## Stack
+## Stack and why
 
-Python 3.12 + FastAPI + uv for the server and connectors; SvelteKit (static)
-+ TypeScript for the web app; Meilisearch; Ollama. One `compose.yaml`.
+| Layer | Choice | Why |
+|---|---|---|
+| Server, connectors | Python 3.12, FastAPI, Pydantic, uv | Connectors are the community's entry point, and Python is what most self-hosters write API scripts in; most service clients exist for it; best text-extraction and in-process embedding libraries. Speed is not a reason against it: the index and the model do the heavy work |
+| Web app / PWA | SvelteKit (static build), TypeScript | Small, fast bundles matter for an offline app on a phone; no Node server at runtime |
+| Index | Meilisearch | Hybrid keyword + vector search with typo tolerance in one engine, simple to run |
+| Models | Built-in ONNX by default, Ollama optional | Trying Recallo must not require a GPU or a model server |
+
+Considered and rejected: **TypeScript everywhere** (shared types, one
+language, but weaker text extraction and embedding ecosystem), **Go or Rust**
+(single binary and faster, but much harder for the community to write
+connectors in).
+
+## Deployment
+
+One `compose.yaml`, `docker compose up -d`:
+
+| Container | Default | Role |
+|---|---|---|
+| `recallo` | yes | API, web app, connectors, built-in embedder. Multi-arch image (amd64, arm64) on GHCR, plus a `-cuda` variant |
+| `meilisearch` | yes | The index, official image, own volume |
+| `ollama` | profile `ollama` | Larger embedding models on a GPU, and the "Ask" model |
+| `tika` | profile `tika` | Extra file types and OCR |
+
+Meilisearch stays a separate container: bundling it would mean running two
+services in one image and tracking its releases ourselves. A single-container
+mode for tiny setups is possible later through the SQLite index backend.
 
 ## Extension points
 
@@ -87,6 +113,6 @@ package can add one without changing Recallo itself.
 |---|---|---|
 | Connector | Paperless, Nextcloud, Keep, … | Any service with an API |
 | Extractor | PDF, Office, text, Markdown | EPUB, email (`.eml`), audio transcripts |
-| Embedder | Ollama, OpenAI-compatible | In-process ONNX |
+| Embedder | Built-in ONNX (CPU, optional CUDA), Ollama, OpenAI-compatible | Other runtimes |
 | Index | Meilisearch | Typesense, SQLite + sqlite-vec for tiny setups |
 | Answerer | Ollama chat | Any OpenAI-compatible chat server |
