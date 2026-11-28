@@ -12,7 +12,7 @@
 
 ## M1 – First two connectors, fast search
 - [x] `paperless` connector (full sync + webhook + poll fallback)
-- [ ] `nextcloud` connector (files via WebDAV, text extraction)
+- [x] `nextcloud` connector (files via WebDAV, text extraction)
 - [ ] `/api/search` hybrid; measure p95 latency (target < 150 ms end to end)
 - [ ] Minimal web app: one box, grouped results, deep links
 - [ ] Spike: built-in `multilingual-e5-small` vs `bge-m3` (Ollama) on invented EN↔DE queries; decide the default

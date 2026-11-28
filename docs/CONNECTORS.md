@@ -115,7 +115,7 @@ Steps:
 | Connector | API | Live updates | Notes |
 |---|---|---|---|
 | `paperless` ✅ | REST `/api/documents/` (OCR text in `content`) | Workflow webhook action on add/update; poll `modified__gt` as fallback | Read-only user with view permissions. [Setup](connectors/paperless.md) |
-| `nextcloud` | WebDAV for files, OCS for Notes/Deck, CalDAV/CardDAV | `webhook_listeners` app, or poll the activity API / ETags | App password of a read-only user; skip media (photos belong to Immich) |
+| `nextcloud` ✅ | WebDAV `PROPFIND` for files (Notes, Deck, CalDAV/CardDAV later) | Poll the root folder's ETag; only changed folders are re-listed | App password of a read-only user; skip media (photos belong to Immich). [Setup](connectors/nextcloud.md) |
 | `keep` | `gkeepapi` (unofficial) or Google Takeout import | Poll every few minutes (`sync` is incremental) | The fragile one; Takeout import is the fallback |
 | `mealie` | REST `/api/recipes` | Poll `updatedAt` | API token |
 | `homeassistant` | REST + WebSocket (registries, `todo.get_items`) | WebSocket subscription | Long-lived token; index config, not state history |
