@@ -54,8 +54,14 @@ class Index(Protocol):
     def setup(self, dimensions: int, *, reset: bool = False) -> None:
         """Create the index if needed. ``reset`` drops all content (e.g. a new embedder)."""
 
-    def replace_item(self, source: str, item_id: str, chunks: Sequence[IndexChunk]) -> None:
-        """Replace every chunk of one item. An empty ``chunks`` removes the item."""
+    def replace_item(
+        self, source: str, item_id: str, chunks: Sequence[IndexChunk], *, existing: bool = True
+    ) -> None:
+        """Replace every chunk of one item. An empty ``chunks`` removes the item.
+
+        ``existing=False`` promises the item is not in the index yet, so nothing has
+        to be removed first; that keeps a first full sync to pure additions.
+        """
 
     def search(self, query: SearchQuery) -> list[SearchHit]: ...
 

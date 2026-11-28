@@ -9,7 +9,7 @@ spike, not by guessing.
 |---|---|
 | **Connectors** | One per service. Read-only. Full sync once, then incremental updates. Each yields `Item`s (see [CONNECTORS.md](CONNECTORS.md)) |
 | **Ingest** | Extracts text (Tika or `pypdf`/`python-docx`, OCR only when a PDF has no text layer), splits it into chunks, hashes each chunk so unchanged text is never re-embedded |
-| **Embedder** | Default: **built in**, a small multilingual model running in-process on the CPU (`fastembed`/ONNX, e.g. `multilingual-e5-small`), so Recallo works without any model server. Optional: Ollama (e.g. `bge-m3` on a GPU) or any OpenAI-compatible `/v1/embeddings` server. Recallo computes all vectors itself and hands them to the index |
+| **Embedder** | Default: **built in**, a small multilingual model running in-process on the CPU (`fastembed`/ONNX, `paraphrase-multilingual-mpnet-base-v2`, chosen by the [benchmark](BENCHMARKS.md)), so Recallo works without any model server. Optional: Ollama (e.g. `bge-m3` on a GPU) or any OpenAI-compatible `/v1/embeddings` server. Recallo computes all vectors itself and hands them to the index |
 | **Index** | Meilisearch with hybrid search: keyword (typo-tolerant) and vector, combined with a semantic ratio. Holds items and chunks with their deep links |
 | **API** | FastAPI. `/api/search` (as-you-type), `/api/ask` (optional LLM answer with cited sources), `/api/hooks/<connector>` (webhooks), `/api/offline/bundle` (the phone copy), `/api/status` |
 | **Web app** | Static SvelteKit build served by the API. One search box, results grouped by source, filters by source, type and date. Installable PWA |
@@ -48,12 +48,11 @@ server can't be reached.
   FlexSearch, *open*).
 - **Semantic search offline:** the query has to be embedded on the phone, so the
   offline tier needs a small multilingual model that runs in the browser
-  (transformers.js / ONNX, e.g. `multilingual-e5-small`, about 100 MB once).
+  (transformers.js / ONNX, e.g. `paraphrase-multilingual-MiniLM-L12-v2`, about 120 MB once
+  quantised; it scored best among the small models in the [benchmark](BENCHMARKS.md)).
   Its vectors are not compatible with the server model's, so the server computes
-  a second, small vector per chunk for the bundle. When the server uses the
-  built-in default model, it is the same model as on the phone and the second
-  vector is not needed. *Open:* whether that small model is good enough as the
-  only one.
+  a second, small vector per chunk for the bundle (unless the server itself is
+  configured with the small model).
 - **Originals offline:** only on demand. The user can pin a document, and the PWA
   then stores the file itself. Everything else opens via its link once online.
 - **Sync:** delta bundles by sequence number, so a sync after a day moves only

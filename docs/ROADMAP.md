@@ -13,9 +13,9 @@
 ## M1 – First two connectors, fast search
 - [x] `paperless` connector (full sync + webhook + poll fallback)
 - [x] `nextcloud` connector (files via WebDAV, text extraction)
-- [ ] `/api/search` hybrid; measure p95 latency (target < 150 ms end to end)
+- [x] `/api/search` hybrid; measure p95 latency (target < 150 ms end to end): 60 ms, see [BENCHMARKS.md](BENCHMARKS.md)
 - [ ] Minimal web app: one box, grouped results, deep links
-- [ ] Spike: built-in `multilingual-e5-small` vs `bge-m3` (Ollama) on invented EN↔DE queries; decide the default
+- [x] Spike: built-in `multilingual-e5-small` vs `bge-m3` (Ollama) on invented EN↔DE queries; decide the default: `paraphrase-multilingual-mpnet-base-v2`, see [BENCHMARKS.md](BENCHMARKS.md)
 
 ## M2 – Everything else
 - [ ] `keep`, `mealie`, `homeassistant`, `immich`, `dawarich`, `bambuddy`, `homepage`, `markdown`

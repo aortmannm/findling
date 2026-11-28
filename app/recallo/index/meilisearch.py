@@ -34,7 +34,7 @@ class MeilisearchIndex:
         api_key: SecretStr | None = None
         index_name: str = "recallo"
         timeout: float = 10.0
-        task_timeout: float = 60.0
+        task_timeout: float = 600.0
 
     def __init__(self, config: Config, *, transport: httpx.BaseTransport | None = None) -> None:
         self.config = config
@@ -66,7 +66,7 @@ class MeilisearchIndex:
                 )
         settings = {
             "searchableAttributes": ["title", "text", "tags"],
-            "filterableAttributes": ["source", "kind", "tags", "updated", "item_key"],
+            "filterableAttributes": ["source", "kind", "tags", "updated", "item_key", "chunk_no"],
             "sortableAttributes": ["updated"],
             "distinctAttribute": "item_key",
             "embedders": {EMBEDDER: {"source": "userProvided", "dimensions": dimensions}},
@@ -75,15 +75,19 @@ class MeilisearchIndex:
 
     # -- writes --------------------------------------------------------------------------
 
-    def replace_item(self, source: str, item_id: str, chunks: Sequence[IndexChunk]) -> None:
+    def replace_item(
+        self, source: str, item_id: str, chunks: Sequence[IndexChunk], *, existing: bool = True
+    ) -> None:
         key = item_key(source, item_id)
-        # Tasks on one index run in order, so the delete always lands before the add.
-        self._call(
-            "POST", f"/indexes/{self._uid}/documents/delete", json={"filter": f"item_key = '{key}'"}
-        )
+        documents = f"/indexes/{self._uid}/documents"
+        # Adding first overwrites chunks 0..n-1 in place; then only surplus chunks of a
+        # longer old version are deleted. Tasks on one index run in order. A new item
+        # needs no delete at all, so Meilisearch can batch a full sync's additions.
         if chunks:
-            docs = [self._document(key, c) for c in chunks]
-            self._call("POST", f"/indexes/{self._uid}/documents", json=docs)
+            self._call("POST", documents, json=[self._document(key, c) for c in chunks])
+        if existing:
+            surplus = f"item_key = '{key}' AND chunk_no >= {len(chunks)}"
+            self._call("POST", f"{documents}/delete", json={"filter": surplus})
 
     @staticmethod
     def _document(key: str, c: IndexChunk) -> dict[str, Any]:

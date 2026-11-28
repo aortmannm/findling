@@ -51,7 +51,8 @@ class Pipeline:
             chunks = chunk_text(item.title, size=size, overlap=overlap)
         inputs = [f"{item.title}\n\n{c.text}" for c in chunks]
         key = _content_hash(item, inputs)
-        if self.state.content_hash(source, item.id) == key:
+        previous = self.state.content_hash(source, item.id)
+        if previous == key:
             return False
         vectors = self._vectors(inputs)
         self.index.replace_item(
@@ -73,6 +74,7 @@ class Pipeline:
                 )
                 for c, v in zip(chunks, vectors, strict=True)
             ],
+            existing=previous is not None,
         )
         self.state.set_item(source, item.id, key)
         return True

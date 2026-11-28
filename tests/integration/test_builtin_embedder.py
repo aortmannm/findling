@@ -1,4 +1,4 @@
-"""The built-in model, downloaded on first run (~470 MB): `uv run pytest -m model`."""
+"""The built-in model, downloaded on first run (about 1 GB): `uv run pytest -m model`."""
 
 import math
 from pathlib import Path
@@ -21,8 +21,8 @@ def embedder() -> BuiltinEmbedder:
     return BuiltinEmbedder(BuiltinEmbedder.Config(cache_dir=cache))
 
 
-def test_default_model_has_384_dimensions(embedder: BuiltinEmbedder) -> None:
-    assert embedder.dimensions == 384
+def test_default_model_has_768_dimensions(embedder: BuiltinEmbedder) -> None:
+    assert embedder.dimensions == 768
 
 
 def test_an_english_query_finds_the_german_note(embedder: BuiltinEmbedder) -> None:

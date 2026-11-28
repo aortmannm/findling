@@ -16,7 +16,7 @@ backend = "meilisearch"
 
 [embedder]
 backend = "builtin"          # CPU, in-process; or "ollama", "openai"
-# model = "intfloat/multilingual-e5-small"
+# model = "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
 
 # [extractors.tika]
 # url = "http://localhost:9998"

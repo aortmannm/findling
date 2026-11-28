@@ -13,7 +13,8 @@ All notable changes to this project are documented here. The format follows
 - `recallo connector new <name>` scaffold and the `ConnectorConformance` test suite.
 - Ingest: text extraction (text, PDF, DOCX, optional Apache Tika), chunking with
   hashing, an embedding cache so unchanged text is never embedded twice.
-- Embedders: built-in `multilingual-e5-small` on the CPU (default), Ollama, and any
+- Embedders: built-in `paraphrase-multilingual-mpnet-base-v2` on the CPU (default, chosen
+  by the EN↔DE benchmark in docs/BENCHMARKS.md), Ollama, and any
   OpenAI-compatible server.
 - Meilisearch index with hybrid keyword and vector search.
 - Sync engine and scheduler: incremental syncs per connector, backoff on failure, a

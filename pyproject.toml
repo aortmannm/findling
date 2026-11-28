@@ -61,7 +61,7 @@ packages = ["app/recallo"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["app", "tests"]
+src = ["app", "tests", "bench"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "N", "S", "PT", "RET", "TID"]
@@ -69,12 +69,13 @@ ignore = ["S101"]  # assert is fine in tests and in typing narrowing
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106"]
+"bench/corpus.py" = ["E501"]  # one invented note per line reads better than wrapped
 
 [tool.mypy]
 strict = true
 python_version = "3.12"
 mypy_path = "app"
-packages = ["recallo", "tests"]
+packages = ["recallo", "tests", "bench"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]

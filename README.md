@@ -68,7 +68,7 @@ docker compose --profile tika up -d       # plus Apache Tika for more formats an
 ```
 
 No GPU and no model server needed: a small multilingual embedding model runs
-inside Recallo (downloaded once, about 470 MB). The web app listens on
+inside Recallo (downloaded once, about 1 GB). The web app listens on
 `127.0.0.1:8080` by default; `/api/v1/status` shows the index and every source.
 Images for amd64 and arm64 will be published with the first release; until then
 compose builds the image locally.

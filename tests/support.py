@@ -23,7 +23,9 @@ class MemoryIndex:
             self.resets += 1
         self.dimensions = dimensions
 
-    def replace_item(self, source: str, item_id: str, chunks: Sequence[IndexChunk]) -> None:
+    def replace_item(
+        self, source: str, item_id: str, chunks: Sequence[IndexChunk], *, existing: bool = True
+    ) -> None:
         if chunks:
             self.items[(source, item_id)] = list(chunks)
         else:

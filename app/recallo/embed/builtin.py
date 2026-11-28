@@ -12,7 +12,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-DEFAULT_MODEL = "intfloat/multilingual-e5-small"
+DEFAULT_MODEL = "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
 
 # Models fastembed does not ship a description for: (dimensions, ONNX file in the HF repo).
 _EXTRA_MODELS = {"intfloat/multilingual-e5-small": (384, "onnx/model.onnx")}
