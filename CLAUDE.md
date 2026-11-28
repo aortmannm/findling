@@ -29,9 +29,29 @@ German on purpose (cross-language search is a core feature).
 - **Local only.** No cloud API as a requirement. Docs never suggest exposing the
   server to the internet.
 - **Every hit has a deep link** that opens the item itself.
-- **The repo will be public.** No IPs, hostnames, domains, user names, tokens or
-  real documents in tracked files. Those go into `*.local.*` files, which git
-  ignores. Test fixtures are invented.
+## Nothing private ever leaves this machine
+
+This is the hardest rule in the project. The repo will be public, and a
+pushed secret stays in GitHub's caches and forks even after a force-push.
+
+- **Never commit or push** IPs, hostnames, domains, real names, e-mail
+  addresses, user ids, tokens, keys, `.env` files, indexed data, screenshots
+  of real data, or text from the owner's documents. Not in code, tests,
+  fixtures, docs, commit messages or issue/PR text.
+- Owner-specific facts go into git-ignored files only: `CLAUDE.local.md`,
+  `*.local.*`, `privacy.local.txt`, `data/`.
+- Test data and examples are **invented**. Use documentation addresses
+  (`192.0.2.x`, `example.com`) and made-up names.
+- **The privacy guard enforces it.** `tools/privacy-guard.sh` runs as the
+  pre-commit hook (staged changes) and the pre-push hook (every outgoing
+  commit), with generic patterns plus the owner's own words from
+  `privacy.local.txt`. Enable it in every clone: `git config core.hooksPath
+  .githooks`. Never bypass it (`--no-verify` is forbidden). If it blocks
+  something, remove the data; don't weaken the pattern. A legitimate example
+  line may carry the marker `privacy:allow`.
+- If private data was committed but not pushed, rewrite the local commit
+  before pushing. If it was ever pushed, stop and tell the owner at once: the
+  token must be rotated and the history cleaned.
 
 ## Quality bar
 
@@ -39,7 +59,7 @@ Recallo is meant to be a great open-source project, not a homelab script.
 Every change is held to that.
 
 - **Best practice by default.** Typed code (mypy/pyright strict, TypeScript
-  strict), tests with every feature, ruff/Biome clean, small focused modules,
+  strict), test-driven (see Testing), ruff/Biome clean, small focused modules,
   clear names, no dead code. When unsure, follow what well-run projects in the
   same stack do.
 - **Architecture for extension.** The core never knows about a specific
@@ -65,6 +85,33 @@ Every change is held to that.
   other index backends, multi-user, a native app), but build only what the
   roadmap needs now. No speculative abstractions without a second real user.
 
+## Testing
+
+Test-driven where it pays off, not as ritual.
+
+- **Write the test first** for behaviour that matters: connector parsing and
+  change detection, chunking and hashing, the search and offline-sync
+  contracts, config validation, every bug fix (a failing test that reproduces
+  it, then the fix).
+- **Test behaviour through public interfaces**, not implementation details. A
+  refactor that keeps behaviour must not break tests.
+- **One test per behaviour, at the right level.** Don't test the same thing as
+  a unit test, again as an integration test and again in the browser. Pick the
+  cheapest level that really proves it:
+  - unit tests for pure logic
+  - connector tests against a fake of the service (`tests/fakes/`), never the
+    real one
+  - a few end-to-end tests for the critical paths (index → search → deep link,
+    offline search)
+- **Don't test the trivial:** getters, dataclasses, framework glue, third-party
+  libraries, or code that is only wiring. No tests written just to raise a
+  coverage number.
+- **Measure the claims that matter:** search latency and EN↔DE retrieval
+  quality get a small benchmark with fixed invented queries, run before and
+  after changes to the embedder, chunking or ranking.
+- Tests are fast and offline by default. Anything needing a real model or GPU
+  is marked and runs separately.
+
 ## Conventions
 
 - Python 3.12, uv, FastAPI, ruff, pytest. Web app: SvelteKit static build +
@@ -74,7 +121,30 @@ Every change is held to that.
   `tests/fakes/`, and a row in `docs/CONNECTORS.md`.
 - Docs describe the current state, not a log. Fix them in the same commit as
   the code.
-- Commit and push only when asked.
+
+## Working mode: autonomous
+
+The owner does not want to approve every small step. Sessions run in auto
+mode, and you drive the work yourself:
+
+- **Pick the next step from `docs/ROADMAP.md`**, do it, test it, and move on
+  without asking. Report briefly what was done.
+- **Commit and push on your own** once the checks pass (privacy guard, lint,
+  types, tests). Small, coherent commits straight to `main`; no PR needed.
+- **Use a branch + PR only for large or risky changes** (a new contract
+  version, a data migration, a big refactor). Merge it yourself when CI is
+  green; the PR is the record, not an approval gate.
+- **Fix your own mistakes** (failing CI, a broken build) right away, without
+  asking.
+- **Ask the owner only for:**
+  - making the repo public, publishing a release, or changing its license
+  - anything inside the homelab services: creating accounts or tokens,
+    changing their settings, new LXCs, opening fence windows
+  - deleting or rewriting pushed history
+  - product decisions the roadmap doesn't settle (a new big feature, dropping
+    one)
+  When you ask, ask once, with a recommendation, and keep working on
+  something else meanwhile.
 
 ## Spending context wisely
 

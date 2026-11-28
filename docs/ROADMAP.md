@@ -4,7 +4,8 @@
 - [ ] `pyproject.toml` (uv), FastAPI app, `compose.yaml` with Meilisearch
 - [ ] Connector protocol, state DB for cursors, ingest (extract, chunk, hash)
 - [ ] Embedder client for Ollama `/api/embed` and OpenAI-compatible `/v1/embeddings`
-- [ ] `tools/check.sh`: ruff, tests, privacy guard (no IPs, hostnames, tokens in tracked files)
+- [x] Privacy guard: `tools/privacy-guard.sh` as pre-commit and pre-push hook
+- [ ] `tools/check.sh`: privacy guard, ruff, types, tests (pre-commit and CI)
 
 ## M1 – First two connectors, fast search
 - [ ] `paperless` connector (full sync + webhook + poll fallback)
