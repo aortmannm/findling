@@ -36,6 +36,28 @@ Rules:
   links to the original.
 - Credentials come from the config file or environment, never from code.
 
+## Writing a connector
+
+Goal: a contributor who knows the service's API writes a working connector in
+an afternoon. What you write versus what Recallo does for you:
+
+| You write | Recallo provides |
+|---|---|
+| A config model (Pydantic): URL, token, filters | Setup page, validation and docs generated from it |
+| `full_sync()`: yield `Item`s | Chunking, embedding, indexing, offline bundle |
+| `changes(cursor)`: yield changes since the cursor | Cursor storage, scheduling, retries, backoff |
+| The deep link for each item | Link check in the conformance tests |
+| A fake of the service's API for tests | The conformance test suite |
+
+Steps:
+
+1. `recallo connector new <name>` scaffolds the module, the fake, the tests
+   and a docs page.
+2. Fill in the config model and the two sync methods.
+3. Run the conformance suite until it's green.
+4. Open a PR, or publish it as your own package with a `recallo.connectors`
+   entry point.
+
 ## Planned connectors
 
 | Connector | API | Live updates | Notes |

@@ -85,6 +85,34 @@ Every change is held to that.
   other index backends, multi-user, a native app), but build only what the
   roadmap needs now. No speculative abstractions without a second real user.
 
+## Connectors must be easy to write
+
+The community extending Recallo with connectors is how it grows. The connector
+developer experience is a core feature, not an afterthought; judge every core
+change by whether it makes writing a connector easier or harder.
+
+- **Small surface.** A simple connector is one class and about 50 lines: give a
+  name, a config model, `full_sync()` and `changes()`. Everything else is
+  optional.
+- **The SDK does the hard parts**, so a connector author never re-implements
+  them: HTTP client with auth, retries, rate limits and pagination helpers;
+  cursor storage; text extraction from files; chunking and embedding;
+  deletion detection via reconcile; logging and health reporting.
+- **Declarative config.** The connector's config is a Pydantic model. The
+  setup page, validation and docs are generated from it, so the author writes
+  no UI.
+- **Scaffold and conformance.** `recallo connector new <name>` creates the
+  module, a fake service, tests and a docs page. A shared conformance test
+  suite checks every connector against the contract (stable ids, working deep
+  links, read-only, incremental sync); passing it is the definition of done.
+- **Two ways to ship.** In-tree under `app/recallo/connectors/`, or as a
+  separate pip package found via the `recallo.connectors` entry point, so a
+  connector doesn't have to wait for a release.
+- **A reference connector** stays the best-documented code in the repo and is
+  the template others copy.
+- Keep the connector API stable and versioned. A breaking change needs a
+  deprecation period and a migration note in `docs/CONNECTORS.md`.
+
 ## Testing
 
 Test-driven where it pays off, not as ritual.

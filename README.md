@@ -42,7 +42,7 @@ service it lives in. Searching for "fork settings" finds your note
 | Bambuddy | Print archive, 3D models |
 | Homepage | Your services themselves, as quick links |
 
-Adding a connector means writing one small Python class. See
+Adding a connector means writing one small Python class (about 50 lines for a simple service); the SDK handles HTTP, retries, cursors, extraction and indexing. See
 [docs/CONNECTORS.md](docs/CONNECTORS.md).
 
 ## How it works

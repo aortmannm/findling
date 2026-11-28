@@ -2,7 +2,9 @@
 
 ## M0 – Skeleton
 - [ ] `pyproject.toml` (uv), FastAPI app, `compose.yaml` with Meilisearch
-- [ ] Connector protocol, state DB for cursors, ingest (extract, chunk, hash)
+- [ ] Connector SDK: protocol, config model, HTTP helpers, cursor store, entry-point loading
+- [ ] Ingest: extract, chunk, hash
+- [ ] Connector conformance test suite and `recallo connector new` scaffold
 - [ ] Embedder client for Ollama `/api/embed` and OpenAI-compatible `/v1/embeddings`
 - [x] Privacy guard: `tools/privacy-guard.sh` as pre-commit and pre-push hook
 - [ ] `tools/check.sh`: privacy guard, ruff, types, tests (pre-commit and CI)
