@@ -33,6 +33,38 @@ German on purpose (cross-language search is a core feature).
   real documents in tracked files. Those go into `*.local.*` files, which git
   ignores. Test fixtures are invented.
 
+## Quality bar
+
+Recallo is meant to be a great open-source project, not a homelab script.
+Every change is held to that.
+
+- **Best practice by default.** Typed code (mypy/pyright strict, TypeScript
+  strict), tests with every feature, ruff/Biome clean, small focused modules,
+  clear names, no dead code. When unsure, follow what well-run projects in the
+  same stack do.
+- **Architecture for extension.** The core never knows about a specific
+  service. Connectors, text extractors, embedders, the index backend and the
+  answer model all sit behind small interfaces and are registered as plugins
+  (Python entry points). Adding one must not require touching the core. If a
+  feature needs a core change, design the extension point first, then the
+  feature.
+- **Stable contracts.** The connector protocol, the REST API (OpenAPI,
+  versioned under `/api/v1`) and the config schema are public contracts.
+  Change them deliberately, with a migration note.
+- **Easy to run for strangers.** `docker compose up` with a documented
+  `.env.example` must work on a fresh machine. Config is validated at start,
+  with error messages that say how to fix the problem.
+- **Easy to contribute.** README, ARCHITECTURE, CONNECTORS and CONTRIBUTING stay
+  accurate. A new connector has a template, a fake service for tests and a
+  checklist, so a first-time contributor can add one in an afternoon.
+- **Production-grade basics.** Structured logging, health and metrics
+  endpoints, graceful failure per connector (one broken source never stops
+  the others), retries with backoff, CI on every push, semantic versioning,
+  a changelog, and security reporting via SECURITY.md.
+- **Think ahead, build small.** Keep future features possible (more sources,
+  other index backends, multi-user, a native app), but build only what the
+  roadmap needs now. No speculative abstractions without a second real user.
+
 ## Conventions
 
 - Python 3.12, uv, FastAPI, ruff, pytest. Web app: SvelteKit static build +

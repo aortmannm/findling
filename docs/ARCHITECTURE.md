@@ -75,3 +75,18 @@ server can't be reached.
 
 Python 3.12 + FastAPI + uv for the server and connectors; SvelteKit (static)
 + TypeScript for the web app; Meilisearch; Ollama. One `compose.yaml`.
+
+## Extension points
+
+The core only knows interfaces. Each one is a plugin type, registered through
+Python entry points (`recallo.connectors`, `recallo.extractors`,
+`recallo.embedders`, `recallo.index`, `recallo.answerers`), so a third-party
+package can add one without changing Recallo itself.
+
+| Interface | Built-in | Possible later |
+|---|---|---|
+| Connector | Paperless, Nextcloud, Keep, … | Any service with an API |
+| Extractor | PDF, Office, text, Markdown | EPUB, email (`.eml`), audio transcripts |
+| Embedder | Ollama, OpenAI-compatible | In-process ONNX |
+| Index | Meilisearch | Typesense, SQLite + sqlite-vec for tiny setups |
+| Answerer | Ollama chat | Any OpenAI-compatible chat server |
