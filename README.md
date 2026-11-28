@@ -8,7 +8,9 @@ in any language and get the right item back, with a link that opens it in the
 service it lives in. Searching for "fork settings" finds your note
 "Federgabel Einstellungen".
 
-> **Status:** design phase. Nothing runs yet. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** early development. The core runs (config, connector SDK, ingest,
+> embedding, Meilisearch, API), but no connectors and no web app ship yet. See
+> [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Principles
 
@@ -55,15 +57,30 @@ Adding a connector means writing one small Python class (about 50 lines for a si
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Running it (planned)
+## Running it
 
 ```sh
+cp .env.example .env                      # set MEILI_MASTER_KEY
+mkdir -p config && cp recallo.example.toml config/recallo.toml
 docker compose up -d                      # Recallo + Meilisearch, CPU only
 docker compose --profile ollama up -d     # plus Ollama for a GPU and "Ask"
+docker compose --profile tika up -d       # plus Apache Tika for more formats and OCR
 ```
 
 No GPU and no model server needed: a small multilingual embedding model runs
-inside Recallo. Images for amd64 and arm64.
+inside Recallo (downloaded once, about 470 MB). The web app listens on
+`127.0.0.1:8080` by default; `/api/v1/status` shows the index and every source.
+Images for amd64 and arm64 will be published with the first release; until then
+compose builds the image locally.
+
+## Development
+
+```sh
+uv sync                                   # Python 3.12, dependencies, dev tools
+git config core.hooksPath .githooks       # privacy guard and checks before each commit
+tools/check.sh                            # what CI runs: privacy guard, ruff, mypy, tests
+uv run recallo connector new <name>       # start a connector (see docs/CONNECTORS.md)
+```
 
 ## License
 

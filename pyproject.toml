@@ -84,7 +84,7 @@ testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "-m", "not model and not meili"]
 filterwarnings = [
   # FastAPI's TestClient import path; harmless until Starlette drops it.
-  "ignore:Using `httpx` with `starlette.testclient`:DeprecationWarning",
+  "ignore:Using `httpx` with `starlette.testclient`",
 ]
 markers = [
   "model: needs a real embedding model download (run with -m model)",

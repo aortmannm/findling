@@ -1,14 +1,14 @@
 # Roadmap
 
 ## M0 – Skeleton
-- [ ] `pyproject.toml` (uv), FastAPI app, Meilisearch client
-- [ ] Connector SDK: protocol, config model, HTTP helpers, cursor store, entry-point loading
-- [ ] Ingest: extract, chunk, hash
-- [ ] Connector conformance test suite and `recallo connector new` scaffold
-- [ ] Embedder: built-in ONNX (default, CPU) plus Ollama and OpenAI-compatible clients
-- [ ] `compose.yaml` with profiles `ollama` and `tika`; multi-arch image build in CI
+- [x] `pyproject.toml` (uv), FastAPI app, Meilisearch client
+- [x] Connector SDK: protocol, config model, HTTP helpers, cursor store, entry-point loading
+- [x] Ingest: extract, chunk, hash
+- [x] Connector conformance test suite and `recallo connector new` scaffold
+- [x] Embedder: built-in ONNX (default, CPU) plus Ollama and OpenAI-compatible clients
+- [x] `compose.yaml` with profiles `ollama` and `tika`; multi-arch image build in CI
 - [x] Privacy guard: `tools/privacy-guard.sh` as pre-commit and pre-push hook
-- [ ] `tools/check.sh`: privacy guard, ruff, types, tests (pre-commit and CI)
+- [x] `tools/check.sh`: privacy guard, ruff, types, tests (pre-commit and CI)
 
 ## M1 – First two connectors, fast search
 - [ ] `paperless` connector (full sync + webhook + poll fallback)

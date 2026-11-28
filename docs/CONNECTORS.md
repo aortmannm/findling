@@ -4,28 +4,68 @@ A connector turns one service into a stream of `Item`s. It only reads.
 
 ## Contract
 
+Everything a connector author needs is in `recallo.sdk`. A complete connector:
+
 ```python
-class Connector(Protocol):
-    name: str                       # "paperless"
-    def full_sync(self) -> Iterator[Item]: ...
-    def changes(self, cursor: str | None) -> tuple[Iterator[Change], str]: ...
-    def handle_webhook(self, payload: dict) -> Iterator[Change]: ...   # optional
-    def health(self) -> Health: ...
+from collections.abc import Iterator
+from datetime import datetime
 
-@dataclass
-class Item:
-    source: str          # connector name
-    id: str              # stable id inside the source
-    kind: str            # "document", "file", "note", "recipe", "entity", ...
-    title: str
-    text: str            # plain text, already extracted
-    url: str             # deep link that opens the item in its own app
-    updated: datetime
-    tags: list[str]
-    extra: dict          # small, filterable metadata
+from recallo.sdk import Checkpoint, Connector, Delete, HttpConnectorConfig, Item
 
-Change = Upsert(Item) | Delete(source, id)
+
+# HttpConnectorConfig brings url, token, timeout, poll_interval, ...
+class NotesConfig(HttpConnectorConfig):
+    tag: str | None = None  # your own settings, validated by Pydantic
+
+
+class NotesConnector(Connector[NotesConfig]):
+    name = "notes"
+    Config = NotesConfig
+
+    def full_sync(self) -> Iterator[Item | Checkpoint]:
+        latest = ""
+        # self.http: read-only client with auth, retries and rate limit
+        for note in self.http.paginate("/api/notes/"):
+            latest = max(latest, note["modified"])
+            yield self._item(note)
+        yield Checkpoint(latest)
+
+    def changes(self, cursor: str) -> Iterator[Item | Delete | Checkpoint]:
+        latest = cursor
+        for note in self.http.paginate("/api/notes/", params={"modified_after": cursor}):
+            latest = max(latest, note["modified"])
+            yield self._item(note)
+        yield Checkpoint(latest)
+
+    def _item(self, note: dict) -> Item:
+        return Item(
+            id=str(note["id"]),
+            kind="note",
+            title=note["title"],
+            text=note["body"],
+            url=f"{self.config.url}/notes/{note['id']}",
+            updated=datetime.fromisoformat(note["modified"]),
+        )
 ```
+
+| Part | Required | What it does |
+|---|---|---|
+| `name`, `Config` | yes | Connector type and its settings model. Each field becomes a key under `[connectors.<source>]` |
+| `full_sync()` | yes | Yields every item, then a `Checkpoint` for `changes()`. Items the full sync no longer yields are removed from the index (reconcile) |
+| `changes(cursor)` | yes | Yields what changed since `cursor` (`Item` for new or edited, `Delete(id)` for removed), then a `Checkpoint` with the new cursor. A service that can't report deletions yields none; the daily full sync catches them |
+| `health()` | no | Default: `GET /` on `config.url` must succeed |
+| `handle_webhook(payload)` | no | Turns a webhook call into changes |
+| `auth()` | no | Default: `Authorization: Bearer <token>`. Return `HeaderAuth(token, "Token")` and the like for other schemes |
+
+What the SDK gives you: `self.http` (read-only `HttpClient` with `get_json`,
+`paginate`, `paginate_offset`, retries with backoff and `max_rate`),
+`self.extract(data, filename=...)` (text from PDF, DOCX, text files, and Tika if
+configured), `self.log`, cursor storage, scheduling, chunking, embedding and indexing.
+
+`Item` fields: `id` (stable inside the source), `kind`, `title`, `text` (plain,
+already extracted), `url` (deep link), `updated` (timezone-aware), `tags`,
+`extra` (small filterable metadata). The source name comes from the config
+section, so one connector type can run twice (two Nextcloud accounts).
 
 Rules:
 
@@ -34,6 +74,9 @@ Rules:
   document id, Nextcloud file id), so a rename is an update, not delete + add.
 - Large binaries are never stored in the index. The connector extracts text and
   links to the original.
+- Only read. The HTTP client refuses every method but GET, HEAD, OPTIONS,
+  PROPFIND and REPORT; an endpoint that reads via POST (search, GraphQL) goes
+  through `http.post_readonly()`, so it is visible in review.
 - Credentials come from the config file or environment, never from code.
 
 ## Writing a connector
@@ -51,10 +94,19 @@ an afternoon. What you write versus what Recallo does for you:
 
 Steps:
 
-1. `recallo connector new <name>` scaffolds the module, the fake, the tests
-   and a docs page.
-2. Fill in the config model and the two sync methods.
-3. Run the conformance suite until it's green.
+1. `uv run recallo connector new <name>` creates
+   `app/recallo/connectors/<name>.py`, a fake of the service in
+   `tests/fakes/<name>.py`, `tests/connectors/test_<name>.py` and
+   `docs/connectors/<name>.md`. The generated code is a working connector for an
+   imaginary notes API, and its tests pass from the start.
+2. Replace the endpoints and fields with the real service's, in the connector
+   and in the fake (`recallo.testing.FakeService`, routes via `@route`).
+3. Run `uv run pytest tests/connectors/test_<name>.py` until it's green. The
+   test class subclasses `recallo.testing.ConnectorConformance`, which checks
+   the contract: items with titles, unique and stable ids, a working deep link
+   per item, no write requests, incremental changes (add, edit, delete) and an
+   empty change set when nothing changed. Set `reports_deletes = False` if the
+   service can't report deletions.
 4. Open a PR, or publish it as your own package with a `recallo.connectors`
    entry point.
 
