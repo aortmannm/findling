@@ -1,0 +1,127 @@
+"""Recallo's settings.
+
+Sources, highest priority first:
+
+1. Environment variables: ``RECALLO_<SECTION>__<KEY>``, e.g. ``RECALLO_INDEX__URL``.
+2. The TOML file named by ``RECALLO_CONFIG`` (default ``recallo.toml`` in the working
+   directory). String values may reference environment variables as ``${NAME}``, so
+   secrets can stay in ``.env``.
+3. Defaults.
+
+Only the core sections are validated here. Each plugin section (``[index]``,
+``[embedder]``, ``[extractors.*]``, ``[connectors.*]``) keeps extra keys, which are
+validated against that plugin's own ``Config`` model when it is loaded.
+"""
+
+import os
+import re
+import tomllib
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
+
+from recallo.errors import ConfigError
+from recallo.logs import LogFormat
+
+_VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+class PluginSection(BaseModel):
+    """A section that selects a plugin; every other key belongs to the plugin."""
+
+    model_config = ConfigDict(extra="allow")
+
+    @property
+    def options(self) -> dict[str, Any]:
+        return dict(self.model_extra or {})
+
+
+class IndexSection(PluginSection):
+    backend: str = "meilisearch"
+
+
+class EmbedderSection(PluginSection):
+    backend: str = "builtin"
+
+
+class ConnectorSection(PluginSection):
+    type: str | None = Field(
+        default=None, description="Connector plugin to use; defaults to the section name."
+    )
+    enabled: bool = True
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="RECALLO_", env_nested_delimiter="__", extra="forbid"
+    )
+
+    data_dir: Path = Path("data")
+    host: str = "127.0.0.1"
+    port: int = 8080
+    log_level: str = "INFO"
+    log_format: LogFormat = "json"
+
+    index: IndexSection = IndexSection()
+    embedder: EmbedderSection = EmbedderSection()
+    extractors: dict[str, dict[str, Any]] = {}
+    connectors: dict[str, ConnectorSection] = {}
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return (init_settings, env_settings, _TomlSource(settings_cls))
+
+
+class _TomlSource(PydanticBaseSettingsSource):
+    def get_field_value(self, field: Any, field_name: str) -> tuple[Any, str, bool]:
+        raise NotImplementedError  # unused: __call__ returns the whole file at once
+
+    def __call__(self) -> dict[str, Any]:
+        path = Path(os.environ.get("RECALLO_CONFIG", "recallo.toml"))
+        if not path.exists():
+            if "RECALLO_CONFIG" in os.environ:
+                raise ConfigError(f"RECALLO_CONFIG points to {path}, which does not exist.")
+            return {}
+        try:
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as exc:
+            raise ConfigError(f"{path} is not valid TOML: {exc}") from None
+        result: dict[str, Any] = _interpolate(data, where=str(path))
+        return result
+
+
+def _interpolate(value: Any, *, where: str) -> Any:
+    if isinstance(value, str):
+
+        def sub(m: re.Match[str]) -> str:
+            name = m.group(1)
+            if name not in os.environ:
+                raise ConfigError(f"{where} uses ${{{name}}}, but {name} is not set.")
+            return os.environ[name]
+
+        return _VAR.sub(sub, value)
+    if isinstance(value, dict):
+        return {k: _interpolate(v, where=where) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_interpolate(v, where=where) for v in value]
+    return value
+
+
+def load_settings() -> Settings:
+    try:
+        return Settings()
+    except ValidationError as exc:
+        raise ConfigError.from_validation(exc, section="recallo") from None

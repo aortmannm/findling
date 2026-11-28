@@ -1,0 +1,129 @@
+"""The connector base class. Subclass it; see docs/CONNECTORS.md."""
+
+import logging
+from abc import ABC, abstractmethod
+from collections.abc import Iterator
+from functools import cached_property
+from typing import Any, ClassVar
+
+import httpx
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+
+from recallo.health import Health
+from recallo.ingest.extract import Extractors
+from recallo.sdk.http import HeaderAuth, HttpClient
+from recallo.sdk.models import Checkpoint, Delete, Item
+
+
+class ConnectorConfig(BaseModel):
+    """Base for a connector's settings. Add your own fields; unknown keys are errors."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    poll_interval: int = Field(60, ge=5, description="Seconds between incremental syncs.")
+
+
+class HttpConnectorConfig(ConnectorConfig):
+    """Settings for a service with an HTTP API. ``self.http`` is built from these."""
+
+    url: str = Field(description="Base URL of the service, e.g. http://192.0.2.10:8000")
+    token: SecretStr | None = Field(None, description="API token of a read-only account.")
+    verify_tls: bool = Field(True, description="Verify the service's HTTPS certificate.")
+    timeout: float = Field(30.0, gt=0, description="Seconds before a request times out.")
+    max_rate: float | None = Field(None, gt=0, description="Max requests per second.")
+
+    @field_validator("url")
+    @classmethod
+    def _absolute(cls, v: str) -> str:
+        if not v.startswith(("http://", "https://")):
+            raise ValueError("must start with http:// or https://")
+        return v.rstrip("/")
+
+
+class WebhooksNotSupportedError(NotImplementedError):
+    pass
+
+
+class Connector[C: ConnectorConfig](ABC):
+    """Reads one service and yields :class:`Item` objects. Never writes to the service.
+
+    Required: ``name``, ``Config``, :meth:`full_sync` and :meth:`changes`.
+    Optional: :meth:`health`, :meth:`handle_webhook`, :meth:`auth`.
+    """
+
+    name: ClassVar[str]
+    Config: ClassVar[type[ConnectorConfig]] = ConnectorConfig
+
+    def __init__(
+        self,
+        config: C,
+        *,
+        extractors: Extractors | None = None,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self.config = config
+        self.log = logging.getLogger(f"recallo.connectors.{self.name}")
+        self._extractors = extractors or Extractors.builtin()
+        self._transport = transport
+
+    # -- what a connector author writes ----------------------------------------------------
+
+    @abstractmethod
+    def full_sync(self) -> Iterator[Item | Checkpoint]:
+        """Yield every item. Yield a :class:`Checkpoint` to set the cursor for :meth:`changes`.
+
+        Recallo removes indexed items that a full sync no longer yields.
+        """
+
+    @abstractmethod
+    def changes(self, cursor: str) -> Iterator[Item | Delete | Checkpoint]:
+        """Yield what changed since ``cursor``, then a :class:`Checkpoint` with the new cursor.
+
+        If the service can't report deletions, yield none; the nightly full sync
+        catches them.
+        """
+
+    def handle_webhook(self, payload: dict[str, Any]) -> Iterator[Item | Delete]:
+        """Turn a webhook call from the service into changes. Optional."""
+        raise WebhooksNotSupportedError(f"{self.name} has no webhook support")
+
+    def health(self) -> Health:
+        """Check that the service is reachable and the credentials work."""
+        if not isinstance(self.config, HttpConnectorConfig):
+            return Health.healthy("no health check")
+        try:
+            self.http.get("/")
+        except httpx.HTTPError as exc:
+            return Health.failing(f"{self.config.url} is not reachable: {exc}")
+        return Health.healthy()
+
+    def auth(self) -> httpx.Auth | None:
+        """Auth for ``self.http``. Default: ``Authorization: Bearer <token>`` if a token is set."""
+        token = getattr(self.config, "token", None)
+        return HeaderAuth(token.get_secret_value()) if token else None
+
+    # -- what the SDK gives a connector ----------------------------------------------------
+
+    @cached_property
+    def http(self) -> HttpClient:
+        """Read-only HTTP client for ``config.url`` with auth, retries and rate limit."""
+        if not isinstance(self.config, HttpConnectorConfig):
+            raise TypeError(
+                f"{type(self).__name__}.Config must extend HttpConnectorConfig to use http"
+            )
+        return HttpClient(
+            self.config.url,
+            auth=self.auth(),
+            timeout=self.config.timeout,
+            verify=self.config.verify_tls,
+            max_rate=self.config.max_rate,
+            transport=self._transport,
+        )
+
+    def extract(self, data: bytes, *, filename: str | None = None, mime: str | None = None) -> str:
+        """Plain text from a file's bytes (PDF, Office, text, ...). Empty if unsupported."""
+        return self._extractors.extract(data, filename=filename, mime=mime)
+
+    def close(self) -> None:
+        if "http" in self.__dict__:
+            self.http.close()

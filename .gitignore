@@ -9,3 +9,13 @@ CLAUDE.local.md
 __pycache__/
 node_modules/
 .venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+dist/
+*.egg-info/
+recallo.toml
+
+# Local configuration (mounted into the container)
+config/*
+!config/README.md

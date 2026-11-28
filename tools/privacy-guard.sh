@@ -3,6 +3,7 @@
 #
 #   tools/privacy-guard.sh staged          check the staged changes (pre-commit)
 #   tools/privacy-guard.sh range A..B      check every commit in a range (pre-push)
+#   tools/privacy-guard.sh tree            check every tracked file as it is now (CI)
 #
 # Two layers:
 #   1. Generic patterns: private IPv4 ranges, e-mail addresses, keys and tokens.
@@ -26,13 +27,15 @@ added_lines() {
   case "$1" in
     staged) git diff --cached -U0 --no-color ;;
     range)  git log -p -U0 --no-color --format= "$2" ;;
-  esac | grep '^+' | grep -v '^+++ ' || true
+    tree)   git grep -I -h -e '' -- . | sed 's/^/+/' ;;
+  esac | grep '^+' | grep -v '^+++ ' | sed 's/^+//' || true
 }
 
 files() {
   case "$1" in
     staged) git diff --cached --name-only --diff-filter=AM ;;
     range)  git log --name-only --format= --diff-filter=AM "$2" ;;
+    tree)   git ls-files ;;
   esac | sort -u
 }
 

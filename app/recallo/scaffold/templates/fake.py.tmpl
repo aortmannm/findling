@@ -1,0 +1,77 @@
+"""In-memory fake of the $Name API, for tests. All data is invented."""
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import httpx
+
+from recallo.testing import FakeService, route
+
+T0 = datetime(2026, 1, 5, 9, 0, tzinfo=UTC)
+
+
+class Fake$Name(FakeService):
+    def __init__(self) -> None:
+        super().__init__()
+        self.clock = T0
+        self.next_id = 1
+        self.notes: dict[int, dict[str, Any]] = {}
+        self.deleted: list[dict[str, Any]] = []
+        self.add("Federgabel Einstellungen", "Luftdruck 80 psi, Rebound sechs Klicks.", ["bike"])
+        self.add("Packing list", "Tent, stove, two water bottles.", ["travel"])
+
+    # -- changing the fake's data (what a user would do in the real app) --
+
+    def tick(self) -> str:
+        self.clock += timedelta(minutes=1)
+        return self.clock.isoformat()
+
+    def add(self, title: str, body: str, tags: list[str] | None = None) -> int:
+        note_id, self.next_id = self.next_id, self.next_id + 1
+        self.notes[note_id] = {
+            "id": note_id,
+            "title": title,
+            "body": body,
+            "tags": tags or [],
+            "modified": self.tick(),
+        }
+        return note_id
+
+    def edit(self, note_id: int, body: str) -> None:
+        self.notes[note_id] |= {"body": body, "modified": self.tick()}
+
+    def remove(self, note_id: int) -> None:
+        del self.notes[note_id]
+        self.deleted.append({"id": note_id, "deleted": self.tick()})
+
+    # -- the API --
+
+    @route("GET", r"/api/notes/")
+    def list_notes(self, request: httpx.Request) -> httpx.Response:
+        after = request.url.params.get("modified_after", "")
+        tag = request.url.params.get("tag")
+        notes = [
+            n
+            for n in self.notes.values()
+            if n["modified"] > after and (tag is None or tag in n["tags"])
+        ]
+        return httpx.Response(200, json={"results": notes, "next": None})
+
+    @route("GET", r"/api/deleted/")
+    def list_deleted(self, request: httpx.Request) -> httpx.Response:
+        since = request.url.params.get("since", "")
+        gone = [d for d in self.deleted if d["deleted"] > since]
+        return httpx.Response(200, json={"results": gone, "next": None})
+
+    @route("GET", r"/api/status/")
+    def status(self, request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"ok": True, "version": "1.0"})
+
+    # -- the web UI page a deep link opens --
+
+    @route("GET", r"/notes/(?P<note_id>\d+)")
+    def note_page(self, request: httpx.Request, note_id: str) -> httpx.Response:
+        note = self.notes.get(int(note_id))
+        if note is None:
+            return httpx.Response(404)
+        return httpx.Response(200, html=f"<h1>{note['title']}</h1>")

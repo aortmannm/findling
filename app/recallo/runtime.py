@@ -1,0 +1,74 @@
+"""Builds the running system from settings: index, embedder, extractors, connectors."""
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from recallo import plugins
+from recallo.config import Settings
+from recallo.connectors.registry import connector_type
+from recallo.embed.base import Embedder
+from recallo.index.base import Index
+from recallo.ingest.extract import Extractors
+from recallo.ingest.pipeline import Pipeline
+from recallo.sdk.connector import Connector
+from recallo.state import StateStore
+from recallo.sync import SyncEngine, SyncReport
+
+
+@dataclass
+class Runtime:
+    settings: Settings
+    state: StateStore
+    index: Index
+    embedder: Embedder
+    extractors: Extractors
+    connectors: dict[str, Connector]  # type: ignore[type-arg]
+    engine: SyncEngine
+    last_reports: dict[str, SyncReport] = field(default_factory=dict)
+
+    def close(self) -> None:
+        for connector in self.connectors.values():
+            connector.close()
+        self.index.close()
+        self.state.close()
+
+
+def _with_data_dir(plugin: Any, options: dict[str, Any], settings: Settings) -> dict[str, Any]:
+    """Plugins with a ``cache_dir`` option keep their files under ``data_dir`` by default."""
+    if "cache_dir" in plugin.Config.model_fields and "cache_dir" not in options:
+        return {**options, "cache_dir": settings.data_dir / "models"}
+    return options
+
+
+def build_runtime(settings: Settings) -> Runtime:
+    state = StateStore(settings.data_dir / "state.sqlite")
+    index_cls = plugins.load("recallo.index", settings.index.backend)
+    index: Index = plugins.instantiate(index_cls, settings.index.options, section="index")
+    embedder_cls = plugins.load("recallo.embedders", settings.embedder.backend)
+    embedder: Embedder = plugins.instantiate(
+        embedder_cls,
+        _with_data_dir(embedder_cls, settings.embedder.options, settings),
+        section="embedder",
+    )
+    extractors = Extractors.from_config(settings.extractors)
+
+    connectors: dict[str, Connector] = {}  # type: ignore[type-arg]
+    for source, section in settings.connectors.items():
+        if not section.enabled:
+            continue
+        cls = connector_type(section.type or source)
+        config = plugins.validate_config(
+            cls.Config, section.options, section=f"connectors.{source}"
+        )
+        connectors[source] = cls(config, extractors=extractors)
+
+    pipeline = Pipeline(index, embedder, state)
+    return Runtime(
+        settings=settings,
+        state=state,
+        index=index,
+        embedder=embedder,
+        extractors=extractors,
+        connectors=connectors,
+        engine=SyncEngine(pipeline, state),
+    )

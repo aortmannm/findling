@@ -1,0 +1,135 @@
+"""The state database (SQLite): cursors, what is indexed, and the embedding cache.
+
+Everything here can be rebuilt by a full sync, so losing the file costs time, not data.
+"""
+
+import sqlite3
+import threading
+from array import array
+from collections.abc import Iterable, Mapping
+from pathlib import Path
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (
+    key    TEXT PRIMARY KEY,
+    value  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cursors (
+    source  TEXT PRIMARY KEY,
+    cursor  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS items (
+    source        TEXT NOT NULL,
+    item_id       TEXT NOT NULL,
+    content_hash  TEXT NOT NULL,
+    PRIMARY KEY (source, item_id)
+);
+CREATE TABLE IF NOT EXISTS vectors (
+    hash    TEXT PRIMARY KEY,
+    vector  BLOB NOT NULL
+);
+"""
+
+_BATCH = 500  # stays below SQLite's limit on bound parameters
+
+
+class StateStore:
+    """Thread-safe: the sync engine and the API share one instance."""
+
+    def __init__(self, path: Path | str) -> None:
+        if isinstance(path, Path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        self._db = sqlite3.connect(str(path), check_same_thread=False)
+        self._lock = threading.Lock()
+        with self._lock, self._db:
+            self._db.execute("PRAGMA journal_mode=WAL")
+            self._db.executescript(_SCHEMA)
+
+    # -- meta ----------------------------------------------------------------------------
+
+    def meta(self, key: str) -> str | None:
+        return self._one("SELECT value FROM meta WHERE key = ?", key)
+
+    def set_meta(self, key: str, value: str) -> None:
+        self._write("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, value)
+
+    # -- cursors -------------------------------------------------------------------------
+
+    def cursor(self, source: str) -> str | None:
+        return self._one("SELECT cursor FROM cursors WHERE source = ?", source)
+
+    def set_cursor(self, source: str, cursor: str | None) -> None:
+        """Store the sync position; ``None`` forgets it, so the next sync is a full one."""
+        if cursor is None:
+            self._write("DELETE FROM cursors WHERE source = ?", source)
+        else:
+            self._write(
+                "INSERT OR REPLACE INTO cursors (source, cursor) VALUES (?, ?)", source, cursor
+            )
+
+    # -- indexed items -------------------------------------------------------------------
+
+    def content_hash(self, source: str, item_id: str) -> str | None:
+        return self._one(
+            "SELECT content_hash FROM items WHERE source = ? AND item_id = ?", source, item_id
+        )
+
+    def set_item(self, source: str, item_id: str, content_hash: str) -> None:
+        self._write(
+            "INSERT OR REPLACE INTO items (source, item_id, content_hash) VALUES (?, ?, ?)",
+            source,
+            item_id,
+            content_hash,
+        )
+
+    def forget_item(self, source: str, item_id: str) -> None:
+        self._write("DELETE FROM items WHERE source = ? AND item_id = ?", source, item_id)
+
+    def item_ids(self, source: str) -> set[str]:
+        with self._lock:
+            rows = self._db.execute("SELECT item_id FROM items WHERE source = ?", (source,))
+            return {row[0] for row in rows}
+
+    def reset_index_state(self) -> None:
+        """Forget everything indexed, every cursor and every cached vector (index rebuilt)."""
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM items")
+            self._db.execute("DELETE FROM cursors")
+            self._db.execute("DELETE FROM vectors")
+
+    # -- embedding cache -----------------------------------------------------------------
+
+    def cached_vectors(self, hashes: Iterable[str]) -> dict[str, list[float]]:
+        """Vectors already computed for these chunk hashes; unknown hashes are left out."""
+        wanted = list(dict.fromkeys(hashes))
+        found: dict[str, list[float]] = {}
+        with self._lock:
+            for start in range(0, len(wanted), _BATCH):
+                batch = wanted[start : start + _BATCH]
+                marks = ",".join("?" * len(batch))
+                query = f"SELECT hash, vector FROM vectors WHERE hash IN ({marks})"  # noqa: S608
+                for chunk_hash, blob in self._db.execute(query, batch):
+                    found[chunk_hash] = array("f", blob).tolist()
+        return found
+
+    def cache_vectors(self, vectors: Mapping[str, Iterable[float]]) -> None:
+        rows = [(h, array("f", v).tobytes()) for h, v in vectors.items()]
+        with self._lock, self._db:
+            self._db.executemany(
+                "INSERT OR REPLACE INTO vectors (hash, vector) VALUES (?, ?)", rows
+            )
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
+
+    # -- plumbing ------------------------------------------------------------------------
+
+    def _one(self, sql: str, *params: str) -> str | None:
+        with self._lock:
+            row = self._db.execute(sql, params).fetchone()
+        return None if row is None else str(row[0])
+
+    def _write(self, sql: str, *params: str) -> None:
+        with self._lock, self._db:
+            self._db.execute(sql, params)

@@ -1,0 +1,64 @@
+"""The index interface. The core talks only to this; backends are plugins."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Protocol
+
+from recallo.health import Health
+
+Scalar = str | int | float | bool
+
+
+@dataclass(frozen=True, slots=True)
+class IndexChunk:
+    """One embedded piece of an item, as stored in the index."""
+
+    source: str
+    item_id: str
+    chunk_no: int
+    kind: str
+    title: str
+    text: str
+    url: str
+    updated: datetime
+    vector: Sequence[float]
+    tags: Sequence[str] = ()
+    extra: Mapping[str, Scalar] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class SearchQuery:
+    text: str
+    vector: Sequence[float] | None = None
+    limit: int = 20
+    sources: Sequence[str] = ()
+    semantic_ratio: float = 0.5
+
+
+@dataclass(frozen=True, slots=True)
+class SearchHit:
+    """The best-matching chunk of one item (results are grouped per item)."""
+
+    source: str
+    item_id: str
+    kind: str
+    title: str
+    snippet: str
+    url: str
+    updated: datetime
+    score: float | None
+
+
+class Index(Protocol):
+    def setup(self, dimensions: int, *, reset: bool = False) -> None:
+        """Create the index if needed. ``reset`` drops all content (e.g. a new embedder)."""
+
+    def replace_item(self, source: str, item_id: str, chunks: Sequence[IndexChunk]) -> None:
+        """Replace every chunk of one item. An empty ``chunks`` removes the item."""
+
+    def search(self, query: SearchQuery) -> list[SearchHit]: ...
+
+    def health(self) -> Health: ...
+
+    def close(self) -> None: ...

@@ -1,0 +1,120 @@
+"""Test doubles for the core: an index, an embedder and a connector, all in memory."""
+
+import hashlib
+from collections.abc import Iterator, Sequence
+from datetime import UTC, datetime
+
+from recallo.health import Health
+from recallo.index.base import IndexChunk, SearchHit, SearchQuery
+from recallo.sdk import Checkpoint, Connector, ConnectorConfig, Delete, Item
+
+
+class MemoryIndex:
+    """Keeps chunks in a dict. Search is a plain substring match on title and text."""
+
+    def __init__(self) -> None:
+        self.dimensions: int | None = None
+        self.items: dict[tuple[str, str], list[IndexChunk]] = {}
+        self.resets = 0
+
+    def setup(self, dimensions: int, *, reset: bool = False) -> None:
+        if reset:
+            self.items.clear()
+            self.resets += 1
+        self.dimensions = dimensions
+
+    def replace_item(self, source: str, item_id: str, chunks: Sequence[IndexChunk]) -> None:
+        if chunks:
+            self.items[(source, item_id)] = list(chunks)
+        else:
+            self.items.pop((source, item_id), None)
+
+    def search(self, query: SearchQuery) -> list[SearchHit]:
+        q = query.text.lower()
+        return [
+            SearchHit(c.source, c.item_id, c.kind, c.title, c.text, c.url, c.updated, None)
+            for chunks in self.items.values()
+            for c in chunks[:1]
+            if q in (c.title + " " + c.text).lower()
+        ]
+
+    def health(self) -> Health:
+        return Health.healthy()
+
+    def close(self) -> None:
+        pass
+
+
+class CountingEmbedder:
+    """Deterministic 8-dim vectors derived from a hash; counts every text it embeds."""
+
+    dimensions = 8
+
+    def __init__(self, model: str = "test-model") -> None:
+        self.model = model
+        self.embedded: list[str] = []
+
+    @property
+    def id(self) -> str:
+        return f"counting:{self.model}"
+
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        self.embedded.extend(texts)
+        return [self._vector(t) for t in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._vector(text)
+
+    @staticmethod
+    def _vector(text: str) -> list[float]:
+        return [b / 255 for b in hashlib.sha256(text.encode()).digest()[:8]]
+
+
+class ListConnector(Connector[ConnectorConfig]):
+    """Serves items from a dict; ``version`` plays the role of a modification counter."""
+
+    name = "list"
+
+    def __init__(self) -> None:
+        super().__init__(ConnectorConfig())
+        self.rows: dict[str, tuple[int, str]] = {}
+        self.deleted: dict[str, int] = {}
+        self.version = 0
+        self.broken = False
+
+    def put(self, item_id: str, title: str) -> None:
+        self.version += 1
+        self.rows[item_id] = (self.version, title)
+
+    def remove(self, item_id: str) -> None:
+        self.version += 1
+        del self.rows[item_id]
+        self.deleted[item_id] = self.version
+
+    def full_sync(self) -> Iterator[Item | Checkpoint]:
+        if self.broken:
+            raise ConnectionError("service unreachable")
+        for item_id in self.rows:
+            yield self._item(item_id)
+        yield Checkpoint(str(self.version))
+
+    def changes(self, cursor: str) -> Iterator[Item | Delete | Checkpoint]:
+        since = int(cursor)
+        for item_id, (version, _) in self.rows.items():
+            if version > since:
+                yield self._item(item_id)
+        for item_id, version in self.deleted.items():
+            if version > since:
+                yield Delete(item_id)
+        yield Checkpoint(str(self.version))
+
+    def _item(self, item_id: str) -> Item:
+        _, title = self.rows[item_id]
+        return Item(
+            id=item_id,
+            kind="note",
+            title=title,
+            text=f"{title} body",
+            url=f"http://list.example/{item_id}",
+            updated=datetime(2026, 1, 1, tzinfo=UTC),
+        )

@@ -1,0 +1,102 @@
+"""From connector item to index: chunk, embed what is new, replace the item in the index."""
+
+import json
+import logging
+from collections.abc import Sequence
+
+from recallo.embed.base import Embedder
+from recallo.index.base import Index, IndexChunk
+from recallo.ingest.chunk import chunk_text, text_hash
+from recallo.sdk.models import Item
+from recallo.state import StateStore
+
+log = logging.getLogger("recallo.ingest")
+
+_EMBEDDER_KEY = "embedder"
+
+
+class Pipeline:
+    def __init__(
+        self,
+        index: Index,
+        embedder: Embedder,
+        state: StateStore,
+        *,
+        chunk_size: int = 1000,
+        chunk_overlap: int = 150,
+    ) -> None:
+        self.index = index
+        self.embedder = embedder
+        self.state = state
+        self._chunking = (chunk_size, chunk_overlap)
+
+    def prepare(self, *, reindex: bool = False) -> None:
+        """Set up the index. A new embedder (or ``reindex``) drops all indexed content."""
+        changed = self.state.meta(_EMBEDDER_KEY) not in (None, self.embedder.id)
+        reset = reindex or changed
+        if changed:
+            log.info(
+                "embedder changed, re-indexing everything", extra={"embedder": self.embedder.id}
+            )
+        self.index.setup(self.embedder.dimensions, reset=reset)
+        if reset:
+            self.state.reset_index_state()
+        self.state.set_meta(_EMBEDDER_KEY, self.embedder.id)
+
+    def upsert(self, source: str, item: Item) -> bool:
+        """Index ``item``. Returns False if it was unchanged and nothing was done."""
+        size, overlap = self._chunking
+        chunks = chunk_text(item.text, size=size, overlap=overlap)
+        if not chunks:  # no body text: the title alone is still worth finding
+            chunks = chunk_text(item.title, size=size, overlap=overlap)
+        inputs = [f"{item.title}\n\n{c.text}" for c in chunks]
+        key = _content_hash(item, inputs)
+        if self.state.content_hash(source, item.id) == key:
+            return False
+        vectors = self._vectors(inputs)
+        self.index.replace_item(
+            source,
+            item.id,
+            [
+                IndexChunk(
+                    source=source,
+                    item_id=item.id,
+                    chunk_no=c.no,
+                    kind=item.kind,
+                    title=item.title,
+                    text=c.text,
+                    url=item.url,
+                    updated=item.updated,
+                    vector=v,
+                    tags=tuple(item.tags),
+                    extra=dict(item.extra),
+                )
+                for c, v in zip(chunks, vectors, strict=True)
+            ],
+        )
+        self.state.set_item(source, item.id, key)
+        return True
+
+    def delete(self, source: str, item_id: str) -> None:
+        self.index.replace_item(source, item_id, [])
+        self.state.forget_item(source, item_id)
+
+    def _vectors(self, inputs: Sequence[str]) -> list[list[float]]:
+        hashes = [text_hash(t) for t in inputs]
+        cached = self.state.cached_vectors(hashes)
+        missing = {h: t for h, t in zip(hashes, inputs, strict=True) if h not in cached}
+        if missing:
+            fresh = self.embedder.embed_documents(list(missing.values()))
+            new = dict(zip(missing, fresh, strict=True))
+            self.state.cache_vectors(new)
+            cached.update(new)
+        return [cached[h] for h in hashes]
+
+
+def _content_hash(item: Item, inputs: Sequence[str]) -> str:
+    meta = json.dumps(
+        [item.kind, item.url, item.updated.isoformat(), list(item.tags), dict(item.extra)],
+        sort_keys=True,
+        default=str,
+    )
+    return text_hash("\0".join([meta, *inputs]))

@@ -1,0 +1,33 @@
+"""The built-in model, downloaded on first run (~470 MB): `uv run pytest -m model`."""
+
+import math
+from pathlib import Path
+
+import pytest
+
+from recallo.embed.builtin import BuiltinEmbedder
+
+pytestmark = pytest.mark.model
+
+
+def cosine(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
+    return dot / (math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b)))
+
+
+@pytest.fixture(scope="module")
+def embedder() -> BuiltinEmbedder:
+    cache = Path.home() / ".cache" / "recallo-test-models"
+    return BuiltinEmbedder(BuiltinEmbedder.Config(cache_dir=cache))
+
+
+def test_default_model_has_384_dimensions(embedder: BuiltinEmbedder) -> None:
+    assert embedder.dimensions == 384
+
+
+def test_an_english_query_finds_the_german_note(embedder: BuiltinEmbedder) -> None:
+    query = embedder.embed_query("fork settings")
+    match, other = embedder.embed_documents(
+        ["Federgabel Einstellungen: Luftdruck 80 psi", "Rezept für Apfelkuchen mit Zimt"]
+    )
+    assert cosine(query, match) > cosine(query, other)

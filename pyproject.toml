@@ -1,0 +1,88 @@
+[project]
+name = "recallo"
+version = "0.1.0.dev0"
+description = "Local search across your self-hosted services, with offline search on the phone."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Framework :: FastAPI",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Text Processing :: Indexing",
+  "Typing :: Typed",
+]
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "httpx>=0.28",
+  "pydantic>=2.9",
+  "pydantic-settings>=2.6",
+  "pypdf>=5.1",
+  "python-docx>=1.1",
+  "fastembed>=0.9",
+]
+
+[project.scripts]
+recallo = "recallo.cli:main"
+
+# Built-in plugins are registered exactly like third-party ones.
+[project.entry-points."recallo.embedders"]
+builtin = "recallo.embed.builtin:BuiltinEmbedder"
+ollama = "recallo.embed.ollama:OllamaEmbedder"
+openai = "recallo.embed.openai:OpenAIEmbedder"
+
+[project.entry-points."recallo.index"]
+meilisearch = "recallo.index.meilisearch:MeilisearchIndex"
+
+[project.entry-points."recallo.extractors"]
+text = "recallo.ingest.extractors:TextExtractor"
+pdf = "recallo.ingest.extractors:PdfExtractor"
+docx = "recallo.ingest.extractors:DocxExtractor"
+tika = "recallo.ingest.extractors:TikaExtractor"
+
+[dependency-groups]
+dev = [
+  "mypy>=1.13",
+  "pytest>=8.3",
+  "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app/recallo"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["app", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "N", "S", "PT", "RET", "TID"]
+ignore = ["S101"]  # assert is fine in tests and in typing narrowing
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+mypy_path = "app"
+packages = ["recallo", "tests"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["fastembed.*", "docx.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "-m", "not model and not meili"]
+markers = [
+  "model: needs a real embedding model download (run with -m model)",
+  "meili: needs a running Meilisearch at RECALLO_TEST_MEILI_URL (run with -m meili)",
+]
