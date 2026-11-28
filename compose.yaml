@@ -1,0 +1,75 @@
+# Recallo + Meilisearch, CPU only:          docker compose up -d
+# plus Ollama (bigger models, GPU, "Ask"):  docker compose --profile ollama up -d
+# plus Apache Tika (more formats, OCR):     docker compose --profile tika up -d
+#
+# Copy .env.example to .env first. Connectors are configured in config/recallo.toml
+# (see recallo.example.toml).
+name: recallo
+
+services:
+  recallo:
+    build: .
+    image: recallo:local
+    container_name: recallo
+    restart: unless-stopped
+    ports:
+      # Only this machine by default. Set PUBLISH_ADDRESS to a LAN or VPN address to
+      # reach it from other devices; never expose it to the internet.
+      - "${PUBLISH_ADDRESS:-127.0.0.1}:${PUBLISH_PORT:-8080}:8080"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      RECALLO_HOST: 0.0.0.0
+      RECALLO_PORT: 8080
+      RECALLO_INDEX__URL: http://meilisearch:7700
+      RECALLO_INDEX__API_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
+    volumes:
+      - recallo-data:/data
+      - ./config:/config:ro
+    depends_on:
+      meilisearch:
+        condition: service_healthy
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.58.0
+    container_name: recallo-meilisearch
+    restart: unless-stopped
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
+      MEILI_ENV: production
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - meili-data:/meili_data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7700/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  ollama:
+    profiles: [ollama]
+    image: ollama/ollama:0.40.19
+    container_name: recallo-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+    # For an NVIDIA GPU (needs the NVIDIA container toolkit), uncomment:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  tika:
+    profiles: [tika]
+    image: apache/tika:3.3.3.1-full
+    container_name: recallo-tika
+    restart: unless-stopped
+
+volumes:
+  recallo-data:
+  meili-data:
+  ollama-models:

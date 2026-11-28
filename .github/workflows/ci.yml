@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      meilisearch:
+        image: getmeili/meilisearch:v1.58.0
+        env:
+          MEILI_MASTER_KEY: ci-master-key-0123456789
+          MEILI_NO_ANALYTICS: "true"
+        ports:
+          - 7700:7700
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.10"
+      - run: uv sync --frozen
+      - name: Privacy guard (generic patterns), lint, types, unit tests
+        run: tools/check.sh
+      - name: Meilisearch integration tests
+        run: uv run --frozen pytest -q -m meili
+        env:
+          RECALLO_TEST_MEILI_URL: http://127.0.0.1:7700
+          RECALLO_TEST_MEILI_KEY: ci-master-key-0123456789
+
+  image:
+    # Builds the multi-arch image to prove it builds. Publishing to GHCR starts with
+    # the first release.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

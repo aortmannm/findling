@@ -1,0 +1,29 @@
+# Recallo configuration. Copy to config/recallo.toml (Docker) or ./recallo.toml.
+# Every key can also be set as an environment variable: RECALLO_<SECTION>__<KEY>,
+# e.g. RECALLO_INDEX__URL. Values may reference variables as ${NAME}, so secrets
+# stay in .env.
+
+# data_dir = "data"          # state database and downloaded models
+# host = "127.0.0.1"
+# port = 8080
+# log_level = "INFO"
+# log_format = "json"        # or "text"
+
+[index]
+backend = "meilisearch"
+# url = "http://localhost:7700"
+# api_key = "${MEILI_MASTER_KEY}"
+
+[embedder]
+backend = "builtin"          # CPU, in-process; or "ollama", "openai"
+# model = "intfloat/multilingual-e5-small"
+
+# [extractors.tika]
+# url = "http://localhost:9998"
+
+# One section per source. The section name is the source's name; `type` picks the
+# connector when it differs (e.g. two Nextcloud accounts).
+# [connectors.paperless]
+# url = "http://192.0.2.10:8000"
+# token = "${PAPERLESS_TOKEN}"
+# poll_interval = 60

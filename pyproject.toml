@@ -82,6 +82,10 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "-m", "not model and not meili"]
+filterwarnings = [
+  # FastAPI's TestClient import path; harmless until Starlette drops it.
+  "ignore:Using `httpx` with `starlette.testclient`:DeprecationWarning",
+]
 markers = [
   "model: needs a real embedding model download (run with -m model)",
   "meili: needs a running Meilisearch at RECALLO_TEST_MEILI_URL (run with -m meili)",
