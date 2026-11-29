@@ -4,8 +4,8 @@ The photos themselves are Immich's job: its smart search understands image
 content far better than text search could. Recallo makes albums and people
 findable next to everything else and links into Immich.
 
-Create an API key in Immich (Account Settings → API Keys) for a dedicated user,
-with read access to albums and people.
+Create an API key in Immich (Account Settings → API Keys) with just the
+permissions ``album.read`` and ``person.read``.
 """
 
 from collections.abc import Generator, Iterator
@@ -64,11 +64,17 @@ class ImmichConnector(SnapshotConnector[ImmichConfig]):
                 )
 
     def health(self) -> Health:
+        # Uses only what indexing needs, so a key scoped to album.read + person.read works.
         try:
-            self.http.get_json("/api/users/me")
+            self.http.get_json("/api/albums", params={"shared": "false"})
+            self.http.get_json("/api/people", params={"withHidden": "false", "size": 1})
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 401:
                 return Health.failing("Immich rejected the API key.")
+            if exc.response.status_code == 403:
+                return Health.failing(
+                    "The API key lacks a permission: give it album.read and person.read."
+                )
             return Health.failing(f"Immich answered {exc.response.status_code}.")
         except httpx.HTTPError as exc:
             return Health.failing(f"Immich at {self.config.url} is not reachable: {exc}")

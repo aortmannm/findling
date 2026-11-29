@@ -12,8 +12,9 @@ API_KEY = "immich-test-api-key"
 class FakeImmich(FakeService):
     base_url = "http://immich.example:2283"
 
-    def __init__(self) -> None:
+    def __init__(self, scopes: frozenset[str] = frozenset({"album.read", "person.read"})) -> None:
         super().__init__()
+        self.scopes = scopes  # what the API key may do, like Immich's scoped keys
         self.albums: dict[str, dict[str, Any]] = {}
         self.shared: set[str] = set()
         self.people: dict[str, dict[str, Any]] = {}
@@ -52,8 +53,10 @@ class FakeImmich(FakeService):
 
     @route("GET", r"/api/users/me")
     def me(self, request: httpx.Request) -> httpx.Response:
-        ok = self._authorized(request)
-        return httpx.Response(200, json={"name": "recallo"}) if ok else httpx.Response(401)
+        if not self._authorized(request):
+            return httpx.Response(401)
+        ok = "user.read" in self.scopes
+        return httpx.Response(200, json={"name": "recallo"}) if ok else httpx.Response(403)
 
     @route("GET", r"/api/server/ping")
     def ping(self, request: httpx.Request) -> httpx.Response:
@@ -63,6 +66,8 @@ class FakeImmich(FakeService):
     def list_albums(self, request: httpx.Request) -> httpx.Response:
         if not self._authorized(request):
             return httpx.Response(401)
+        if "album.read" not in self.scopes:
+            return httpx.Response(403)
         shared = request.url.params.get("shared") == "true"
         rows = [a for i, a in self.albums.items() if (i in self.shared) == shared]
         return httpx.Response(200, json=rows)
@@ -71,6 +76,8 @@ class FakeImmich(FakeService):
     def list_people(self, request: httpx.Request) -> httpx.Response:
         if not self._authorized(request):
             return httpx.Response(401)
+        if "person.read" not in self.scopes:
+            return httpx.Response(403)
         people = list(self.people.values())
         return httpx.Response(200, json={"people": people, "total": len(people), "hidden": 0})
 
