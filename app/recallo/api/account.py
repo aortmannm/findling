@@ -129,7 +129,9 @@ def _require_secure_transport(request: Request) -> None:
     client = _client(request)
     if not (client.https or client.local or _auth(request).settings.allow_insecure_http):
         raise HTTPException(
-            403, "Sign in only over HTTPS. Put Recallo behind a TLS proxy or use a VPN."
+            403,
+            "Passwords are only sent over HTTPS. Put Recallo behind an HTTPS proxy, or, on a "
+            "network you trust, set RECALLO_AUTH__ALLOW_INSECURE_HTTP=true.",
         )
 
 

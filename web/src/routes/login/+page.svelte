@@ -54,7 +54,7 @@ async function submit(event: SubmitEvent): Promise<void> {
   {#if needsHttps}
     <p class="warn">
       This connection is not encrypted, so Recallo refuses to sign in here. Open it through
-      HTTPS or your VPN.
+      HTTPS, or, on a network you trust, set <code>RECALLO_AUTH__ALLOW_INSECURE_HTTP=true</code>.
     </p>
   {/if}
   <form onsubmit={submit}>

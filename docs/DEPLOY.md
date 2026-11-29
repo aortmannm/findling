@@ -4,6 +4,34 @@ Recallo listens on `127.0.0.1:8080` by default. To use it from your phone, pick
 one of these. Either way, sign in with an account; on the internet, also turn on
 two-factor codes ([SECURITY.md](../SECURITY.md)).
 
+## On your home network over plain HTTP
+
+The simplest start: Recallo on a server in your LAN, opened as
+`http://<server>:8080`. In `.env`:
+
+```sh
+PUBLISH_ADDRESS=0.0.0.0                    # reachable from other devices in the LAN
+RECALLO_AUTH__ALLOW_INSECURE_HTTP=true     # only if you choose a password in the wizard
+```
+
+Passwords then travel unencrypted inside your network, which is acceptable only
+on a network you trust; with "no login" in the wizard the second line isn't
+needed. Two things need HTTPS and stay off until you add it: the offline copy on
+the phone (browsers run service workers only on HTTPS) and the `Secure` cookie
+flag. Don't forward this port to the internet; add HTTPS first (below).
+
+## Behind Nginx Proxy Manager
+
+Add a proxy host for your domain that forwards to `http://<recallo-host>:8080`,
+request a Let's Encrypt certificate and enable "Force SSL". Nginx Proxy Manager
+sends `X-Forwarded-For` and `X-Forwarded-Proto`; tell Recallo to trust it and
+drop the plain-HTTP allowance:
+
+```sh
+RECALLO_AUTH__TRUSTED_PROXIES=["<address of the proxy host>"]
+# RECALLO_AUTH__ALLOW_INSECURE_HTTP=true   (remove)
+```
+
 ## On the internet, behind Caddy (automatic HTTPS)
 
 Point a DNS name at your server, open ports 80 and 443, and run Caddy next to
