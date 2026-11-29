@@ -81,8 +81,9 @@ for headless setups; a mode fixed in the config can't be changed in the web app.
   with the right scope. Public are only `GET /api/v1/health` (`{"status": "ok", "version": ...}`),
   `GET /api/v1/auth/state` (the access mode), sign-in, the wizard
   form (`auth/configure`, which needs the setup code), and `/api/v1/hooks/<source>`, which needs the source's own `webhook_secret`.
-- **Admins only:** connecting services, probing hosts, user management and the
-  OpenAPI schema.
+- **Admins only:** connecting services, scanning for services, user management
+  and the OpenAPI schema. The scan only accepts private networks (at most 1024
+  addresses), sends no credentials, and runs one at a time.
 - **CSRF:** requests that change something with the session cookie, and sign-in
   itself, must carry `X-Recallo-CSRF: 1` and, if the browser sends an `Origin`,
   come from the same site. A foreign page can't set that header.

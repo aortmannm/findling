@@ -35,6 +35,8 @@ All notable changes to this project are documented here. The format follows
   on the phone and open without a connection.
 - "Ask": `/api/v1/ask` streams an answer from a local chat model (Ollama) that cites
   the items it used; the web app links each citation.
+- Service discovery scans whole private networks (pre-filled with the admin's own /24):
+  a quick port check first, then anonymous recognition; one scan at a time.
 - Your own connectors in a local `connectors/` folder, loaded at start and on reload
   without a rebuild; `recallo connector new --local`, `connector test`, `connector
   reload`, `source enable|disable`, switches on the setup page. A connector that fails
