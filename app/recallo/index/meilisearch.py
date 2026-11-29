@@ -128,6 +128,7 @@ class MeilisearchIndex:
             "highlightPreTag": "<mark>",
             "highlightPostTag": "</mark>",
             "showRankingScore": True,
+            "showRankingScoreDetails": True,  # tells keyword hits from meaning-only ones
             # Drop the most common words first when not all match ("Wie hoch ist die
             # Kaltmiete" keeps "Kaltmiete"); the default drops the last word first.
             "matchingStrategy": "frequency",
@@ -138,20 +139,31 @@ class MeilisearchIndex:
         if query.sources:
             body["filter"] = f"source IN {json.dumps(list(query.sources))}"
         result = self._call("POST", f"/indexes/{self._uid}/search", json=body)
-        return [
-            SearchHit(
-                source=h["source"],
-                item_id=h["item_id"],
-                kind=h["kind"],
-                title=h["title"],
-                snippet=h.get("_formatted", {}).get("text", ""),
-                url=h["url"],
-                updated=datetime.fromtimestamp(h["updated"], UTC),
-                score=h.get("_rankingScore"),
-                text=h.get("text", ""),
+        hits: list[SearchHit] = []
+        semantic = 0
+        for h in result["hits"]:
+            details = h.get("_rankingScoreDetails", {})
+            keyword = "vectorSort" not in details
+            if not keyword:
+                similarity = details["vectorSort"].get("similarity", 0.0)
+                if similarity < query.min_similarity or semantic >= query.max_semantic:
+                    continue
+                semantic += 1
+            hits.append(
+                SearchHit(
+                    source=h["source"],
+                    item_id=h["item_id"],
+                    kind=h["kind"],
+                    title=h["title"],
+                    snippet=h.get("_formatted", {}).get("text", ""),
+                    url=h["url"],
+                    updated=datetime.fromtimestamp(h["updated"], UTC),
+                    score=h.get("_rankingScore"),
+                    text=h.get("text", ""),
+                    keyword_match=keyword,
+                )
             )
-            for h in result["hits"]
-        ]
+        return hits
 
     def health(self) -> Health:
         try:

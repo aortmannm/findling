@@ -49,6 +49,44 @@ DOCS = [
     Doc("long-server", "Homeserver runbook", "Updates are applied manually on Sundays after a snapshot. The reverse proxy renews certificates automatically; check the log if a renewal mail arrives. The media server transcodes on the CPU, so avoid more than two parallel streams. Disk temperatures are graphed on the dashboard; anything above 50 degrees needs a look at the fan curve. The UPS shuts the server down after five minutes on battery. If the database container fails to start after an update, roll back to the previous image tag and restore last night's dump from the backup share, then report the bug upstream."),
 ]  # fmt: skip
 
+DOCS += [
+    # More everyday notes, so the relevance cutoff is tuned on more than a handful.
+    Doc("dentist", "Zahnarzt Termin", "Kontrolle und professionelle Zahnreinigung am 14. März um 8:30, Bonusheft mitnehmen."),
+    Doc("bike-chain", "Chain maintenance", "Clean the chain with degreaser every 300 km, lube it, wipe off the excess; replace at 0.5 % wear."),
+    Doc("coffee", "Espressomaschine entkalken", "Alle zwei Monate mit Zitronensäure entkalken, danach zweimal mit klarem Wasser durchspülen."),
+    Doc("plants", "Watering the house plants", "Monstera once a week, cactus once a month in summer, orchid by soaking the roots for ten minutes."),
+    Doc("phone-contract", "Handyvertrag", "Laufzeit bis Juni, 20 GB Datenvolumen, Kündigung drei Monate vor Ablauf, Kundennummer im Kundenportal."),
+    Doc("flight", "Flight to Lisbon", "Departure Friday 6:40, terminal 2, one checked bag up to 23 kg, seat 14A, return Tuesday evening."),
+    Doc("grill", "Grillparty Einkauf", "Würstchen, Halloumi, Maiskolben, Kartoffelsalat, Holzkohle, Anzünder, genug Getränke für zwölf Leute."),
+    Doc("vpn", "Setting up the VPN on the phone", "Install the client, scan the QR code from the router page, allow the VPN profile, test by opening the NAS page."),
+    Doc("kids-school", "Elternabend Notizen", "Klassenfahrt im Mai, Kosten 180 Euro, Einverständniserklärung bis Freitag abgeben, Mathearbeit am Dienstag."),
+    Doc("fridge", "Fridge making noise", "The compressor hums loudly at night; cleaned the coils at the back and checked that the door seal closes."),
+    Doc("pension", "Rentenversicherung Auskunft", "Renteninformation vom Oktober: voraussichtliche Rente bei Regelaltersgrenze, Versicherungsnummer auf Seite eins."),
+    Doc("running", "Half marathon training plan", "Three runs a week: intervals on Tuesday, tempo on Thursday, long run on Sunday increasing by 1 km each week."),
+    Doc("wallpaper", "Tapezieren Flur", "Raufaser, Kleister über Nacht quellen lassen, Bahnen auf Stoß kleben, Steckdosen vorher abschrauben."),
+    Doc("dog", "Dog sitter instructions", "Feed twice a day, 150 g each, walk at 7 and 18 o'clock, the vet's number is on the fridge, no chocolate."),
+    Doc("bank", "Kontowechsel Checkliste", "Gehalt umstellen, Daueraufträge übertragen, Lastschriften der Versicherungen ändern, altes Konto nach drei Monaten kündigen."),
+    Doc("laptop", "Laptop battery replacement", "Model needs a 52 Wh battery, unscrew ten T5 screws on the bottom, disconnect the battery cable first."),
+    Doc("sauna", "Sauna Aufguss Zeiten", "Freitags um 18, 19 und 20 Uhr Aufguss, Handtuch und Bademantel mitnehmen, Badeschlappen nicht vergessen."),
+    Doc("wifi-router", "Mesh network placement", "Second mesh node in the hallway upstairs, not behind the TV; check signal strength in the app after moving it."),
+    Doc("cake-birthday", "Geburtstagstorte Kinder", "Schokoladenboden, Sahnefüllung mit Erdbeeren, Kerzen in Zahlenform, Tortenplatte bei der Nachbarin ausgeliehen."),
+    Doc("car-insurance", "Car insurance renewal", "Premium rises next year; compare offers in November, the switch deadline is 30 November, no-claims class 12."),
+]  # fmt: skip
+
+#: Questions the corpus can't answer: a good result list for them is short or empty.
+NO_ANSWER = [
+    "Quantenphysik Vorlesung Skript",
+    "how to tune a piano",
+    "Vulkanausbruch Island Reise",
+    "submarine sonar maintenance",
+    "Steuerberater für Kryptowährung",
+    "medieval castle architecture",
+    "Hochzeitsrede Trauzeuge",
+    "wine tasting notes Bordeaux",
+    "Bienenstock überwintern",
+    "chess opening repertoire",
+]
+
 QUERIES = [
     Query("fork settings", "fork"),
     Query("Zelt Packliste Wandern", "tent"),
@@ -74,4 +112,24 @@ QUERIES = [
     Query("Schornsteinfeger Dachboden Zugang", "long-house"),
     Query("return ferry from Bergen still to book", "long-trip"),
     Query("Datenbank Container startet nicht nach Update", "long-server"),
+    Query("dental cleaning appointment", "dentist"),
+    Query("Fahrradkette ölen", "bike-chain"),
+    Query("descale the espresso machine", "coffee"),
+    Query("Zimmerpflanzen gießen", "plants"),
+    Query("mobile contract cancellation", "phone-contract"),
+    Query("Flug nach Lissabon Gepäck", "flight"),
+    Query("barbecue shopping list", "grill"),
+    Query("VPN auf dem Handy einrichten", "vpn"),
+    Query("parents evening school trip", "kids-school"),
+    Query("Kühlschrank brummt laut", "fridge"),
+    Query("pension statement", "pension"),
+    Query("Halbmarathon Trainingsplan", "running"),
+    Query("hanging wallpaper in the hallway", "wallpaper"),
+    Query("Hundesitter Fütterung", "dog"),
+    Query("switching bank accounts checklist", "bank"),
+    Query("Laptop Akku tauschen", "laptop"),
+    Query("sauna infusion times", "sauna"),
+    Query("Mesh WLAN Knoten aufstellen", "wifi-router"),
+    Query("children's birthday cake", "cake-birthday"),
+    Query("Kfz Versicherung wechseln", "car-insurance"),
 ]

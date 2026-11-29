@@ -284,6 +284,8 @@ def create_app(
                     limit=limit,
                     sources=tuple(source or ()),
                     semantic_ratio=semantic_ratio,
+                    min_similarity=runtime.settings.search.min_similarity,
+                    max_semantic=runtime.settings.search.max_semantic,
                 )
             )
         except RecalloError as exc:

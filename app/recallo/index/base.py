@@ -34,6 +34,10 @@ class SearchQuery:
     limit: int = 20
     sources: Sequence[str] = ()
     semantic_ratio: float = 0.5
+    #: Hits found only by meaning (no keyword matched) must reach this similarity,
+    #: and at most ``max_semantic`` of them are returned. Keyword hits always stay.
+    min_similarity: float = 0.0
+    max_semantic: int = 1000
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +53,7 @@ class SearchHit:
     updated: datetime
     score: float | None
     text: str = ""  # the matching chunk in full, for answers that quote it
+    keyword_match: bool = True  # False: found only by meaning
 
 
 class Index(Protocol):
