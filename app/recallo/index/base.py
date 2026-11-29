@@ -48,6 +48,7 @@ class SearchHit:
     url: str
     updated: datetime
     score: float | None
+    text: str = ""  # the matching chunk in full, for answers that quote it
 
 
 class Index(Protocol):

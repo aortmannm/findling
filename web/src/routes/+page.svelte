@@ -1,6 +1,7 @@
 <script lang="ts">
 import { onMount } from "svelte";
 import { apiFetch } from "#lib/token.svelte.ts";
+import { type Cited, ask, parts } from "#lib/ask.ts";
 import TokenPrompt from "#lib/TokenPrompt.svelte";
 import * as embedder from "#lib/embed.ts";
 import * as offline from "#lib/offline.ts";
@@ -33,11 +34,40 @@ function readPinnable(): string[] {
   }
 }
 
+let canAsk = $state(false);
+let answer = $state<{ text: string; sources: Cited[]; busy: boolean } | null>(null);
+let asking: AbortController | undefined;
+
+async function askQuestion(): Promise<void> {
+  asking?.abort();
+  asking = new AbortController();
+  answer = { text: "", sources: [], busy: true };
+  try {
+    await ask(
+      query,
+      (sources, text) => {
+        answer = { text, sources, busy: true };
+      },
+      asking.signal,
+    );
+  } catch (e) {
+    if (!(e instanceof DOMException && e.name === "AbortError")) {
+      answer = { text: "The answer model is not available right now.", sources: [], busy: false };
+      return;
+    }
+  }
+  if (answer) answer = { ...answer, busy: false };
+}
+
 async function learnPinnable(): Promise<void> {
   try {
     const response = await apiFetch("/api/v1/status");
     if (!response.ok) return;
-    const status = (await response.json()) as { sources: { name: string; has_originals: boolean }[] };
+    const status = (await response.json()) as {
+      ask: boolean;
+      sources: { name: string; has_originals: boolean }[];
+    };
+    canAsk = status.ask;
     pinnable = status.sources.filter((s) => s.has_originals).map((s) => s.name);
     localStorage.setItem(PINNABLE, JSON.stringify(pinnable));
   } catch {
@@ -121,6 +151,8 @@ const groups = $derived(groupBySource(hits));
 const sources = $derived([...new Set(result?.hits.map((h) => h.source) ?? [])]);
 
 function run(text: string): void {
+  asking?.abort();
+  answer = null;
   clearTimeout(timer);
   inflight?.abort();
   if (!text.trim()) {
@@ -172,6 +204,38 @@ function when(hit: Hit): string {
     oninput={() => run(query)}
     onkeydown={openFirst}
   />
+
+  {#if canAsk && !usingOffline && query.trim()}
+    <button class="ask" onclick={askQuestion} disabled={answer?.busy}>
+      {answer?.busy ? "Thinking…" : "Ask"}
+    </button>
+  {/if}
+
+  {#if answer}
+    <section class="answer" aria-live="polite">
+      <p>
+        {#each parts(answer.text, answer.sources) as part, i (i)}
+          {#if "text" in part}{part.text}{:else if part.cite}<a
+              href={part.cite.url}
+              target="_blank"
+              rel="noopener"
+              title={part.cite.title}>[{part.number}]</a
+            >{:else}[{part.number}]{/if}
+        {/each}
+        {#if answer.busy}<span class="cursor">▍</span>{/if}
+      </p>
+      {#if answer.sources.length > 0 && !answer.busy}
+        <ol>
+          {#each answer.sources as cite (cite.number)}
+            <li value={cite.number}>
+              <a href={cite.url} target="_blank" rel="noopener">{cite.title}</a>
+              <span class="meta">{cite.source}</span>
+            </li>
+          {/each}
+        </ol>
+      {/if}
+    </section>
+  {/if}
 
   {#if sources.length > 1}
     <nav aria-label="Filter by source">
@@ -341,6 +405,40 @@ function when(hit: Hit): string {
     margin: 0.25rem 0 0;
     font-size: 0.92rem;
     line-height: 1.4;
+  }
+  button.ask {
+    margin-top: 0.7rem;
+    font: inherit;
+    padding: 0.4rem 1rem;
+    border-radius: 0.5rem;
+    border: none;
+    background: #4f46e5;
+    color: white;
+    cursor: pointer;
+  }
+  .answer {
+    margin-top: 1rem;
+    padding: 0.9rem 1rem;
+    border-radius: 0.6rem;
+    background: color-mix(in srgb, #4f46e5 8%, transparent);
+    white-space: pre-wrap;
+  }
+  .answer p {
+    margin: 0;
+    line-height: 1.5;
+  }
+  .answer ol {
+    margin: 0.7rem 0 0;
+    padding-left: 1.4rem;
+    font-size: 0.85rem;
+    white-space: normal;
+  }
+  .answer li {
+    border: none;
+    padding: 0.1rem 0;
+  }
+  .cursor {
+    opacity: 0.6;
   }
   button.keep {
     font: inherit;

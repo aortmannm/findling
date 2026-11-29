@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from recallo import plugins
+from recallo.answer.base import Answerer
 from recallo.config import Settings
 from recallo.connectors.registry import connector_type
 from recallo.embed.base import Embedder
@@ -27,6 +28,7 @@ class Runtime:
     connectors: dict[str, Connector]  # type: ignore[type-arg]
     engine: SyncEngine
     offline: OfflineStore | None = None
+    answerer: Answerer | None = None
     last_reports: dict[str, SyncReport] = field(default_factory=dict)
 
     def close(self) -> None:
@@ -65,6 +67,10 @@ def build_runtime(settings: Settings) -> Runtime:
         )
         connectors[source] = cls(config, extractors=extractors)
 
+    answerer: Answerer | None = None
+    if settings.answerer.backend:
+        answerer_cls = plugins.load("recallo.answerers", settings.answerer.backend)
+        answerer = plugins.instantiate(answerer_cls, settings.answerer.options, section="answerer")
     offline = _offline(settings, state, embedder)
     pipeline = Pipeline(index, embedder, state, offline=offline)
     return Runtime(
@@ -76,6 +82,7 @@ def build_runtime(settings: Settings) -> Runtime:
         connectors=connectors,
         engine=SyncEngine(pipeline, state),
         offline=offline,
+        answerer=answerer,
     )
 
 

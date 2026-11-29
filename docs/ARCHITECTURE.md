@@ -11,7 +11,7 @@ spike, not by guessing.
 | **Ingest** | Extracts text (Tika or `pypdf`/`python-docx`, OCR only when a PDF has no text layer), splits it into chunks, hashes each chunk so unchanged text is never re-embedded |
 | **Embedder** | Default: **built in**, a small multilingual model running in-process on the CPU (`fastembed`/ONNX, `paraphrase-multilingual-mpnet-base-v2`, chosen by the [benchmark](BENCHMARKS.md)), so Recallo works without any model server. Optional: Ollama (e.g. `bge-m3` on a GPU) or any OpenAI-compatible `/v1/embeddings` server. Recallo computes all vectors itself and hands them to the index |
 | **Index** | Meilisearch with hybrid search: keyword (typo-tolerant) and vector, combined with a semantic ratio. Holds items and chunks with their deep links |
-| **API** | FastAPI, versioned under `/api/v1`: `search` (as-you-type), `hooks/<source>` (webhooks), `status`, `health`, the setup API (`connectors`, `connectors/<type>/check`, `discover`); planned: `ask` (optional LLM answer with cited sources) and `offline/bundle` (the phone copy) |
+| **API** | FastAPI, versioned under `/api/v1`: `search` (as-you-type), `hooks/<source>` (webhooks), `status`, `health`, the setup API (`connectors`, `connectors/<type>/check`, `discover`); `ask` (optional LLM answer with cited sources, streamed), `offline/bundle` and `offline/model` (the phone copy), `items/<source>/<id>/original` |
 | **Web app** | Static SvelteKit build served by the API. One search box, results grouped by source, filters by source, type and date. Installable PWA |
 
 ## Search path (must stay fast)
@@ -22,7 +22,11 @@ spike, not by guessing.
 3. Results come back with title, snippet with highlights, source, date and the
    deep link.
 
-No LLM is involved. `/api/ask` is a separate button and may take seconds.
+No LLM is involved. `/api/v1/ask` is a separate button and may take seconds: it
+takes the best hybrid hits plus the best keyword-only hits (a question is mostly
+filler words, which would push a rare exact term down), sends them numbered to the
+answerer plugin (Ollama by default) and streams the answer, which cites them as
+`[n]`. The web app turns each `[n]` into a link to the item.
 
 ## Freshness
 

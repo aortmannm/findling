@@ -34,7 +34,7 @@ class MemoryIndex:
     def search(self, query: SearchQuery) -> list[SearchHit]:
         q = query.text.lower()
         return [
-            SearchHit(c.source, c.item_id, c.kind, c.title, c.text, c.url, c.updated, None)
+            SearchHit(c.source, c.item_id, c.kind, c.title, c.text, c.url, c.updated, None, c.text)
             for chunks in self.items.values()
             for c in chunks[:1]
             if q in (c.title + " " + c.text).lower()

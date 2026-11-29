@@ -1,41 +1,15 @@
-from collections.abc import Iterator
 from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from recallo.api.app import create_app
-from recallo.config import Settings
 from recallo.index.meilisearch import MeilisearchError
-from recallo.ingest.extract import Extractors
-from recallo.ingest.pipeline import Pipeline
 from recallo.offline import OfflineStore
 from recallo.runtime import Runtime
 from recallo.sdk import ConnectorConfig
-from recallo.state import StateStore
-from recallo.sync import SyncEngine, SyncReport
-from tests.support import CountingEmbedder, ListConnector, MemoryIndex
-
-
-@pytest.fixture
-def runtime(tmp_path: Path) -> Runtime:
-    index, state, embedder = MemoryIndex(), StateStore(":memory:"), CountingEmbedder()
-    return Runtime(
-        settings=Settings(data_dir=tmp_path),
-        state=state,
-        index=index,
-        embedder=embedder,
-        extractors=Extractors([]),
-        connectors={"notes": ListConnector()},
-        engine=SyncEngine(Pipeline(index, embedder, state), state),
-    )
-
-
-@pytest.fixture
-def client(runtime: Runtime) -> Iterator[TestClient]:
-    with TestClient(create_app(lambda: runtime, background_sync=False)) as client:
-        yield client
+from recallo.sync import SyncReport
+from tests.support import CountingEmbedder, ListConnector
 
 
 def test_health_is_versioned_under_api_v1(client: TestClient) -> None:

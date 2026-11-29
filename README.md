@@ -77,6 +77,10 @@ Set `RECALLO_ACCESS_TOKEN` in `.env` before you make Recallo reachable from
 other devices (`PUBLISH_ADDRESS`): the index holds a copy of your private data.
 The web app asks for the token once per browser.
 
+For "Ask" (an answer written from your own items, with links to each source),
+start the `ollama` profile, pull a chat model and set the `RECALLO_ANSWERER__*`
+lines in `.env`.
+
 Open `http://127.0.0.1:8080/setup/` to find services on your network, test a
 token and get the config section to paste into `config/recallo.toml`. Recallo
 never writes its own config, and secrets stay in `.env`.

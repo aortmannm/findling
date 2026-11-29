@@ -113,13 +113,24 @@ class MeilisearchIndex:
         body: dict[str, Any] = {
             "q": query.text,
             "limit": query.limit,
-            "attributesToRetrieve": ["source", "item_id", "kind", "title", "url", "updated"],
+            "attributesToRetrieve": [
+                "source",
+                "item_id",
+                "kind",
+                "title",
+                "url",
+                "updated",
+                "text",
+            ],
             "attributesToCrop": ["text"],
             "cropLength": 40,
             "attributesToHighlight": ["text"],
             "highlightPreTag": "<mark>",
             "highlightPostTag": "</mark>",
             "showRankingScore": True,
+            # Drop the most common words first when not all match ("Wie hoch ist die
+            # Kaltmiete" keeps "Kaltmiete"); the default drops the last word first.
+            "matchingStrategy": "frequency",
         }
         if query.vector is not None:
             body["vector"] = list(query.vector)
@@ -137,6 +148,7 @@ class MeilisearchIndex:
                 url=h["url"],
                 updated=datetime.fromtimestamp(h["updated"], UTC),
                 score=h.get("_rankingScore"),
+                text=h.get("text", ""),
             )
             for h in result["hits"]
         ]

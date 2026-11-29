@@ -34,6 +34,9 @@ builtin = "recallo.embed.builtin:BuiltinEmbedder"
 ollama = "recallo.embed.ollama:OllamaEmbedder"
 openai = "recallo.embed.openai:OpenAIEmbedder"
 
+[project.entry-points."recallo.answerers"]
+ollama = "recallo.answer.ollama:OllamaAnswerer"
+
 [project.entry-points."recallo.index"]
 meilisearch = "recallo.index.meilisearch:MeilisearchIndex"
 

@@ -31,7 +31,7 @@
 - [x] Pin documents for offline viewing (Paperless, Nextcloud, Markdown)
 
 ## M4 – Ask
-- [ ] `/api/ask`: top hits → local LLM via Ollama → answer with cited links
+- [x] `/api/ask`: top hits → local LLM via Ollama → answer with cited links
 
 ## Before going public
 - [ ] No homelab details in tracked files (privacy guard green)

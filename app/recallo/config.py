@@ -51,6 +51,12 @@ class EmbedderSection(PluginSection):
     backend: str = "builtin"
 
 
+class AnswererSection(PluginSection):
+    backend: str | None = Field(
+        None, description="Answer model for 'Ask' (e.g. 'ollama'); unset: no Ask."
+    )
+
+
 class ConnectorSection(PluginSection):
     type: str | None = Field(
         default=None, description="Connector plugin to use; defaults to the section name."
@@ -83,6 +89,7 @@ class Settings(BaseSettings):
 
     index: IndexSection = IndexSection()
     embedder: EmbedderSection = EmbedderSection()
+    answerer: AnswererSection = AnswererSection()
     extractors: dict[str, dict[str, Any]] = {}
     offline: OfflineSettings = OfflineSettings()
     connectors: dict[str, ConnectorSection] = {}

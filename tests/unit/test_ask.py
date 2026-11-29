@@ -1,0 +1,71 @@
+import json
+from collections.abc import Iterator, Sequence
+
+import httpx
+from fastapi.testclient import TestClient
+
+from recallo.answer.base import Passage
+from recallo.answer.ollama import OllamaAnswerer
+from recallo.runtime import Runtime
+from tests.support import ListConnector
+
+
+class EchoAnswerer:
+    def __init__(self) -> None:
+        self.seen: list[Passage] = []
+
+    def answer(self, question: str, passages: Sequence[Passage]) -> Iterator[str]:
+        self.seen = list(passages)
+        yield "Laut Notiz "
+        yield "[1]."
+
+
+def lines(response: httpx.Response) -> list[dict[str, object]]:
+    return [json.loads(line) for line in response.text.splitlines()]
+
+
+def test_ask_streams_sources_then_the_answer(client: TestClient, runtime: Runtime) -> None:
+    connector = runtime.connectors["notes"]
+    assert isinstance(connector, ListConnector)
+    connector.put("a", "Federgabel Einstellungen")
+    runtime.engine.pipeline.prepare()
+    runtime.engine.sync("notes", connector)
+    answerer = EchoAnswerer()
+    runtime.answerer = answerer
+    response = client.post("/api/v1/ask", json={"question": "federgabel"})
+    assert response.headers["content-type"] == "application/x-ndjson"
+    first, *rest = lines(response)
+    assert first == {
+        "sources": [
+            {
+                "number": 1,
+                "title": "Federgabel Einstellungen",
+                "source": "notes",
+                "url": "http://list.example/a",
+            }
+        ]
+    }
+    assert rest == [{"text": "Laut Notiz "}, {"text": "[1]."}, {"done": True}]
+    assert answerer.seen[0].text == "Federgabel Einstellungen body"
+
+
+def test_ask_without_a_model_is_not_found(client: TestClient) -> None:
+    assert client.post("/api/v1/ask", json={"question": "x"}).status_code == 404
+
+
+def test_ollama_answerer_streams_chat_chunks() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert body["model"] == "qwen3:4b"
+        assert body["stream"] is True
+        assert "[1] Zelt (notes)" in body["messages"][1]["content"]
+        chunks = [
+            {"message": {"content": "Im "}},
+            {"message": {"content": "Keller [1]."}},
+            {"done": True},
+        ]
+        return httpx.Response(200, text="\n".join(json.dumps(c) for c in chunks))
+
+    answerer = OllamaAnswerer(OllamaAnswerer.Config(), transport=httpx.MockTransport(handler))
+    text = "".join(answerer.answer("Wo ist das Zelt?", [Passage(1, "Zelt", "notes", "Im Keller")]))
+    assert text == "Im Keller [1]."

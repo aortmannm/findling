@@ -1,9 +1,10 @@
 """FastAPI application."""
 
 import hmac
+import json
 import logging
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -12,11 +13,12 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import Body, FastAPI, Header, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from recallo import __version__, setup
+from recallo.answer.base import Passage
 from recallo.api.auth import token_guard
 from recallo.embed.builtin import BuiltinEmbedder
 from recallo.errors import RecalloError
@@ -53,6 +55,7 @@ class StatusOut(BaseModel):
     version: str
     index: ComponentOut
     embedder: str
+    ask: bool = False
     sources: list[SourceOut]
 
 
@@ -127,10 +130,20 @@ class BundleOut(BaseModel):
     more: bool
 
 
+class AskIn(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    sources: list[str] = Field(default_factory=list)
+    passages: int = Field(6, ge=1, le=12)
+
+
 class HookOut(BaseModel):
     indexed: int
     deleted: int
     failed: int
+
+
+def _line(data: dict[str, Any]) -> bytes:
+    return (json.dumps(data, ensure_ascii=False) + "\n").encode()
 
 
 def create_app(
@@ -198,6 +211,7 @@ def create_app(
             version=__version__,
             index=ComponentOut(ok=index.ok, detail=index.detail),
             embedder=runtime.embedder.id,
+            ask=runtime.answerer is not None,
             sources=sources,
         )
 
@@ -279,6 +293,60 @@ def create_app(
             raise HTTPException(422, str(exc)) from None
         runtime.engine.apply(source, changes, report)
         return HookOut(indexed=report.indexed, deleted=report.deleted, failed=report.failed_items)
+
+    @app.post("/api/v1/ask")
+    def ask(request: Request, body: AskIn) -> StreamingResponse:
+        """Answer a question from the best-matching items, citing them as [n].
+
+        Streams newline-delimited JSON: first ``{"sources": [...]}``, then
+        ``{"text": "..."}`` fragments, then ``{"done": true}`` (or ``{"error": ...}``).
+        Slow by nature; search never waits for it.
+        """
+        runtime = runtime_of(request)
+        answerer = runtime.answerer
+        if answerer is None:
+            raise HTTPException(404, "no answer model configured ([answerer] in recallo.toml)")
+        question = body.question.strip()
+        scope = tuple(body.sources)
+        hybrid = runtime.index.search(
+            SearchQuery(
+                text=question,
+                vector=runtime.embedder.embed_query(question),
+                limit=body.passages,
+                sources=scope,
+            )
+        )
+        # A question is mostly filler words, which pushes a rare exact term ("Kaltmiete")
+        # down the hybrid ranking. The best keyword hits always get a place too.
+        keyword = runtime.index.search(
+            SearchQuery(text=question, limit=2, sources=scope, semantic_ratio=0.0)
+        )
+        hits = list({(h.source, h.item_id): h for h in (*keyword, *hybrid)}.values())
+        hits = hits[: body.passages]
+        passages = [
+            Passage(number=n, title=h.title, source=h.source, text=h.text or h.snippet)
+            for n, h in enumerate(hits, start=1)
+        ]
+        cited = [
+            {"number": p.number, "title": h.title, "source": h.source, "url": h.url}
+            for p, h in zip(passages, hits, strict=True)
+        ]
+
+        def stream() -> Iterator[bytes]:
+            yield _line({"sources": cited})
+            if not passages:
+                yield _line({"text": "Nothing in the index matches this question."})
+            else:
+                try:
+                    for fragment in answerer.answer(question, passages):
+                        yield _line({"text": fragment})
+                except httpx.HTTPError as exc:
+                    log.warning("answer failed", extra={"error": str(exc)})
+                    yield _line({"error": f"The answer model is not reachable: {exc}"})
+                    return
+            yield _line({"done": True})
+
+        return StreamingResponse(stream(), media_type="application/x-ndjson")
 
     @app.get("/api/v1/offline/bundle")
     def offline_bundle(

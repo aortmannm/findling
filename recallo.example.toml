@@ -18,6 +18,12 @@ backend = "meilisearch"
 backend = "builtin"          # CPU, in-process; or "ollama", "openai"
 # model = "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
 
+# "Ask": answers from a local chat model, citing the items they come from.
+# [answerer]
+# backend = "ollama"
+# url = "http://localhost:11434"
+# model = "qwen3:4b"
+
 # [extractors.tika]
 # url = "http://localhost:9998"
 
