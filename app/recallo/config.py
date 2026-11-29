@@ -68,6 +68,12 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_format: LogFormat = "json"
     web_dir: Path = Field(Path("web/build"), description="The built web app; served at /.")
+    setup_enabled: bool = Field(
+        True, description="Serve the setup page's API (connection tests, discovery)."
+    )
+    discovery_hosts: list[str] = Field(
+        default_factory=list, description="Hosts the setup page probes for known services."
+    )
 
     index: IndexSection = IndexSection()
     embedder: EmbedderSection = EmbedderSection()

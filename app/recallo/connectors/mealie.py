@@ -14,7 +14,7 @@ import httpx
 from pydantic import Field
 
 from recallo.health import Health
-from recallo.sdk import HttpConnectorConfig, Item, SnapshotConnector
+from recallo.sdk import HttpClient, HttpConnectorConfig, Item, SnapshotConnector
 
 
 class MealieConfig(HttpConnectorConfig):
@@ -26,6 +26,12 @@ class MealieConfig(HttpConnectorConfig):
 class MealieConnector(SnapshotConnector[MealieConfig]):
     name = "mealie"
     Config = MealieConfig
+    default_ports = (9925, 9000)
+
+    @classmethod
+    def detect(cls, http: HttpClient) -> bool:
+        about = http.get_json("/api/app/about")
+        return isinstance(about, dict) and "version" in about and "production" in about
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)

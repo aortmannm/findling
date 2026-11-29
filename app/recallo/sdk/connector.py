@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from recallo.health import Health
 from recallo.ingest.extract import Extractors
-from recallo.sdk.http import HeaderAuth, HttpClient
+from recallo.sdk.http import HeaderAuth, HttpClient, RetryPolicy
 from recallo.sdk.models import Checkpoint, Delete, Item
 
 
@@ -58,6 +58,17 @@ class Connector[C: ConnectorConfig](ABC):
 
     name: ClassVar[str]
     Config: ClassVar[type[ConnectorConfig]] = ConnectorConfig
+    #: Ports the service usually listens on; the setup page probes them.
+    default_ports: ClassVar[tuple[int, ...]] = ()
+
+    @classmethod
+    def detect(cls, http: HttpClient) -> bool:
+        """Whether ``http``'s base URL runs this service, checked without credentials.
+
+        Optional; used by discovery on the setup page. Keep it to one or two cheap
+        ``GET`` requests that need no login.
+        """
+        return False
 
     def __init__(
         self,
@@ -65,11 +76,13 @@ class Connector[C: ConnectorConfig](ABC):
         *,
         extractors: Extractors | None = None,
         transport: httpx.BaseTransport | None = None,
+        retry: RetryPolicy | None = None,
     ) -> None:
         self.config = config
         self.log = logging.getLogger(f"recallo.connectors.{self.name}")
         self._extractors = extractors or Extractors.builtin()
         self._transport = transport
+        self._retry = retry
 
     # -- what a connector author writes ----------------------------------------------------
 
@@ -123,6 +136,7 @@ class Connector[C: ConnectorConfig](ABC):
             verify=self.config.verify_tls,
             max_rate=self.config.max_rate,
             transport=self._transport,
+            retry=self._retry,
         )
 
     def extract(self, data: bytes, *, filename: str | None = None, mime: str | None = None) -> str:

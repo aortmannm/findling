@@ -111,6 +111,10 @@ class FakeNextcloud(FakeService):
             httpx.Response(200, html="<div id='content'></div>") if found else httpx.Response(404)
         )
 
+    @route("GET", r"/status.php")
+    def status(self, request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"installed": True, "productname": "Nextcloud"})
+
     def _dir_entry(self, folder: str) -> str:
         prefix = folder + "/" if folder else ""
         below = sorted((p, f.etag) for p, f in self.files.items() if p.startswith(prefix))

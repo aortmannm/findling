@@ -15,7 +15,7 @@ from typing import Any
 import httpx
 
 from recallo.health import Health
-from recallo.sdk import HttpConnectorConfig, Item, SnapshotConnector
+from recallo.sdk import HttpClient, HttpConnectorConfig, Item, SnapshotConnector
 
 
 class ImmichConfig(HttpConnectorConfig):
@@ -34,6 +34,11 @@ class _ApiKey(httpx.Auth):
 class ImmichConnector(SnapshotConnector[ImmichConfig]):
     name = "immich"
     Config = ImmichConfig
+    default_ports = (2283,)
+
+    @classmethod
+    def detect(cls, http: HttpClient) -> bool:
+        return bool(http.get_json("/api/server/ping").get("res") == "pong")
 
     def auth(self) -> httpx.Auth | None:
         token = self.config.token

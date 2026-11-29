@@ -88,6 +88,10 @@ class FakeHomeAssistant(FakeService):
         ok = self._authorized(request)
         return httpx.Response(200, json={"message": "API running."}) if ok else httpx.Response(401)
 
+    @route("GET", r"/manifest.json")
+    def manifest(self, request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"name": "Home Assistant", "short_name": "Assistant"})
+
     @route("GET", r"/api/states")
     def get_states(self, request: httpx.Request) -> httpx.Response:
         if not self._authorized(request):

@@ -11,7 +11,7 @@ spike, not by guessing.
 | **Ingest** | Extracts text (Tika or `pypdf`/`python-docx`, OCR only when a PDF has no text layer), splits it into chunks, hashes each chunk so unchanged text is never re-embedded |
 | **Embedder** | Default: **built in**, a small multilingual model running in-process on the CPU (`fastembed`/ONNX, `paraphrase-multilingual-mpnet-base-v2`, chosen by the [benchmark](BENCHMARKS.md)), so Recallo works without any model server. Optional: Ollama (e.g. `bge-m3` on a GPU) or any OpenAI-compatible `/v1/embeddings` server. Recallo computes all vectors itself and hands them to the index |
 | **Index** | Meilisearch with hybrid search: keyword (typo-tolerant) and vector, combined with a semantic ratio. Holds items and chunks with their deep links |
-| **API** | FastAPI. `/api/search` (as-you-type), `/api/ask` (optional LLM answer with cited sources), `/api/hooks/<connector>` (webhooks), `/api/offline/bundle` (the phone copy), `/api/status` |
+| **API** | FastAPI, versioned under `/api/v1`: `search` (as-you-type), `hooks/<source>` (webhooks), `status`, `health`, the setup API (`connectors`, `connectors/<type>/check`, `discover`); planned: `ask` (optional LLM answer with cited sources) and `offline/bundle` (the phone copy) |
 | **Web app** | Static SvelteKit build served by the API. One search box, results grouped by source, filters by source, type and date. Installable PWA |
 
 ## Search path (must stay fast)

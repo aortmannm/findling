@@ -116,3 +116,7 @@ class FakePaperless(FakeService):
     def details_page(self, request: httpx.Request, doc_id: str) -> httpx.Response:
         found = int(doc_id) in self.documents
         return httpx.Response(200, html="<app-root></app-root>") if found else httpx.Response(404)
+
+    @route("GET", r"/accounts/login/")
+    def login_page(self, request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, html="<title>Paperless-ngx sign in</title>")

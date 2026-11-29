@@ -55,6 +55,10 @@ class FakeImmich(FakeService):
         ok = self._authorized(request)
         return httpx.Response(200, json={"name": "recallo"}) if ok else httpx.Response(401)
 
+    @route("GET", r"/api/server/ping")
+    def ping(self, request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"res": "pong"})
+
     @route("GET", r"/api/albums")
     def list_albums(self, request: httpx.Request) -> httpx.Response:
         if not self._authorized(request):

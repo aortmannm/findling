@@ -11,9 +11,9 @@ from typing import Annotated, Any
 
 from fastapi import Body, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from recallo import __version__
+from recallo import __version__, setup
 from recallo.errors import RecalloError
 from recallo.index.base import SearchQuery
 from recallo.runtime import Runtime
@@ -64,6 +64,33 @@ class SearchOut(BaseModel):
     query: str
     took_ms: float
     hits: list[HitOut]
+
+
+class ConnectorInfoOut(BaseModel):
+    type: str
+    summary: str
+    docs: str
+    settings_schema: dict[str, Any]
+
+
+class CheckIn(BaseModel):
+    source: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    settings: dict[str, Any]
+
+
+class CheckOut(BaseModel):
+    ok: bool
+    detail: str
+    toml: str
+
+
+class DiscoverIn(BaseModel):
+    hosts: list[str] = Field(default_factory=list, max_length=64)
+
+
+class FoundOut(BaseModel):
+    type: str
+    url: str
 
 
 class HookOut(BaseModel):
@@ -215,6 +242,33 @@ def create_app(
             raise HTTPException(422, str(exc)) from None
         runtime.engine.apply(source, changes, report)
         return HookOut(indexed=report.indexed, deleted=report.deleted, failed=report.failed_items)
+
+    def setup_allowed(request: Request) -> None:
+        if not runtime_of(request).settings.setup_enabled:
+            raise HTTPException(404, "the setup API is disabled (setup_enabled = false)")
+
+    @app.get("/api/v1/connectors")
+    def connector_types(request: Request) -> list[ConnectorInfoOut]:
+        """Installed connector types with their docs and settings schema (for the setup page)."""
+        setup_allowed(request)
+        return [
+            ConnectorInfoOut(type=i.type, summary=i.summary, docs=i.docs, settings_schema=i.schema)
+            for i in setup.describe()
+        ]
+
+    @app.post("/api/v1/connectors/{type_name}/check")
+    def check_connector(request: Request, type_name: str, body: CheckIn) -> CheckOut:
+        """Validate settings and run the connector's health check. Writes no configuration."""
+        setup_allowed(request)
+        result = setup.check_connection(type_name, body.source, body.settings)
+        return CheckOut(ok=result.ok, detail=result.detail, toml=result.toml)
+
+    @app.post("/api/v1/discover")
+    def discover(request: Request, body: DiscoverIn) -> list[FoundOut]:
+        """Probe the configured (and given) hosts for services Recallo can connect."""
+        setup_allowed(request)
+        hosts = [*runtime_of(request).settings.discovery_hosts, *body.hosts]
+        return [FoundOut(type=f.type, url=f.url) for f in setup.discover(dict.fromkeys(hosts))]
 
     if web_dir is not None and (web_dir / "index.html").is_file():
         app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")

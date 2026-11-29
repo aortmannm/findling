@@ -66,6 +66,10 @@ class FakeMealie(FakeService):
             return httpx.Response(401)
         return httpx.Response(200, json={"username": "recallo", "groupSlug": "home"})
 
+    @route("GET", r"/api/app/about")
+    def about(self, request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"production": True, "version": "v3.0.0"})
+
     @route("GET", r"/api/recipes")
     def list_recipes(self, request: httpx.Request) -> httpx.Response:
         if not self._authorized(request):

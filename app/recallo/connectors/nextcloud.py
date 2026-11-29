@@ -26,7 +26,7 @@ from defusedxml import ElementTree
 from pydantic import Field
 
 from recallo.health import Health
-from recallo.sdk import Checkpoint, Connector, Delete, HttpConnectorConfig, Item
+from recallo.sdk import Checkpoint, Connector, Delete, HttpClient, HttpConnectorConfig, Item
 
 _PROPFIND = b"""<?xml version="1.0"?>
 <d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">
@@ -95,6 +95,11 @@ class _State:
 class NextcloudConnector(Connector[NextcloudConfig]):
     name = "nextcloud"
     Config = NextcloudConfig
+    default_ports = (443, 80, 11000)
+
+    @classmethod
+    def detect(cls, http: HttpClient) -> bool:
+        return bool(http.get_json("/status.php").get("productname") == "Nextcloud")
 
     def auth(self) -> httpx.Auth | None:
         token = self.config.token

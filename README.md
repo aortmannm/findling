@@ -73,6 +73,10 @@ docker compose --profile ollama up -d     # plus Ollama for a GPU and "Ask"
 docker compose --profile tika up -d       # plus Apache Tika for more formats and OCR
 ```
 
+Open `http://127.0.0.1:8080/setup/` to find services on your network, test a
+token and get the config section to paste into `config/recallo.toml`. Recallo
+never writes its own config, and secrets stay in `.env`.
+
 No GPU and no model server needed: a small multilingual embedding model runs
 inside Recallo (downloaded once, about 1 GB). The web app listens on
 `127.0.0.1:8080` by default; `/api/v1/status` shows the index and every source.

@@ -20,8 +20,8 @@
 ## M2 – Everything else
 - [x] `mealie`, `homeassistant`, `immich`, `homepage`, `markdown`
 - [ ] `keep`, `dawarich`, `bambuddy` (need access to the real service or its API docs first)
-- [ ] Setup page with discovery and token test
-- [ ] Nightly reconcile for deletions
+- [x] Setup page with discovery and token test
+- [x] Nightly reconcile for deletions (a daily full sync per source removes what is gone)
 - [ ] Relevance: hide weak semantic matches (hybrid scores are compressed; needs a rule calibrated on the benchmark)
 
 ## M3 – Offline PWA

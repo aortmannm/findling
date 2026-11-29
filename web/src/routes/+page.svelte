@@ -47,7 +47,10 @@ function when(hit: Hit): string {
 </script>
 
 <main>
-  <h1>Recallo</h1>
+  <header>
+    <h1>Recallo</h1>
+    <a class="setup" href="/setup/">Setup</a>
+  </header>
   <input
     type="search"
     placeholder="Search everything, in any language"
@@ -104,9 +107,19 @@ function when(hit: Hit): string {
     margin: 0 auto;
     padding: 1.5rem 1rem 4rem;
   }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
   h1 {
     font-size: 1.25rem;
     margin: 0 0 1rem;
+  }
+  a.setup {
+    font-size: 0.85rem;
+    font-weight: 400;
+    opacity: 0.8;
   }
   input {
     width: 100%;

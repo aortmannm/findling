@@ -19,7 +19,7 @@ import httpx
 from pydantic import Field
 
 from recallo.health import Health
-from recallo.sdk import HttpConnectorConfig, Item, SnapshotConnector
+from recallo.sdk import HttpClient, HttpConnectorConfig, Item, SnapshotConnector
 
 _AREAS = "{% for s in states %}{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}\n{% endfor %}"
 _SKIP_ATTRIBUTES = {"friendly_name", "id", "last_triggered", "current", "icon", "entity_picture"}
@@ -37,6 +37,11 @@ class HomeAssistantConfig(HttpConnectorConfig):
 class HomeAssistantConnector(SnapshotConnector[HomeAssistantConfig]):
     name = "homeassistant"
     Config = HomeAssistantConfig
+    default_ports = (8123,)
+
+    @classmethod
+    def detect(cls, http: HttpClient) -> bool:
+        return bool(http.get_json("/manifest.json").get("name") == "Home Assistant")
 
     def snapshot(self) -> Iterator[Item]:
         states = self.http.get_json("/api/states")

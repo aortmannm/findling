@@ -102,3 +102,18 @@ def test_search_says_when_the_index_is_not_ready(client: TestClient, runtime: Ru
     response = client.get("/api/v1/search", params={"q": "zelt"})
     assert response.status_code == 503
     assert "/api/v1/status" in response.json()["detail"]
+
+
+def test_setup_api_lists_types_and_checks_settings(client: TestClient) -> None:
+    types = {t["type"]: t for t in client.get("/api/v1/connectors").json()}
+    assert "url" in types["paperless"]["settings_schema"]["properties"]
+    response = client.post(
+        "/api/v1/connectors/paperless/check", json={"source": "docs", "settings": {}}
+    )
+    assert response.json()["ok"] is False
+    assert "url: Field required" in response.json()["detail"]
+
+
+def test_setup_api_can_be_switched_off(client: TestClient, runtime: Runtime) -> None:
+    runtime.settings.setup_enabled = False
+    assert client.get("/api/v1/connectors").status_code == 404

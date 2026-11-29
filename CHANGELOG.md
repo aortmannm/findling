@@ -19,7 +19,11 @@ All notable changes to this project are documented here. The format follows
 - Meilisearch index with hybrid keyword and vector search.
 - Sync engine and scheduler: incremental syncs per connector, backoff on failure, a
   daily full sync that removes deleted items.
-- Connectors: Paperless-ngx (with workflow webhooks) and Nextcloud (WebDAV).
+- Connectors: Paperless-ngx (with workflow webhooks), Nextcloud (WebDAV), Mealie, Home
+  Assistant, Immich, Homepage and a Markdown folder. `SnapshotConnector` makes a
+  connector for a list-only API one method.
+- Setup page (`/setup/`): find services on given hosts, test settings and tokens, copy
+  the resulting `recallo.toml` section.
 - Web app (SvelteKit, static): one search box, results grouped by source, source
   filter, deep links; served by the API at `/`.
 - API: `/api/v1/search` (hybrid, p95 60 ms over 3,000 items), `/api/v1/hooks/<source>`,

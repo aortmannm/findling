@@ -17,7 +17,15 @@ import httpx
 from pydantic import Field
 
 from recallo.health import Health
-from recallo.sdk import Checkpoint, Connector, Delete, HeaderAuth, HttpConnectorConfig, Item
+from recallo.sdk import (
+    Checkpoint,
+    Connector,
+    Delete,
+    HeaderAuth,
+    HttpClient,
+    HttpConnectorConfig,
+    Item,
+)
 
 _PAGE_SIZE = 100
 
@@ -31,6 +39,11 @@ class PaperlessConfig(HttpConnectorConfig):
 class PaperlessConnector(Connector[PaperlessConfig]):
     name = "paperless"
     Config = PaperlessConfig
+    default_ports = (8000,)
+
+    @classmethod
+    def detect(cls, http: HttpClient) -> bool:
+        return "Paperless-ngx" in http.get("/accounts/login/").text
 
     def auth(self) -> httpx.Auth | None:
         token = self.config.token
