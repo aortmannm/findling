@@ -119,3 +119,21 @@ def test_offline_bundle_endpoint(client: TestClient, runtime: Runtime) -> None:
     )
     assert again.json()["items"] == []
     assert client.get("/api/v1/offline/model/../state.sqlite").status_code == 404
+
+
+def test_links_point_to_the_public_url_without_reindexing(
+    client: TestClient, runtime: Runtime
+) -> None:
+    from recallo.connectors.homepage import HomepageConfig
+
+    connector = runtime.connectors["notes"]
+    assert isinstance(connector, ListConnector)
+    connector.put("a", "Federgabel Einstellungen")
+    runtime.engine.pipeline.prepare()
+    runtime.engine.sync("notes", connector)
+    # Any HTTP connector's config works; swap one in to set url and public_url.
+    runtime.connectors["notes"].config = HomepageConfig(
+        url="http://list.example", public_url="https://list.example.com/"
+    )
+    [hit] = client.get("/api/v1/search", params={"q": "federgabel"}).json()["hits"]
+    assert hit["url"] == "https://list.example.com/a"

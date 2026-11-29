@@ -48,3 +48,7 @@ def test_a_key_missing_a_permission_is_explained() -> None:
     health = make(FakeImmich(scopes=frozenset({"album.read"}))).health()
     assert not health.ok
     assert "album.read and person.read" in health.detail
+
+
+def test_suggests_immichs_own_external_domain() -> None:
+    assert make(FakeImmich()).public_url_hint() == "https://photos.example.com"

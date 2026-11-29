@@ -112,6 +112,7 @@ class CheckOut(BaseModel):
     ok: bool
     detail: str
     toml: str
+    public_url: str | None = None
 
 
 class DiscoverIn(BaseModel):
@@ -322,7 +323,7 @@ def create_app(
                     kind=h.kind,
                     title=h.title,
                     snippet=h.snippet,
-                    url=h.url,
+                    url=runtime.public_link(h.source, h.url),
                     updated=h.updated,
                     score=h.score,
                 )
@@ -391,7 +392,12 @@ def create_app(
             for n, h in enumerate(hits, start=1)
         ]
         cited = [
-            {"number": p.number, "title": h.title, "source": h.source, "url": h.url}
+            {
+                "number": p.number,
+                "title": h.title,
+                "source": h.source,
+                "url": runtime.public_link(h.source, h.url),
+            }
             for p, h in zip(passages, hits, strict=True)
         ]
 
@@ -427,7 +433,10 @@ def create_app(
             epoch=bundle.epoch,
             seq=bundle.seq,
             model=runtime.settings.offline.model,
-            items=[OfflineItemOut(**i) for i in bundle.items],
+            items=[
+                OfflineItemOut(**{**i, "url": runtime.public_link(i["source"], i["url"])})
+                for i in bundle.items
+            ],
             deleted=[OfflineDeleteOut(**d) for d in bundle.deleted],
             more=bundle.more,
         )
@@ -532,7 +541,9 @@ def create_app(
         result = setup.check_connection(
             type_name, body.source, body.settings, types=runtime_of(request).registry.types
         )
-        return CheckOut(ok=result.ok, detail=result.detail, toml=result.toml)
+        return CheckOut(
+            ok=result.ok, detail=result.detail, toml=result.toml, public_url=result.public_url
+        )
 
     @app.get("/api/v1/discover/suggestion")
     def discover_suggestion(request: Request) -> SuggestionOut:

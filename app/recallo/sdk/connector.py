@@ -36,6 +36,20 @@ class HttpConnectorConfig(ConnectorConfig):
     verify_tls: bool = Field(True, description="Verify the service's HTTPS certificate.")
     timeout: float = Field(30.0, gt=0, description="Seconds before a request times out.")
     max_rate: float | None = Field(None, gt=0, description="Max requests per second.")
+    public_url: str | None = Field(
+        None,
+        description="Address people use to open the service, e.g. https://photos.example.com, "
+        "if it differs from url. Links in results point there; changing it needs no re-index.",
+    )
+
+    @field_validator("public_url")
+    @classmethod
+    def _public_absolute(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        if not v.startswith(("http://", "https://")):
+            raise ValueError("must start with http:// or https://")
+        return v.rstrip("/")
 
     @field_validator("url")
     @classmethod
@@ -100,6 +114,11 @@ class Connector[C: ConnectorConfig](ABC):
         If the service can't report deletions, yield none; the nightly full sync
         catches them.
         """
+
+    def public_url_hint(self) -> str | None:
+        """The service's own idea of its public address, if it publishes one. Optional;
+        the setup page offers it as ``public_url``."""
+        return None
 
     #: Whether :meth:`original` is implemented (the web app offers "keep offline").
     has_originals: ClassVar[bool] = False
