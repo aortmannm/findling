@@ -5,6 +5,7 @@ Everything here can be rebuilt by a full sync, so losing the file costs time, no
 
 import sqlite3
 import threading
+import uuid
 from array import array
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -23,6 +24,14 @@ CREATE TABLE IF NOT EXISTS items (
     item_id       TEXT NOT NULL,
     content_hash  TEXT NOT NULL,
     PRIMARY KEY (source, item_id)
+);
+CREATE TABLE IF NOT EXISTS offline (
+    seq      INTEGER PRIMARY KEY AUTOINCREMENT,
+    source   TEXT NOT NULL,
+    item_id  TEXT NOT NULL,
+    doc      TEXT,            -- NULL marks a deletion
+    vector   BLOB,
+    UNIQUE (source, item_id)
 );
 CREATE TABLE IF NOT EXISTS vectors (
     hash    TEXT PRIMARY KEY,
@@ -96,6 +105,59 @@ class StateStore:
             self._db.execute("DELETE FROM items")
             self._db.execute("DELETE FROM cursors")
             self._db.execute("DELETE FROM vectors")
+            self._db.execute("DELETE FROM offline")
+            self._db.execute("DELETE FROM meta WHERE key = 'offline_epoch'")
+
+    # -- offline copy ----------------------------------------------------------------------
+
+    def has_offline(self, source: str, item_id: str) -> bool:
+        found = self._one(
+            "SELECT 1 FROM offline WHERE source = ? AND item_id = ? AND doc IS NOT NULL",
+            source,
+            item_id,
+        )
+        return found is not None
+
+    def put_offline(self, source: str, item_id: str, doc: str, vector: bytes) -> None:
+        """Store (or replace) an item; it gets the next sequence number."""
+        with self._lock, self._db:
+            self._db.execute(
+                "DELETE FROM offline WHERE source = ? AND item_id = ?", (source, item_id)
+            )
+            self._db.execute(
+                "INSERT INTO offline (source, item_id, doc, vector) VALUES (?, ?, ?, ?)",
+                (source, item_id, doc, vector),
+            )
+
+    def delete_offline(self, source: str, item_id: str) -> None:
+        """Replace an item with a deletion marker, so phones learn it is gone."""
+        with self._lock, self._db:
+            self._db.execute(
+                "DELETE FROM offline WHERE source = ? AND item_id = ?", (source, item_id)
+            )
+            self._db.execute(
+                "INSERT INTO offline (source, item_id, doc, vector) VALUES (?, ?, NULL, NULL)",
+                (source, item_id),
+            )
+
+    def offline_since(
+        self, seq: int, limit: int
+    ) -> list[tuple[int, str, str, str | None, bytes | None]]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT seq, source, item_id, doc, vector FROM offline WHERE seq > ?"
+                " ORDER BY seq LIMIT ?",
+                (seq, limit),
+            ).fetchall()
+        return [(int(r[0]), str(r[1]), str(r[2]), r[3], r[4]) for r in rows]
+
+    def offline_epoch(self) -> str:
+        """Identifies the current offline copy; new after every reset."""
+        epoch = self.meta("offline_epoch")
+        if epoch is None:
+            epoch = uuid.uuid4().hex
+            self.set_meta("offline_epoch", epoch)
+        return epoch
 
     # -- embedding cache -----------------------------------------------------------------
 

@@ -26,8 +26,8 @@
 
 ## M3 – Offline PWA
 - [ ] Trusted HTTPS (Tailscale cert or own CA)
-- [ ] Service worker + IndexedDB bundle with delta sync
-- [ ] Offline keyword search, then offline semantic search with an in-browser model
+- [x] Service worker + IndexedDB bundle with delta sync
+- [x] Offline keyword search, then offline semantic search with an in-browser model
 - [ ] Pin documents for offline viewing
 
 ## M4 – Ask

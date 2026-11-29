@@ -28,6 +28,7 @@ from pydantic_settings import (
 
 from recallo.errors import ConfigError
 from recallo.logs import LogFormat
+from recallo.offline import OfflineSettings
 
 _VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
@@ -83,6 +84,7 @@ class Settings(BaseSettings):
     index: IndexSection = IndexSection()
     embedder: EmbedderSection = EmbedderSection()
     extractors: dict[str, dict[str, Any]] = {}
+    offline: OfflineSettings = OfflineSettings()
     connectors: dict[str, ConnectorSection] = {}
 
     @classmethod

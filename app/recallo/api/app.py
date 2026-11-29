@@ -10,13 +10,16 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Body, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from recallo import __version__, setup
 from recallo.api.auth import token_guard
+from recallo.embed.builtin import BuiltinEmbedder
 from recallo.errors import RecalloError
 from recallo.index.base import SearchQuery
+from recallo.offline import model_file
 from recallo.runtime import Runtime
 from recallo.scheduler import Scheduler
 from recallo.sdk.connector import WebhooksNotSupportedError
@@ -92,6 +95,32 @@ class DiscoverIn(BaseModel):
 class FoundOut(BaseModel):
     type: str
     url: str
+
+
+class OfflineItemOut(BaseModel):
+    source: str
+    id: str
+    kind: str
+    title: str
+    text: str
+    url: str
+    updated: str
+    tags: list[str]
+    vector: str  # base64 of int8 values
+
+
+class OfflineDeleteOut(BaseModel):
+    source: str
+    id: str
+
+
+class BundleOut(BaseModel):
+    epoch: str
+    seq: int
+    model: str
+    items: list[OfflineItemOut]
+    deleted: list[OfflineDeleteOut]
+    more: bool
 
 
 class HookOut(BaseModel):
@@ -245,6 +274,39 @@ def create_app(
             raise HTTPException(422, str(exc)) from None
         runtime.engine.apply(source, changes, report)
         return HookOut(indexed=report.indexed, deleted=report.deleted, failed=report.failed_items)
+
+    @app.get("/api/v1/offline/bundle")
+    def offline_bundle(
+        request: Request,
+        since: Annotated[int, Query(ge=0)] = 0,
+        epoch: str | None = None,
+        limit: Annotated[int, Query(ge=1, le=2000)] = 500,
+    ) -> BundleOut:
+        """What changed in the offline copy after ``since`` (all of it for a new ``epoch``)."""
+        runtime = runtime_of(request)
+        if runtime.offline is None:
+            raise HTTPException(404, "the offline copy is disabled (offline.enabled = false)")
+        bundle = runtime.offline.bundle(epoch=epoch, since=since, limit=limit)
+        return BundleOut(
+            epoch=bundle.epoch,
+            seq=bundle.seq,
+            model=runtime.settings.offline.model,
+            items=[OfflineItemOut(**i) for i in bundle.items],
+            deleted=[OfflineDeleteOut(**d) for d in bundle.deleted],
+            more=bundle.more,
+        )
+
+    @app.get("/api/v1/offline/model/{path:path}")
+    def offline_model(request: Request, path: str) -> FileResponse:
+        """The browser's query model, served from the server's cache (no third-party host)."""
+        runtime = runtime_of(request)
+        embedder = runtime.offline.embedder if runtime.offline else None
+        if not isinstance(embedder, BuiltinEmbedder):
+            raise HTTPException(404, "no offline model")
+        found = model_file(embedder.model_dir, path)
+        if found is None:
+            raise HTTPException(404, f"{path} is not part of the offline model")
+        return FileResponse(found, headers={"Cache-Control": "public, max-age=604800"})
 
     def setup_allowed(request: Request) -> None:
         if not runtime_of(request).settings.setup_enabled:

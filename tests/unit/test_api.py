@@ -10,6 +10,7 @@ from recallo.config import Settings
 from recallo.index.meilisearch import MeilisearchError
 from recallo.ingest.extract import Extractors
 from recallo.ingest.pipeline import Pipeline
+from recallo.offline import OfflineStore
 from recallo.runtime import Runtime
 from recallo.sdk import ConnectorConfig
 from recallo.state import StateStore
@@ -130,3 +131,21 @@ def test_an_access_token_protects_the_api(client: TestClient, runtime: Runtime) 
     assert client.get("/api/v1/status", headers=right).status_code == 200
     assert client.get("/api/v1/health").status_code == 200
     assert client.post("/api/v1/hooks/notes", json={}).status_code == 404  # own secret
+
+
+def test_offline_bundle_endpoint(client: TestClient, runtime: Runtime) -> None:
+    assert client.get("/api/v1/offline/bundle").status_code == 404  # disabled
+    runtime.offline = OfflineStore(runtime.state, CountingEmbedder("small"))
+    runtime.engine.pipeline.offline = runtime.offline
+    connector = runtime.connectors["notes"]
+    assert isinstance(connector, ListConnector)
+    connector.put("a", "Packliste")
+    runtime.engine.pipeline.prepare()
+    runtime.engine.sync("notes", connector)
+    body = client.get("/api/v1/offline/bundle").json()
+    assert [i["title"] for i in body["items"]] == ["Packliste"]
+    again = client.get(
+        "/api/v1/offline/bundle", params={"since": body["seq"], "epoch": body["epoch"]}
+    )
+    assert again.json()["items"] == []
+    assert client.get("/api/v1/offline/model/../state.sqlite").status_code == 404

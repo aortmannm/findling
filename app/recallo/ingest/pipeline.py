@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from recallo.embed.base import Embedder
 from recallo.index.base import Index, IndexChunk
 from recallo.ingest.chunk import chunk_text, text_hash
+from recallo.offline import OfflineStore
 from recallo.sdk.models import Item
 from recallo.state import StateStore
 
@@ -24,7 +25,9 @@ class Pipeline:
         *,
         chunk_size: int = 1000,
         chunk_overlap: int = 150,
+        offline: OfflineStore | None = None,
     ) -> None:
+        self.offline = offline
         self.index = index
         self.embedder = embedder
         self.state = state
@@ -53,6 +56,8 @@ class Pipeline:
         key = _content_hash(item, inputs)
         previous = self.state.content_hash(source, item.id)
         if previous == key:
+            if self.offline and not self.offline.has(source, item.id):
+                self.offline.record(source, item)  # offline copy switched on later
             return False
         vectors = self._vectors(inputs)
         self.index.replace_item(
@@ -77,14 +82,19 @@ class Pipeline:
             existing=previous is not None,
         )
         self.state.set_item(source, item.id, key)
+        if self.offline:
+            self.offline.record(source, item)
         return True
 
     def delete(self, source: str, item_id: str) -> None:
         self.index.replace_item(source, item_id, [])
         self.state.forget_item(source, item_id)
+        if self.offline:
+            self.offline.forget(source, item_id)
 
     def _vectors(self, inputs: Sequence[str]) -> list[list[float]]:
-        hashes = [text_hash(t) for t in inputs]
+        # The embedder's id is part of the key: two models never share a cached vector.
+        hashes = [text_hash(f"{self.embedder.id}\0{t}") for t in inputs]
         cached = self.state.cached_vectors(hashes)
         missing = {h: t for h, t in zip(hashes, inputs, strict=True) if h not in cached}
         if missing:

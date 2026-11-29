@@ -1,0 +1,51 @@
+/**
+ * Query embeddings in the browser, with the same small model the server used for
+ * the offline vectors. The model files come from Recallo itself (no third-party
+ * host) and are cached by the browser after the first download.
+ */
+
+type Extractor = (
+  text: string,
+  options: { pooling: "mean"; normalize: boolean },
+) => Promise<{ data: Float32Array }>;
+
+const PREFERENCE = "recallo.semantic-offline";
+
+let extractor: Promise<Extractor> | undefined;
+
+export function wanted(): boolean {
+  try {
+    return localStorage.getItem(PREFERENCE) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setWanted(on: boolean): void {
+  try {
+    localStorage.setItem(PREFERENCE, on ? "1" : "0");
+  } catch {
+    // no storage: the choice lasts for this page only
+  }
+}
+
+/** Load the model (downloads it the first time). */
+export function model(): Promise<Extractor> {
+  extractor ??= (async () => {
+    const { env, pipeline } = await import("@huggingface/transformers");
+    env.allowLocalModels = false;
+    env.remoteHost = `${location.origin}/api/v1/offline/`;
+    env.remotePathTemplate = "model/";
+    const wasm = env.backends.onnx.wasm;
+    if (wasm) wasm.wasmPaths = `${location.origin}/ort/`;
+    const run = await pipeline("feature-extraction", "recallo-offline", { dtype: "fp32" });
+    return run as unknown as Extractor;
+  })();
+  return extractor;
+}
+
+export async function embed(text: string): Promise<Float32Array> {
+  const run = await model();
+  const output = await run(text, { pooling: "mean", normalize: true });
+  return output.data;
+}

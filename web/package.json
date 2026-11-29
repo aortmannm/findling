@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/copy-ort.js",
     "dev": "vite dev",
+    "prebuild": "node scripts/copy-ort.js",
     "build": "vite build",
     "check": "svelte-kit sync && svelte-check --fail-on-warnings",
     "lint": "biome check ."
@@ -23,5 +25,10 @@
     "svelte-check": "^4.7.8",
     "typescript": "^6.0.3",
     "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "idb": "^8.0.4",
+    "minisearch": "^7.2.0"
   }
 }

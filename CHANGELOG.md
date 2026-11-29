@@ -22,6 +22,10 @@ All notable changes to this project are documented here. The format follows
 - Connectors: Paperless-ngx (with workflow webhooks), Nextcloud (WebDAV), Mealie, Home
   Assistant, Immich, Homepage and a Markdown folder. `SnapshotConnector` makes a
   connector for a list-only API one method.
+- Offline PWA: installable, the app shell works offline, an IndexedDB copy of every
+  item syncs by delta bundles, and searches run in the browser when the server is out
+  of reach: keyword (MiniSearch) and, once switched on, by meaning with a small
+  multilingual model served by Recallo itself.
 - Optional shared access token (`RECALLO_ACCESS_TOKEN`) for the whole API; the web app
   asks for it once. A warning at start when Recallo listens beyond localhost without one.
 - Setup page (`/setup/`): find services on given hosts, test settings and tokens, copy

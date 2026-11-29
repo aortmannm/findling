@@ -43,3 +43,16 @@ warm-up.
 | Meilisearch hybrid query | 44.7 ms | 46.9 ms | 48.1 ms |
 
 Target: p95 below 150 ms. Met.
+
+## Offline search on the phone
+
+The web app with the server switched off (Playwright, Chromium), searching its
+IndexedDB copy with MiniSearch plus `paraphrase-multilingual-MiniLM-L12-v2` running
+in the browser, int8 item vectors. Same 24 queries.
+
+| Recall@1 | Recall@3 |
+|---|---|
+| 0.79 | 0.83 |
+
+Equal to the model's own score on the server (vector search only), so int8
+storage and the keyword blend cost nothing here.

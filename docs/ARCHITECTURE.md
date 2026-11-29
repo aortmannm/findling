@@ -40,23 +40,26 @@ database, so a restart continues where it stopped.
 The PWA keeps a copy of the index in IndexedDB and searches it locally when the
 server can't be reached.
 
-- **What is synced:** title, deep link, source, date and the full text of every
-  item (expected tens of MB in total), plus one **binary-quantised** vector per
-  chunk (1024 dims → 128 bytes). A 30,000-chunk index is then about 4 MB of
-  vectors.
-- **Keyword search offline:** an in-browser full-text index (MiniSearch or
-  FlexSearch, *open*).
-- **Semantic search offline:** the query has to be embedded on the phone, so the
-  offline tier needs a small multilingual model that runs in the browser
-  (transformers.js / ONNX, e.g. `paraphrase-multilingual-MiniLM-L12-v2`, about 120 MB once
-  quantised; it scored best among the small models in the [benchmark](BENCHMARKS.md)).
-  Its vectors are not compatible with the server model's, so the server computes
-  a second, small vector per chunk for the bundle (unless the server itself is
-  configured with the small model).
+- **What is synced:** title, deep link, source, kind, date, tags and the text of
+  every item (cut at `offline.max_text_chars`, default 20,000), plus one vector per
+  item from the small model below, normalised and stored as int8 (384 bytes per
+  item; 3,000 items are about 1 MB of vectors). Binary quantisation was the first
+  plan; int8 keeps the small model's quality at a size that doesn't matter.
+- **Keyword search offline:** MiniSearch in the browser (prefix and small typos;
+  all words must match).
+- **Semantic search offline:** the query is embedded on the phone with
+  `paraphrase-multilingual-MiniLM-L12-v2` through transformers.js, the same ONNX
+  file the server used for the stored vectors, so both sides produce the same
+  vectors. Recallo serves the model files (about 235 MB, downloaded once when the
+  user switches this on) and the ONNX WebAssembly runtime itself; no third-party
+  host is involved. On the benchmark queries the offline search finds the right
+  note first in 79% of cases, like the model does on the server.
 - **Originals offline:** only on demand. The user can pin a document, and the PWA
   then stores the file itself. Everything else opens via its link once online.
-- **Sync:** delta bundles by sequence number, so a sync after a day moves only
-  what changed.
+- **Sync:** `/api/v1/offline/bundle?since=<seq>&epoch=<id>` returns changes and
+  deletions after a sequence number, in pages. The epoch changes when the server
+  rebuilds its index; a phone that sees a new epoch starts over. The app syncs on
+  start and every ten minutes; a service worker keeps the app shell available.
 - **HTTPS:** a service worker needs a trusted certificate. A self-signed LAN
   certificate is not enough. Recommended: a Tailscale `*.ts.net` certificate,
   or a certificate from your own CA installed on the phone.

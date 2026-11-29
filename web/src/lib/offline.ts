@@ -1,0 +1,191 @@
+/**
+ * The offline copy: every item's text and a small vector in IndexedDB, kept current
+ * with delta bundles, and searched in the browser when the server can't be reached.
+ */
+
+import { type DBSchema, type IDBPDatabase, openDB } from "idb";
+import MiniSearch from "minisearch";
+import type { Hit } from "./api.ts";
+import { apiFetch } from "./token.svelte.ts";
+
+export interface OfflineItem {
+  key: string; // "<source>:<id>"
+  source: string;
+  id: string;
+  kind: string;
+  title: string;
+  text: string;
+  url: string;
+  updated: string;
+  tags: string[];
+  vector: Int8Array;
+}
+
+interface BundleItem extends Omit<OfflineItem, "key" | "vector"> {
+  vector: string; // base64 int8
+}
+
+interface Bundle {
+  epoch: string;
+  seq: number;
+  model: string;
+  items: BundleItem[];
+  deleted: { source: string; id: string }[];
+  more: boolean;
+}
+
+interface Schema extends DBSchema {
+  items: { key: string; value: OfflineItem };
+  meta: { key: string; value: string | number };
+}
+
+const SNIPPET = 160;
+
+let db: Promise<IDBPDatabase<Schema>> | undefined;
+let index: MiniSearch<OfflineItem> | undefined;
+let byKey = new Map<string, OfflineItem>();
+
+function database(): Promise<IDBPDatabase<Schema>> {
+  db ??= openDB<Schema>("recallo", 1, {
+    upgrade(d) {
+      d.createObjectStore("items", { keyPath: "key" });
+      d.createObjectStore("meta");
+    },
+  });
+  return db;
+}
+
+function newIndex(): MiniSearch<OfflineItem> {
+  return new MiniSearch<OfflineItem>({
+    idField: "key",
+    fields: ["title", "text", "tags"],
+    storeFields: [],
+    searchOptions: { boost: { title: 3 }, prefix: true },
+  });
+}
+
+/** Load the stored copy into memory; cheap enough to do on every page load. */
+export async function load(): Promise<number> {
+  const all = await (await database()).getAll("items");
+  byKey = new Map(all.map((i) => [i.key, i]));
+  index = newIndex();
+  index.addAll(all);
+  return all.length;
+}
+
+function decode(base64: string): Int8Array {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  return new Int8Array(bytes.buffer);
+}
+
+/** Fetch what changed since the last sync. Returns the number of items now stored. */
+export async function sync(): Promise<number> {
+  const d = await database();
+  if (!index) await load();
+  let epoch = (await d.get("meta", "epoch")) as string | undefined;
+  let seq = ((await d.get("meta", "seq")) as number | undefined) ?? 0;
+  for (;;) {
+    const params = new URLSearchParams({ since: String(seq) });
+    if (epoch) params.set("epoch", epoch);
+    const response = await apiFetch(`/api/v1/offline/bundle?${params}`);
+    if (!response.ok) throw new Error(`offline sync failed: ${response.status}`);
+    const bundle = (await response.json()) as Bundle;
+    if (bundle.epoch !== epoch) {
+      await d.clear("items");
+      byKey.clear();
+      index = newIndex();
+      epoch = bundle.epoch;
+    }
+    const tx = d.transaction(["items", "meta"], "readwrite");
+    for (const gone of bundle.deleted) {
+      const key = `${gone.source}:${gone.id}`;
+      if (byKey.has(key)) index?.discard(key);
+      byKey.delete(key);
+      await tx.objectStore("items").delete(key);
+    }
+    for (const raw of bundle.items) {
+      const item: OfflineItem = {
+        ...raw,
+        key: `${raw.source}:${raw.id}`,
+        vector: decode(raw.vector),
+      };
+      if (byKey.has(item.key)) index?.discard(item.key);
+      byKey.set(item.key, item);
+      index?.add(item);
+      await tx.objectStore("items").put(item);
+    }
+    seq = bundle.seq;
+    await tx.objectStore("meta").put(epoch, "epoch");
+    await tx.objectStore("meta").put(seq, "seq");
+    await tx.objectStore("meta").put(new Date().toISOString(), "synced");
+    await tx.done;
+    if (!bundle.more) return byKey.size;
+  }
+}
+
+export async function lastSynced(): Promise<string | undefined> {
+  return (await (await database()).get("meta", "synced")) as string | undefined;
+}
+
+function snippet(text: string, terms: string[]): string {
+  const lower = text.toLowerCase();
+  const at = Math.max(
+    0,
+    ...terms.map((t) => lower.indexOf(t.toLowerCase())).filter((i) => i >= 0),
+    0,
+  );
+  const start = Math.max(0, at - 40);
+  return (
+    (start > 0 ? "…" : "") +
+    text.slice(start, start + SNIPPET) +
+    (text.length > start + SNIPPET ? "…" : "")
+  );
+}
+
+/**
+ * Search the offline copy. Keyword scores (MiniSearch, normalised to the best hit)
+ * and, when a query vector is given, cosine similarity to each item's vector are
+ * blended, with meaning weighted higher, like the server's hybrid search.
+ */
+export function search(query: string, queryVector?: Float32Array, limit = 20): Hit[] {
+  if (!index || !query.trim()) return [];
+  const scores = new Map<string, number>();
+  // Every word must match (prefix, small typos). Without a query vector, fall back to
+  // any word; with one, meaning covers that case better than partial matches.
+  let keyword = index.search(query, { combineWith: "AND", fuzzy: 0.15 });
+  if (keyword.length === 0 && !queryVector) {
+    keyword = index.search(query, { combineWith: "OR", fuzzy: 0.15 });
+  }
+  const top = keyword[0]?.score ?? 1;
+  const keywordWeight = queryVector ? 0.35 : 1;
+  for (const r of keyword) scores.set(r.id as string, (r.score / top) * keywordWeight);
+  if (queryVector) {
+    for (const item of byKey.values()) {
+      let dot = 0;
+      for (let i = 0; i < item.vector.length; i++)
+        dot += (item.vector[i] ?? 0) * (queryVector[i] ?? 0);
+      const similarity = dot / 127;
+      if (similarity > 0.25) scores.set(item.key, (scores.get(item.key) ?? 0) + similarity * 0.65);
+    }
+  }
+  const terms = query.split(/\s+/).filter(Boolean);
+  return [...scores.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .flatMap(([key, score]) => {
+      const item = byKey.get(key);
+      if (!item) return [];
+      return [
+        {
+          source: item.source,
+          id: item.id,
+          kind: item.kind,
+          title: item.title,
+          snippet: snippet(item.text, terms),
+          url: item.url,
+          updated: item.updated,
+          score,
+        },
+      ];
+    });
+}

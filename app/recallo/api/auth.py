@@ -1,8 +1,9 @@
 """One shared access token for the whole API.
 
 With ``access_token`` set, every ``/api/v1`` call needs ``Authorization: Bearer
-<token>``. Two exceptions: ``/api/v1/health`` (for container health checks) and
-``/api/v1/hooks/*`` (webhooks carry their own per-source secret). The web app's
+<token>``. Exceptions: ``/api/v1/health`` (for container health checks),
+``/api/v1/hooks/*`` (webhooks carry their own per-source secret) and the offline
+model's files (public model weights). The web app's
 static files hold no data and stay public; the app asks for the token once and
 remembers it.
 """
@@ -14,7 +15,8 @@ from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import SecretStr
 
-_OPEN = ("/api/v1/health", "/api/v1/hooks/", "/api/v1/openapi.json")
+# The offline model is public weights; the browser fetches it without our header.
+_OPEN = ("/api/v1/health", "/api/v1/hooks/", "/api/v1/openapi.json", "/api/v1/offline/model/")
 
 Handler = Callable[[Request], Awaitable[Response]]
 

@@ -1,5 +1,8 @@
 <script lang="ts">
+import { onMount } from "svelte";
 import TokenPrompt from "#lib/TokenPrompt.svelte";
+import * as embedder from "#lib/embed.ts";
+import * as offline from "#lib/offline.ts";
 import { groupBySource, type Hit, highlight, type SearchResult, search } from "#lib/api.ts";
 
 const DEBOUNCE_MS = 120;
@@ -8,6 +11,57 @@ let query = $state("");
 let result = $state<SearchResult | null>(null);
 let error = $state("");
 let only = $state<string | null>(null);
+let usingOffline = $state(false);
+let stored = $state(0);
+let synced = $state<string | undefined>(undefined);
+let semantic = $state(false);
+let modelState = $state<"off" | "loading" | "ready" | "failed">("off");
+
+const SYNC_EVERY_MS = 10 * 60 * 1000;
+
+async function refreshOffline(): Promise<void> {
+  try {
+    stored = await offline.sync();
+    synced = await offline.lastSynced();
+  } catch {
+    // offline or the copy is disabled: keep what is stored
+  }
+}
+
+async function loadModel(): Promise<void> {
+  modelState = "loading";
+  try {
+    await embedder.model();
+    modelState = "ready";
+  } catch {
+    modelState = "failed";
+  }
+}
+
+function toggleSemantic(event: Event): void {
+  semantic = (event.currentTarget as HTMLInputElement).checked;
+  embedder.setWanted(semantic);
+  if (semantic) void loadModel();
+}
+
+onMount(() => {
+  void (async () => {
+    stored = await offline.load();
+    synced = await offline.lastSynced();
+    semantic = embedder.wanted();
+    if (semantic) void loadModel();
+    await refreshOffline();
+  })();
+  const timer = setInterval(() => void refreshOffline(), SYNC_EVERY_MS);
+  return () => clearInterval(timer);
+});
+
+async function searchOffline(text: string): Promise<SearchResult> {
+  const started = performance.now();
+  const vector = modelState === "ready" ? await embedder.embed(text) : undefined;
+  const hits = offline.search(text, vector);
+  return { query: text, took_ms: performance.now() - started, hits };
+}
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let inflight: AbortController | undefined;
@@ -28,9 +82,15 @@ function run(text: string): void {
     inflight = new AbortController();
     try {
       result = await search(text, { signal: inflight.signal });
+      usingOffline = false;
       error = "";
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === "AbortError")) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      if (stored > 0) {
+        result = await searchOffline(text);
+        usingOffline = true;
+        error = "";
+      } else {
         error = "Search is not available right now.";
       }
     }
@@ -77,7 +137,10 @@ function when(hit: Hit): string {
   {:else if result && hits.length === 0}
     <p class="note">Nothing found for “{result.query}”.</p>
   {:else if result}
-    <p class="note">{result.hits.length} results in {Math.round(result.took_ms)} ms</p>
+    <p class="note">
+      {#if usingOffline}<span class="badge">offline</span>{/if}
+      {result.hits.length} results in {Math.round(result.took_ms)} ms
+    </p>
   {/if}
 
   {#each groups as [source, items] (source)}
@@ -95,6 +158,21 @@ function when(hit: Hit): string {
       </ul>
     </section>
   {/each}
+
+  <footer>
+    {#if stored > 0}
+      Offline copy: {stored} items{synced ? `, synced ${new Date(synced).toLocaleString()}` : ""}.
+    {:else}
+      No offline copy yet.
+    {/if}
+    <label>
+      <input type="checkbox" checked={semantic} onchange={toggleSemantic} />
+      Search by meaning offline too (downloads a model of about 240 MB once)
+      {#if modelState === "loading"}<span>· loading…</span>{/if}
+      {#if modelState === "ready"}<span>· ready</span>{/if}
+      {#if modelState === "failed"}<span>· could not load the model</span>{/if}
+    </label>
+  </footer>
 </main>
 
 <style>
@@ -190,6 +268,25 @@ function when(hit: Hit): string {
     margin: 0.25rem 0 0;
     font-size: 0.92rem;
     line-height: 1.4;
+  }
+  .badge {
+    background: #b45309;
+    color: white;
+    border-radius: 0.3rem;
+    padding: 0 0.35rem;
+    margin-right: 0.3rem;
+  }
+  footer {
+    margin-top: 3rem;
+    font-size: 0.8rem;
+    opacity: 0.75;
+    display: grid;
+    gap: 0.4rem;
+  }
+  footer label {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
   }
   li p :global(mark) {
     background: color-mix(in srgb, #facc15 45%, transparent);

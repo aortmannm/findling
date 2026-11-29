@@ -68,6 +68,11 @@ class BuiltinEmbedder:
         threads = self.config.threads or os.cpu_count() or 1
         return TextEmbedding(name, cache_dir=str(cache), threads=threads)
 
+    @property
+    def model_dir(self) -> Path:
+        """Where the model's files are on disk (downloads the model if needed)."""
+        return Path(self._model.model._model_dir)
+
     @cached_property
     def dimensions(self) -> int:
         return len(self.embed_query("dimensions probe"))

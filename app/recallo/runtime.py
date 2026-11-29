@@ -7,9 +7,11 @@ from recallo import plugins
 from recallo.config import Settings
 from recallo.connectors.registry import connector_type
 from recallo.embed.base import Embedder
+from recallo.embed.builtin import BuiltinEmbedder
 from recallo.index.base import Index
 from recallo.ingest.extract import Extractors
 from recallo.ingest.pipeline import Pipeline
+from recallo.offline import OfflineStore
 from recallo.sdk.connector import Connector
 from recallo.state import StateStore
 from recallo.sync import SyncEngine, SyncReport
@@ -24,6 +26,7 @@ class Runtime:
     extractors: Extractors
     connectors: dict[str, Connector]  # type: ignore[type-arg]
     engine: SyncEngine
+    offline: OfflineStore | None = None
     last_reports: dict[str, SyncReport] = field(default_factory=dict)
 
     def close(self) -> None:
@@ -62,7 +65,8 @@ def build_runtime(settings: Settings) -> Runtime:
         )
         connectors[source] = cls(config, extractors=extractors)
 
-    pipeline = Pipeline(index, embedder, state)
+    offline = _offline(settings, state, embedder)
+    pipeline = Pipeline(index, embedder, state, offline=offline)
     return Runtime(
         settings=settings,
         state=state,
@@ -71,4 +75,20 @@ def build_runtime(settings: Settings) -> Runtime:
         extractors=extractors,
         connectors=connectors,
         engine=SyncEngine(pipeline, state),
+        offline=offline,
     )
+
+
+def _offline(settings: Settings, state: StateStore, embedder: Embedder) -> OfflineStore | None:
+    """The phone copy, with the small browser model (reusing the main one if it is that)."""
+    options = settings.offline
+    if not options.enabled:
+        return None
+    small: Embedder
+    if isinstance(embedder, BuiltinEmbedder) and embedder.config.model == options.model:
+        small = embedder
+    else:
+        small = BuiltinEmbedder(
+            BuiltinEmbedder.Config(model=options.model, cache_dir=settings.data_dir / "models")
+        )
+    return OfflineStore(state, small, max_text_chars=options.max_text_chars)
