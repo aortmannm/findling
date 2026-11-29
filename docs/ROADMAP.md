@@ -34,6 +34,7 @@
 - [x] `/api/ask`: top hits → local LLM via Ollama → answer with cited links
 
 ## Before going public
+- [x] Access control: one shared access token for the API (decided; accounts come with multi-user)
 - [x] No homelab details in tracked files (privacy guard green)
 - [x] README screenshots from fake data
 - [x] CONTRIBUTING.md, SECURITY.md, CI (workflows written; GitHub Actions has not run them yet)

@@ -77,6 +77,10 @@ server can't be reached.
 - The index is a copy of private data. The server listens on the LAN/VPN only;
   the docs never suggest exposing it publicly.
 - Secret stores (password managers) have no connector and never will.
+- **Access control (settled):** one shared access token for the whole API
+  (`RECALLO_ACCESS_TOKEN`), entered once per browser, over HTTPS beyond
+  localhost. Real user accounts wait for multi-user support. See
+  [SECURITY.md](../SECURITY.md).
 - Per-connector exclusions (paths, tags, entity domains) are part of the config.
 - The offline bundle on a phone is as sensitive as the index. *Open:* encrypting
   it at rest with a key derived from a PIN.

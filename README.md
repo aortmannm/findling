@@ -73,9 +73,11 @@ docker compose --profile ollama up -d     # plus Ollama for a GPU and "Ask"
 docker compose --profile tika up -d       # plus Apache Tika for more formats and OCR
 ```
 
-Set `RECALLO_ACCESS_TOKEN` in `.env` before you make Recallo reachable from
-other devices (`PUBLISH_ADDRESS`): the index holds a copy of your private data.
-The web app asks for the token once per browser.
+Set `RECALLO_ACCESS_TOKEN` in `.env` (a long random value, e.g. `openssl rand
+-hex 32`) before you make Recallo reachable from other devices
+(`PUBLISH_ADDRESS`): the index holds a copy of your private data. Beyond
+localhost, use HTTPS. The web app asks for the token once per browser; to rotate
+it, change `.env` and restart. Details in [SECURITY.md](SECURITY.md).
 
 For "Ask" (an answer written from your own items, with links to each source),
 start the `ollama` profile, pull a chat model and set the `RECALLO_ANSWERER__*`
