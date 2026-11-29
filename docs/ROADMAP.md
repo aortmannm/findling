@@ -18,7 +18,8 @@
 - [x] Spike: built-in `multilingual-e5-small` vs `bge-m3` (Ollama) on invented EN↔DE queries; decide the default: `paraphrase-multilingual-mpnet-base-v2`, see [BENCHMARKS.md](BENCHMARKS.md)
 
 ## M2 – Everything else
-- [ ] `keep`, `mealie`, `homeassistant`, `immich`, `dawarich`, `bambuddy`, `homepage`, `markdown`
+- [x] `mealie`, `homeassistant`, `immich`, `homepage`, `markdown`
+- [ ] `keep`, `dawarich`, `bambuddy` (need access to the real service or its API docs first)
 - [ ] Setup page with discovery and token test
 - [ ] Nightly reconcile for deletions
 - [ ] Relevance: hide weak semantic matches (hybrid scores are compressed; needs a rule calibrated on the benchmark)

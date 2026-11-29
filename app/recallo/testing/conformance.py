@@ -26,6 +26,9 @@ AnyConnector = Connector[Any]
 class ConnectorConformance:
     #: False if the service can't report deletions; then the nightly full sync catches them.
     reports_deletes: ClassVar[bool] = True
+    #: Paths the connector reads with ``http.post_readonly()`` (search or query endpoints).
+    #: Listed here so every POST a connector sends is reviewed once.
+    readonly_posts: ClassVar[frozenset[str]] = frozenset()
 
     # -- hooks to implement --------------------------------------------------------------
 
@@ -119,7 +122,12 @@ class ConnectorConformance:
         cursor = self._cursor_after_full_sync(connector)
         self._changes(connector, cursor)
         connector.health()
-        writes = [f"{r.method} {r.url}" for r in fake.requests if r.method not in SAFE_METHODS]
+        writes = [
+            f"{r.method} {r.url}"
+            for r in fake.requests
+            if r.method not in SAFE_METHODS
+            and not (r.method == "POST" and r.url.path in self.readonly_posts)
+        ]
         assert not writes, f"connectors must not write; sent: {writes}"
 
     def test_no_news_means_no_changes(self) -> None:

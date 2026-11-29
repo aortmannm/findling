@@ -57,6 +57,12 @@ class NotesConnector(Connector[NotesConfig]):
 | `handle_webhook(payload)` | no | Turns a webhook call into changes |
 | `auth()` | no | Default: `Authorization: Bearer <token>`. Return `HeaderAuth(token, "Token")` and the like for other schemes |
 
+**Services that can only list everything.** Subclass `SnapshotConnector` instead and
+implement one method, `snapshot()`, that yields every item. Recallo fingerprints
+each item (everything but `updated`) and turns the next snapshot into exactly the
+upserts and deletions that happened. Mealie, Home Assistant, Immich, Homepage and
+the Markdown folder connector work this way.
+
 What the SDK gives you: `self.http` (read-only `HttpClient` with `get_json`,
 `paginate`, `paginate_offset`, retries with backoff and `max_rate`),
 `self.extract(data, filename=...)` (text from PDF, DOCX, text files, and Tika if
@@ -106,7 +112,8 @@ Steps:
    the contract: items with titles, unique and stable ids, a working deep link
    per item, no write requests, incremental changes (add, edit, delete) and an
    empty change set when nothing changed. Set `reports_deletes = False` if the
-   service can't report deletions.
+   service can't report deletions, and list the paths of read-only `POST`
+   endpoints (search, template rendering) in `readonly_posts`.
 4. Open a PR, or publish it as your own package with a `recallo.connectors`
    entry point.
 
@@ -117,13 +124,13 @@ Steps:
 | `paperless` ✅ | REST `/api/documents/` (OCR text in `content`) | Workflow webhook action on add/update; poll `modified__gt` as fallback | Read-only user with view permissions. [Setup](connectors/paperless.md) |
 | `nextcloud` ✅ | WebDAV `PROPFIND` for files (Notes, Deck, CalDAV/CardDAV later) | Poll the root folder's ETag; only changed folders are re-listed | App password of a read-only user; skip media (photos belong to Immich). [Setup](connectors/nextcloud.md) |
 | `keep` | `gkeepapi` (unofficial) or Google Takeout import | Poll every few minutes (`sync` is incremental) | The fragile one; Takeout import is the fallback |
-| `mealie` | REST `/api/recipes` | Poll `updatedAt` | API token |
-| `homeassistant` | REST + WebSocket (registries, `todo.get_items`) | WebSocket subscription | Long-lived token; index config, not state history |
-| `immich` | REST (albums, people, places) | Poll | Photo content search is delegated to Immich's own smart search and shown as a result group |
+| `mealie` ✅ | REST `/api/recipes` | Poll the list, fetch changed recipes | API token. [Setup](connectors/mealie.md) |
+| `homeassistant` ✅ | REST: states, automation config, template (areas), `todo.get_items` | Poll every 5 min, diff of config only (states ignored) | Long-lived token; indexes config, not state history. [Setup](connectors/homeassistant.md) |
+| `immich` ✅ | REST: albums (own and shared), people | Poll, diff | API key; photo content search stays with Immich's smart search. [Setup](connectors/immich.md) |
 | `dawarich` | REST (visits, places) | Poll | |
 | `bambuddy` | REST (print archive) | Poll | |
-| `homepage` | `services.yaml` / API | Poll | Makes "open Paperless" a search result |
-| `markdown` | A local folder of `.md` files | inotify | For runbooks and notes on disk |
+| `homepage` ✅ | `/api/services`, `/api/bookmarks` | Poll, diff | Makes "open Paperless" a search result. [Setup](connectors/homepage.md) |
+| `markdown` ✅ | A local folder of `.md` files | Poll file times (inotify later) | For runbooks and notes on disk; `link_template` gives the deep link. [Setup](connectors/markdown.md) |
 
 ## Discovery ("auto-connect")
 
