@@ -19,13 +19,14 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
 )
 
+from recallo.auth.settings import AuthSettings
 from recallo.errors import ConfigError
 from recallo.logs import LogFormat
 from recallo.offline import OfflineSettings
@@ -75,11 +76,6 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_format: LogFormat = "json"
     web_dir: Path = Field(Path("web/build"), description="The built web app; served at /.")
-    access_token: SecretStr | None = Field(
-        None,
-        description="If set, the API needs 'Authorization: Bearer <token>'. Set it whenever "
-        "Recallo is reachable from other devices.",
-    )
     setup_enabled: bool = Field(
         True, description="Serve the setup page's API (connection tests, discovery)."
     )
@@ -92,6 +88,7 @@ class Settings(BaseSettings):
     answerer: AnswererSection = AnswererSection()
     extractors: dict[str, dict[str, Any]] = {}
     offline: OfflineSettings = OfflineSettings()
+    auth: AuthSettings = AuthSettings()
     connectors: dict[str, ConnectorSection] = {}
 
     @classmethod

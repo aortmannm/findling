@@ -1,12 +1,18 @@
 """The ``recallo`` command."""
 
 import argparse
+import getpass
 import logging
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from recallo.errors import RecalloError
+
+if TYPE_CHECKING:
+    from recallo.auth.service import Auth
 
 
 def _serve(args: argparse.Namespace) -> int:
@@ -20,12 +26,10 @@ def _serve(args: argparse.Namespace) -> int:
     settings = load_settings()
     configure_logging(settings.log_level, settings.log_format)
     build_runtime(settings).close()  # fail fast on bad config, before the server starts
-    host = args.host or settings.host
-    if settings.access_token is None and host not in ("127.0.0.1", "localhost", "::1"):
+    if os.environ.get("RECALLO_ACCESS_TOKEN"):
         logging.getLogger("recallo").warning(
-            "no access_token set, but listening on %s: anyone who reaches this port can "
-            "search your data. Set RECALLO_ACCESS_TOKEN.",
-            host,
+            "RECALLO_ACCESS_TOKEN is no longer used: sign in with an account instead, and "
+            "create API tokens for scripts on the account page. Remove it from .env."
         )
     app = create_app(lambda: build_runtime(settings), web_dir=settings.web_dir)
     uvicorn.run(
@@ -90,6 +94,61 @@ def _connector_new(args: argparse.Namespace) -> int:
     return 0
 
 
+def _auth_runtime() -> "Auth":
+    from recallo.auth.service import Auth
+    from recallo.auth.store import AuthStore
+    from recallo.config import load_settings
+
+    settings = load_settings()
+    return Auth(AuthStore(settings.data_dir / "auth.sqlite"), settings.auth)
+
+
+def _user_add(args: argparse.Namespace) -> int:
+    auth = _auth_runtime()
+    password = getpass.getpass(f"Password for {args.name}: ")
+    if password != getpass.getpass("Repeat it: "):
+        raise RecalloError("The passwords differ.")
+    result = auth.create_user(args.name, password, "admin" if args.admin else "user")
+    if isinstance(result, str):
+        raise RecalloError(result)
+    print(f"created {result.role} {result.username}")
+    return 0
+
+
+def _user_list(args: argparse.Namespace) -> int:
+    for user in _auth_runtime().store.users():
+        print(f"{user.username}\t{user.role}\t2fa={'on' if user.totp_enabled else 'off'}")
+    return 0
+
+
+def _user_password(args: argparse.Namespace) -> int:
+    from recallo.auth import passwords
+
+    auth = _auth_runtime()
+    user = auth.store.user_by_name(args.name)
+    if user is None:
+        raise RecalloError(f"No user {args.name!r}.")
+    password = getpass.getpass(f"New password for {user.username}: ")
+    problem = passwords.password_problem(password, user.username, auth.settings.password_min_length)
+    if problem:
+        raise RecalloError(problem)
+    auth.store.set_password(user.id, passwords.hash_password(password))
+    auth.store.delete_sessions(user.id)
+    print(f"password changed; {user.username} is signed out everywhere")
+    return 0
+
+
+def _user_reset_2fa(args: argparse.Namespace) -> int:
+    auth = _auth_runtime()
+    user = auth.store.user_by_name(args.name)
+    if user is None:
+        raise RecalloError(f"No user {args.name!r}.")
+    auth.disable_totp(user)
+    auth.store.delete_sessions(user.id)
+    print(f"two-factor codes off for {user.username}; signed out everywhere")
+    return 0
+
+
 def _connector_list(args: argparse.Namespace) -> int:
     from recallo.connectors.registry import connector_types
 
@@ -132,6 +191,20 @@ def _parser() -> argparse.ArgumentParser:
     connector.add_parser("list", help="list installed connectors").set_defaults(
         func=_connector_list
     )
+    user = sub.add_parser("user", help="accounts (run on the server)").add_subparsers(
+        required=True, metavar="action"
+    )
+    add = user.add_parser("add", help="create an account (asks for the password)")
+    add.add_argument("name")
+    add.add_argument("--admin", action="store_true", help="may configure Recallo")
+    add.set_defaults(func=_user_add)
+    user.add_parser("list", help="list accounts").set_defaults(func=_user_list)
+    password = user.add_parser("password", help="set a new password")
+    password.add_argument("name")
+    password.set_defaults(func=_user_password)
+    reset = user.add_parser("reset-2fa", help="turn off two-factor codes (lost phone)")
+    reset.add_argument("name")
+    reset.set_defaults(func=_user_reset_2fa)
     return parser
 
 

@@ -5,6 +5,9 @@ from typing import Any
 
 from recallo import plugins
 from recallo.answer.base import Answerer
+from recallo.auth.service import Auth
+from recallo.auth.settings import AuthSettings
+from recallo.auth.store import AuthStore
 from recallo.config import Settings
 from recallo.connectors.registry import connector_type
 from recallo.embed.base import Embedder
@@ -29,6 +32,7 @@ class Runtime:
     engine: SyncEngine
     offline: OfflineStore | None = None
     answerer: Answerer | None = None
+    auth: Auth = field(default_factory=lambda: Auth(AuthStore(":memory:"), AuthSettings()))
     last_reports: dict[str, SyncReport] = field(default_factory=dict)
 
     def close(self) -> None:
@@ -36,6 +40,7 @@ class Runtime:
             connector.close()
         self.index.close()
         self.state.close()
+        self.auth.store.close()
 
 
 def _with_data_dir(plugin: Any, options: dict[str, Any], settings: Settings) -> dict[str, Any]:
@@ -83,6 +88,7 @@ def build_runtime(settings: Settings) -> Runtime:
         engine=SyncEngine(pipeline, state),
         offline=offline,
         answerer=answerer,
+        auth=Auth(AuthStore(settings.data_dir / "auth.sqlite"), settings.auth),
     )
 
 
