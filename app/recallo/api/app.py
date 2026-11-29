@@ -164,8 +164,8 @@ def create_app(
         app.state.runtime = runtime
         if code := runtime.auth.setup_code():
             log.warning(
-                "No account exists yet. Open Recallo in a browser and create the admin "
-                "with this one-time setup code: %s",
+                "Recallo is not set up yet. Open it in a browser and enter this one-time "
+                "setup code to choose how it is protected: %s",
                 code,
             )
         scheduler = Scheduler(runtime) if background_sync else None

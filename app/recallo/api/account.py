@@ -15,8 +15,12 @@ router = APIRouter(prefix="/api/v1")
 
 
 class StateOut(BaseModel):
-    first_run: bool
+    mode: Literal["accounts", "open"] | None = Field(
+        description="None until the first-start wizard has run."
+    )
+    mode_fixed: bool = Field(description="Set in the configuration; the wizard can't change it.")
     needs_https: bool
+    private_network: bool = Field(description="Whether this client may use no-login mode.")
 
 
 class LoginIn(BaseModel):
@@ -25,10 +29,13 @@ class LoginIn(BaseModel):
     code: str = Field("", max_length=32, description="Two-factor or recovery code.")
 
 
-class FirstRunIn(BaseModel):
-    code: str = Field(max_length=64)
-    username: str = Field(max_length=64)
-    password: str = Field(max_length=1024)
+class ConfigureIn(BaseModel):
+    mode: Literal["accounts", "open"]
+    code: str = Field("", max_length=64, description="One-time setup code from the server.")
+    username: str = Field("", max_length=64, description="New admin (accounts, none yet).")
+    password: str = Field("", max_length=1024)
+    current_password: str = Field("", max_length=1024, description="Instead of a code: admin.")
+    totp_code: str = Field("", max_length=32)
 
 
 class MeOut(BaseModel):
@@ -36,7 +43,7 @@ class MeOut(BaseModel):
     role: Literal["admin", "user"]
     totp_enabled: bool
     must_enroll: bool
-    via: Literal["session", "token"]
+    via: Literal["session", "token", "open"]
 
 
 class SessionOut(BaseModel):
@@ -172,28 +179,61 @@ def _token_out(t: ApiToken) -> TokenOut:
 
 @router.get("/auth/state")
 def state(request: Request) -> StateOut:
-    """Public: whether the first admin still has to be created, and whether HTTPS is missing."""
+    """Public: the access mode, and whether this client needs HTTPS or may go without login."""
     client = _client(request)
-    insecure = not (client.https or client.local or _auth(request).settings.allow_insecure_http)
-    return StateOut(first_run=not _auth(request).store.has_users(), needs_https=insecure)
-
-
-@router.post("/auth/first-run")
-def first_run(request: Request, response: Response, body: FirstRunIn) -> MeOut:
-    """Create the first admin with the one-time code from the server log."""
-    _require_secure_transport(request)
     auth = _auth(request)
-    result = auth.first_run(body.code, body.username, body.password)
+    insecure = not (client.https or client.local or auth.settings.allow_insecure_http)
+    return StateOut(
+        mode=auth.mode,
+        mode_fixed=auth.settings.mode is not None,
+        needs_https=insecure,
+        private_network=auth.in_open_networks(client.address),
+    )
+
+
+@router.post("/auth/configure")
+def configure(request: Request, response: Response, body: ConfigureIn) -> StateOut:
+    """Choose the access mode: the first-start wizard, or a later change.
+
+    Needs the one-time setup code from the server log (``recallo auth setup-code``
+    makes a new one), or, in accounts mode, a signed-in admin's password (and
+    two-factor code). Without login, changes always need the setup code.
+    """
+    auth = _auth(request)
+    client = _client(request)
+    allowed = auth.check_setup_code(body.code) if body.code else _admin_confirms(request, body)
+    if not allowed:
+        raise HTTPException(403, "Enter the setup code from the server log (or sign in as admin).")
+    if body.mode == "open" and not auth.in_open_networks(client.address):
+        raise HTTPException(
+            400, "No-login mode answers private networks only, and you are not on one."
+        )
+    if body.mode == "accounts":
+        _require_secure_transport(request)
+    result = auth.configure(body.mode, username=body.username, password=body.password)
     if isinstance(result, str):
         raise HTTPException(400, result)
-    _start_session(request, response, result)
-    return MeOut(
-        username=result.username,
-        role=result.role,
-        totp_enabled=False,
-        must_enroll=False,
-        via="session",
+    if isinstance(result, User):
+        _start_session(request, response, result)
+    return state(request)
+
+
+def _admin_confirms(request: Request, body: ConfigureIn) -> bool:
+    """A signed-in admin re-enters their password (and code) to change the mode."""
+    auth = _auth(request)
+    if auth.mode != "accounts":
+        return False
+    session_id = request.cookies.get(SECURE_COOKIE) or request.cookies.get(COOKIE)
+    principal = auth.from_session(session_id, local=_client(request).local) if session_id else None
+    if principal is None or principal.user.role != "admin":
+        return False
+    result = auth.login(
+        principal.user.username,
+        body.current_password,
+        body.totp_code,
+        address=_client(request).address,
     )
+    return result.outcome is Outcome.OK
 
 
 @router.post("/auth/login")

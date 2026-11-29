@@ -26,6 +26,9 @@ interface Check {
 }
 
 let types = $state<ConnectorInfo[]>([]);
+let access = $state<{ mode: "accounts" | "open" | null; mode_fixed: boolean } | null>(null);
+let accessForm = $state({ mode: "accounts", code: "", current_password: "", totp_code: "", username: "", password: "" });
+let accessMessage = $state("");
 let sources = $state<Source[]>([]);
 let hosts = $state("");
 let found = $state<Found[] | null>(null);
@@ -47,6 +50,8 @@ onMount(async () => {
   ]);
   if (typesResponse.ok) types = await typesResponse.json();
   if (statusResponse.ok) sources = (await statusResponse.json()).sources;
+  access = await (await fetch("/api/v1/auth/state")).json();
+  if (access) accessForm.mode = access.mode === "open" ? "accounts" : "open";
 });
 
 function choose(type: string, url = ""): void {
@@ -87,6 +92,20 @@ async function runCheck(event: SubmitEvent): Promise<void> {
     ? await response.json()
     : { ok: false, detail: `Check failed (${response.status}).`, toml: "" };
   checking = false;
+}
+
+async function changeAccess(event: SubmitEvent): Promise<void> {
+  event.preventDefault();
+  const response = await apiFetch("/api/v1/auth/configure", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(accessForm),
+  });
+  if (!response.ok) {
+    accessMessage = ((await response.json()) as { detail: string }).detail;
+    return;
+  }
+  location.assign(accessForm.mode === "accounts" ? "/account/" : "/");
 }
 
 async function copy(text: string): Promise<void> {
@@ -143,6 +162,42 @@ async function copy(text: string): Promise<void> {
       </ul>
     {/if}
   </section>
+
+  {#if access}
+    <section>
+      <h2>Access</h2>
+      <p>
+        {access.mode === "open"
+          ? "Recallo runs without login: anyone who can reach it sees everything."
+          : "Signing in needs an account."}
+      </p>
+      {#if access.mode_fixed}
+        <p class="note">The access mode is fixed in the configuration (auth.mode).</p>
+      {:else}
+        <form onsubmit={changeAccess}>
+          <p class="note">
+            Switch to {accessForm.mode === "open" ? "no login" : "accounts"}. This needs a setup code
+            from the server (<code>recallo auth setup-code</code>){access.mode === "accounts"
+              ? " or your password"
+              : ""}.
+          </p>
+          <label>Setup code <input bind:value={accessForm.code} autocomplete="off" /></label>
+          {#if access.mode === "accounts"}
+            <label>Or your password <input type="password" bind:value={accessForm.current_password} autocomplete="current-password" /></label>
+            <label>and two-factor code, if on <input bind:value={accessForm.totp_code} autocomplete="one-time-code" /></label>
+          {:else}
+            <label>Admin user name (if no account exists yet) <input bind:value={accessForm.username} /></label>
+            <label>Admin password <input type="password" bind:value={accessForm.password} autocomplete="new-password" /></label>
+          {/if}
+          {#if accessForm.mode === "open"}
+            <p class="bad">Anyone who can reach this address will see everything Recallo indexes.</p>
+          {/if}
+          {#if accessMessage}<p class="bad">{accessMessage}</p>{/if}
+          <button type="submit">Switch</button>
+        </form>
+      {/if}
+    </section>
+  {/if}
 
   <section>
     <h2>Find services</h2>

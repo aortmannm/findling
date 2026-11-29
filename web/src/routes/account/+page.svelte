@@ -145,6 +145,14 @@ async function deleteUser(user: User): Promise<void> {
   <h1>Account{account ? `: ${account.username}` : ""}</h1>
   {#if message}<p class="note" role="status">{message}</p>{/if}
 
+  {#if account?.via === "open"}
+    <p>
+      Recallo runs without login, so there are no accounts. To turn accounts on, use
+      <a href="/setup/">Setup → Access</a> with a setup code from the server
+      (<code>recallo auth setup-code</code>).
+    </p>
+  {:else}
+
   {#if account?.must_enroll}
     <p class="warn">Admins must use two-factor codes on this Recallo. Set them up below to continue.</p>
   {/if}
@@ -258,4 +266,5 @@ async function deleteUser(user: User): Promise<void> {
   <h2>Sign out</h2>
   <p class="note">Signing out also removes the offline copy from this device.</p>
   <button onclick={() => signOut()}>Sign out</button>
+  {/if}
 </main>

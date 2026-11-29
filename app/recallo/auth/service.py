@@ -1,5 +1,6 @@
 """Sign-in logic: passwords, two-factor codes, throttling, first run, principals."""
 
+import ipaddress
 import logging
 import secrets
 from dataclasses import dataclass
@@ -7,7 +8,7 @@ from enum import Enum
 from typing import Literal
 
 from recallo.auth import passwords, totp
-from recallo.auth.settings import AuthSettings
+from recallo.auth.settings import AccessMode, AuthSettings
 from recallo.auth.store import AuthStore, Role, Scope, User, digest
 
 log = logging.getLogger("recallo.auth")
@@ -19,6 +20,7 @@ _FREE_PER_ADDRESS = 20
 _BASE_WAIT = 1.0
 _MAX_WAIT = 900.0
 _SETUP_CODE = "setup_code_hash"
+_MODE = "access_mode"
 
 
 class Outcome(Enum):
@@ -41,7 +43,7 @@ class Principal:
 
     user: User
     scopes: frozenset[Scope]
-    via: Literal["session", "token"]
+    via: Literal["session", "token", "open"]
     session_hash: str | None = None
     #: An admin who must set up two-factor codes before doing anything else.
     must_enroll: bool = False
@@ -52,32 +54,71 @@ class Auth:
         self.store = store
         self.settings = settings
 
-    # -- first run -------------------------------------------------------------------------
+    # -- access mode and first run ---------------------------------------------------------
+
+    @property
+    def mode(self) -> AccessMode | None:
+        """'accounts', 'open' (no login, private networks only) or None (not set up yet)."""
+        if self.settings.mode:
+            return self.settings.mode
+        stored = self.store.meta(_MODE)
+        if stored in ("accounts", "open"):
+            return stored  # type: ignore[return-value]
+        return "accounts" if self.store.has_users() else None
 
     def setup_code(self) -> str | None:
-        """While no account exists: a fresh one-time code for creating the first admin.
+        """While Recallo is not set up: a fresh one-time code for the first-start wizard.
 
-        It is printed to the server log only, so creating the admin needs access to
+        It is printed to the server log only, so configuring Recallo needs access to
         the server, not merely to the port.
         """
-        if self.store.has_users():
-            self.store.set_meta(_SETUP_CODE, None)
-            return None
+        return None if self.mode is not None else self.new_setup_code()
+
+    def new_setup_code(self) -> str:
+        """A one-time code that allows changing the access mode (``recallo auth setup-code``)."""
         code = secrets.token_urlsafe(12)
         self.store.set_meta(_SETUP_CODE, digest(code))
         return code
 
-    def first_run(self, code: str, username: str, password: str) -> User | str:
-        """Create the first admin; returns the user or a reason for refusing."""
+    def check_setup_code(self, code: str) -> bool:
         expected = self.store.meta(_SETUP_CODE)
-        if self.store.has_users() or expected is None:
-            return "Recallo is already set up."
-        if not secrets.compare_digest(digest(code.strip()), expected):
-            return "The setup code is wrong. It is in the server log."
-        user = self.create_user(username, password, "admin")
-        if isinstance(user, User):
-            self.store.set_meta(_SETUP_CODE, None)
-        return user
+        return expected is not None and secrets.compare_digest(digest(code.strip()), expected)
+
+    def configure(
+        self, mode: AccessMode, *, username: str = "", password: str = ""
+    ) -> User | str | None:
+        """Set the access mode (the caller has checked the right to). For 'accounts'
+        without any account yet, ``username`` and ``password`` create the admin.
+
+        Returns the new admin, ``None`` if none was created, or a reason for refusing.
+        """
+        if self.settings.mode:
+            return "The access mode is fixed in the configuration (auth.mode)."
+        created: User | None = None
+        if mode == "accounts" and not self.store.has_users():
+            result = self.create_user(username, password, "admin")
+            if isinstance(result, str):
+                return result
+            created = result
+        self.store.set_meta(_MODE, mode)
+        self.store.set_meta(_SETUP_CODE, None)
+        log.warning("access mode set", extra={"mode": mode})
+        return created
+
+    def in_open_networks(self, address: str) -> bool:
+        if not self.settings.open_networks:
+            return True  # not limited: the owner chose no login for everyone
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            return address == "testclient"  # Starlette's test client
+        networks = (ipaddress.ip_network(n, strict=False) for n in self.settings.open_networks)
+        return any(ip in n for n in networks)
+
+    def open_principal(self) -> Principal:
+        """Everyone allowed in no-login mode acts as this built-in admin."""
+        user = User(0, "", "admin", "", False, None, -1, ())
+        return Principal(user, user.scopes, "open")
 
     def create_user(self, username: str, password: str, role: Role) -> User | str:
         username = username.strip()

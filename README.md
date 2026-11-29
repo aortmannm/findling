@@ -76,8 +76,9 @@ docker compose --profile tika up -d       # plus Apache Tika for more formats an
 ```
 
 On first start Recallo prints a one-time setup code to its log
-(`docker compose logs recallo`). Open `http://127.0.0.1:8080`, enter it and
-create the admin account. To reach Recallo from your phone, put it behind HTTPS
+(`docker compose logs recallo`). Open `http://127.0.0.1:8080`, enter it, and
+choose how Recallo is protected: password and two-factor codes, password only,
+or no login for a private network or VPN. To reach Recallo from your phone, put it behind HTTPS
 (a reverse proxy with Let's Encrypt, or Tailscale): [docs/DEPLOY.md](docs/DEPLOY.md).
 Turn on two-factor codes on the account page if it faces the internet; see
 [SECURITY.md](SECURITY.md).

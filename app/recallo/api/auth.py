@@ -31,7 +31,7 @@ _PUBLIC = {
     ("GET", "/api/v1/health"),
     ("GET", "/api/v1/auth/state"),
     ("POST", "/api/v1/auth/login"),
-    ("POST", "/api/v1/auth/first-run"),
+    ("POST", "/api/v1/auth/configure"),
 }
 _PUBLIC_PREFIXES = ("/api/v1/hooks/",)  # webhooks carry their own per-source secret
 _SCOPES: list[tuple[str, Scope | None]] = [
@@ -118,6 +118,18 @@ def guard(auth: Callable[[Request], Auth], trusted: Callable[[Request], list[str
         client = client_of(request, trusted(request))
         request.state.client = client
         request.state.principal = None
+        service = auth(request)
+        mode = service.mode
+        if (
+            mode == "open"
+            and path != "/api/v1/health"
+            and not service.in_open_networks(client.address)
+        ):
+            return _deny(
+                403,
+                "This Recallo runs without login and answers only its private networks "
+                "(auth.open_networks).",
+            )
         if not path.startswith("/api/"):
             return await call_next(request)
         if (method, path) in _PUBLIC or path.startswith(_PUBLIC_PREFIXES):
@@ -125,7 +137,15 @@ def guard(auth: Callable[[Request], Auth], trusted: Callable[[Request], list[str
                 return _deny(403, "missing or foreign X-Recallo-CSRF / Origin")
             return await call_next(request)
 
-        service = auth(request)
+        if mode is None:
+            return _deny(401, "Recallo is not set up yet: open it in a browser")
+        if mode == "open":
+            if path.startswith("/api/v1/auth/") and path != "/api/v1/auth/me":
+                return _deny(404, "there are no accounts in no-login mode")
+            if method not in _SAFE and not csrf_ok(request):
+                return _deny(403, "missing or foreign X-Recallo-CSRF / Origin")
+            request.state.principal = service.open_principal()
+            return await call_next(request)
         principal: Principal | None = None
         scheme, _, credential = request.headers.get("Authorization", "").partition(" ")
         if scheme.lower() == "bearer" and credential:
