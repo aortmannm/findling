@@ -1,7 +1,6 @@
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 
 from recallo.api.app import create_app
 from recallo.index.meilisearch import MeilisearchError
@@ -99,18 +98,6 @@ def test_setup_api_lists_types_and_checks_settings(client: TestClient) -> None:
 def test_setup_api_can_be_switched_off(client: TestClient, runtime: Runtime) -> None:
     runtime.settings.setup_enabled = False
     assert client.get("/api/v1/connectors").status_code == 404
-
-
-def test_an_access_token_protects_the_api(client: TestClient, runtime: Runtime) -> None:
-    runtime.settings.access_token = SecretStr("let-me-in")
-    assert client.get("/api/v1/search", params={"q": "x"}).status_code == 401
-    assert client.get("/api/v1/status").status_code == 401
-    wrong = {"Authorization": "Bearer nope"}
-    assert client.get("/api/v1/status", headers=wrong).status_code == 401
-    right = {"Authorization": "Bearer let-me-in"}
-    assert client.get("/api/v1/status", headers=right).status_code == 200
-    assert client.get("/api/v1/health").status_code == 200
-    assert client.post("/api/v1/hooks/notes", json={}).status_code == 404  # own secret
 
 
 def test_offline_bundle_endpoint(client: TestClient, runtime: Runtime) -> None:

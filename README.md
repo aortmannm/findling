@@ -20,9 +20,10 @@ service it lives in. Searching for "fork settings" finds your note
 
 ## Principles
 
-- **Local only.** Everything (the index, the built-in embedding model, the optional LLM)
-  runs on your own hardware. No cloud API is required, and the server is not
-  meant to be exposed to the internet.
+- **Self-hosted.** Everything (the index, the built-in embedding model, the
+  optional LLM) runs on your own hardware. No cloud API is required. You decide
+  whether your instance is reachable from the internet (behind HTTPS, with
+  accounts and optional two-factor codes) or only through your VPN.
 - **Sources stay where they are.** Recallo only reads. It never moves, edits or
   deletes anything in a connected service. Every hit links back to the original.
 - **Fast first, clever second.** Search is hybrid: keyword and typo-tolerant
@@ -74,17 +75,18 @@ docker compose --profile ollama up -d     # plus Ollama for a GPU and "Ask"
 docker compose --profile tika up -d       # plus Apache Tika for more formats and OCR
 ```
 
-Set `RECALLO_ACCESS_TOKEN` in `.env` (a long random value, e.g. `openssl rand
--hex 32`) before you make Recallo reachable from other devices
-(`PUBLISH_ADDRESS`): the index holds a copy of your private data. Beyond
-localhost, use HTTPS. The web app asks for the token once per browser; to rotate
-it, change `.env` and restart. Details in [SECURITY.md](SECURITY.md).
+On first start Recallo prints a one-time setup code to its log
+(`docker compose logs recallo`). Open `http://127.0.0.1:8080`, enter it and
+create the admin account. To reach Recallo from your phone, put it behind HTTPS
+(a reverse proxy with Let's Encrypt, or Tailscale): [docs/DEPLOY.md](docs/DEPLOY.md).
+Turn on two-factor codes on the account page if it faces the internet; see
+[SECURITY.md](SECURITY.md).
 
 For "Ask" (an answer written from your own items, with links to each source),
 start the `ollama` profile, pull a chat model and set the `RECALLO_ANSWERER__*`
 lines in `.env`.
 
-Open `http://127.0.0.1:8080/setup/` to find services on your network, test a
+As admin, open `/setup/` to find services on your network, test a
 token and get the config section to paste into `config/recallo.toml`. Recallo
 never writes its own config, and secrets stay in `.env`.
 

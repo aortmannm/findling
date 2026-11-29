@@ -19,7 +19,8 @@ from pydantic import BaseModel, Field
 
 from recallo import __version__, setup
 from recallo.answer.base import Passage
-from recallo.api.auth import token_guard
+from recallo.api import account
+from recallo.api.auth import guard, inline_script_hashes, security_headers
 from recallo.embed.builtin import BuiltinEmbedder
 from recallo.errors import RecalloError
 from recallo.index.base import SearchQuery
@@ -161,6 +162,12 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         runtime = make_runtime()
         app.state.runtime = runtime
+        if code := runtime.auth.setup_code():
+            log.warning(
+                "No account exists yet. Open Recallo in a browser and create the admin "
+                "with this one-time setup code: %s",
+                code,
+            )
         scheduler = Scheduler(runtime) if background_sync else None
         if scheduler:
             scheduler.start()
@@ -175,11 +182,17 @@ def create_app(
         title="Recallo",
         version=__version__,
         lifespan=lifespan,
-        docs_url="/api/docs",
-        openapi_url="/api/v1/openapi.json",
+        docs_url=None,  # the interactive docs load scripts from a CDN; the schema is enough
+        redoc_url=None,
+        openapi_url="/api/v1/openapi.json",  # admins only (see api/auth.py)
     )
 
-    app.middleware("http")(token_guard(lambda r: runtime_of(r).settings.access_token))
+    # Registered last runs first: headers wrap everything, then the sign-in check.
+    app.middleware("http")(
+        guard(lambda r: runtime_of(r).auth, lambda r: runtime_of(r).auth.settings.trusted_proxies)
+    )
+    app.middleware("http")(security_headers(inline_script_hashes(web_dir)))
+    app.include_router(account.router)
 
     def runtime_of(request: Request) -> Runtime:
         runtime: Runtime = request.app.state.runtime

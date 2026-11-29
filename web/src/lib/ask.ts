@@ -1,6 +1,6 @@
 /** "Ask": a cited answer from the local LLM, streamed as it is written. */
 
-import { apiFetch } from "./token.svelte.ts";
+import { apiFetch } from "./http.ts";
 
 export interface Cited {
   number: number;

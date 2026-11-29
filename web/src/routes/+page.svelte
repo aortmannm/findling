@@ -1,8 +1,7 @@
 <script lang="ts">
 import { onMount } from "svelte";
-import { apiFetch } from "#lib/token.svelte.ts";
+import { apiFetch, me } from "#lib/http.ts";
 import { type Cited, ask, parts } from "#lib/ask.ts";
-import TokenPrompt from "#lib/TokenPrompt.svelte";
 import * as embedder from "#lib/embed.ts";
 import * as offline from "#lib/offline.ts";
 import { groupBySource, type Hit, highlight, type SearchResult, search } from "#lib/api.ts";
@@ -35,6 +34,7 @@ function readPinnable(): string[] {
 }
 
 let canAsk = $state(false);
+let isAdmin = $state(false);
 let answer = $state<{ text: string; sources: Cited[]; busy: boolean } | null>(null);
 let asking: AbortController | undefined;
 
@@ -124,6 +124,10 @@ function toggleSemantic(event: Event): void {
 
 onMount(() => {
   void (async () => {
+    void me().then((m) => {
+      isAdmin = m?.role === "admin";
+      if (m?.must_enroll) location.assign("/account/");
+    });
     stored = await offline.load();
     kept = await offline.pins();
     void learnPinnable();
@@ -192,9 +196,11 @@ function when(hit: Hit): string {
 <main>
   <header>
     <h1>Recallo</h1>
-    <a class="setup" href="/setup/">Setup</a>
+    <nav class="top">
+      {#if isAdmin}<a class="setup" href="/setup/">Setup</a>{/if}
+      <a class="setup" href="/account/">Account</a>
+    </nav>
   </header>
-  <TokenPrompt />
   <input
     type="search"
     placeholder="Search everything, in any language"
@@ -332,6 +338,10 @@ function when(hit: Hit): string {
   h1 {
     font-size: 1.25rem;
     margin: 0 0 1rem;
+  }
+  nav.top {
+    display: flex;
+    gap: 0.8rem;
   }
   a.setup {
     font-size: 0.85rem;

@@ -74,13 +74,17 @@ server can't be reached.
 
 - Every connector uses a **dedicated read-only account or token** where the
   service supports it.
-- The index is a copy of private data. The server listens on the LAN/VPN only;
-  the docs never suggest exposing it publicly.
+- The index is a copy of private data. Each owner decides whether their instance
+  faces the internet or only a VPN, so Recallo is built to be internet-facing:
+  every API path needs a signed-in user or an API token (default deny).
 - Secret stores (password managers) have no connector and never will.
-- **Access control (settled):** one shared access token for the whole API
-  (`RECALLO_ACCESS_TOKEN`), entered once per browser, over HTTPS beyond
-  localhost. Real user accounts wait for multi-user support. See
-  [SECURITY.md](../SECURITY.md).
+- **Accounts (settled):** users with Argon2id passwords; the first admin is
+  created with a one-time code from the server log. Server-side sessions in an
+  HttpOnly, SameSite=Strict cookie; optional TOTP two-factor codes (can be
+  required for admins); scoped, revocable API tokens for scripts; brute-force
+  backoff; CSRF header check; strict CSP and other security headers; forwarded
+  headers only from configured proxies. All users of an instance see the same
+  index. Details: [SECURITY.md](../SECURITY.md).
 - Per-connector exclusions (paths, tags, entity domains) are part of the config.
 - The offline bundle on a phone is as sensitive as the index. *Open:* encrypting
   it at rest with a key derived from a PIN.

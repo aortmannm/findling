@@ -6,7 +6,7 @@
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
 import MiniSearch from "minisearch";
 import type { Hit } from "./api.ts";
-import { apiFetch } from "./token.svelte.ts";
+import { apiFetch } from "./http.ts";
 
 export interface OfflineItem {
   key: string; // "<source>:<id>"

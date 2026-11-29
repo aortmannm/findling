@@ -1,8 +1,7 @@
 <script lang="ts">
 import { onMount } from "svelte";
-import TokenPrompt from "#lib/TokenPrompt.svelte";
 import { type Field, fields, type Schema, settingsFrom } from "#lib/schema.ts";
-import { apiFetch } from "#lib/token.svelte.ts";
+import { apiFetch } from "#lib/http.ts";
 
 interface ConnectorInfo {
   type: string;
@@ -122,7 +121,6 @@ async function copy(text: string): Promise<void> {
 <main>
   <p><a href="/">← Search</a></p>
   <h1>Setup</h1>
-  <TokenPrompt />
 
   <section>
     <h2>Sources</h2>
