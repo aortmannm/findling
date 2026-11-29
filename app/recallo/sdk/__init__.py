@@ -8,7 +8,7 @@ from recallo.sdk.connector import (
     WebhooksNotSupportedError,
 )
 from recallo.sdk.http import HeaderAuth, HttpClient, ReadOnlyViolationError, RetryPolicy
-from recallo.sdk.models import Change, Checkpoint, Delete, Item
+from recallo.sdk.models import Change, Checkpoint, Delete, Item, Original
 from recallo.sdk.snapshot import SnapshotConnector
 
 __all__ = [
@@ -22,6 +22,7 @@ __all__ = [
     "HttpClient",
     "HttpConnectorConfig",
     "Item",
+    "Original",
     "ReadOnlyViolationError",
     "RetryPolicy",
     "SnapshotConnector",

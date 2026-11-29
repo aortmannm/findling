@@ -26,6 +26,8 @@ All notable changes to this project are documented here. The format follows
   item syncs by delta bundles, and searches run in the browser when the server is out
   of reach: keyword (MiniSearch) and, once switched on, by meaning with a small
   multilingual model served by Recallo itself.
+- "Keep offline": originals from Paperless, Nextcloud and Markdown folders are stored
+  on the phone and open without a connection.
 - Optional shared access token (`RECALLO_ACCESS_TOKEN`) for the whole API; the web app
   asks for it once. A warning at start when Recallo listens beyond localhost without one.
 - Setup page (`/setup/`): find services on given hosts, test settings and tokens, copy

@@ -34,9 +34,18 @@ interface Bundle {
   more: boolean;
 }
 
+export interface Pin {
+  key: string; // "<source>:<id>"
+  title: string;
+  filename: string;
+  blob: Blob;
+  pinned: string;
+}
+
 interface Schema extends DBSchema {
   items: { key: string; value: OfflineItem };
   meta: { key: string; value: string | number };
+  pins: { key: string; value: Pin };
 }
 
 const SNIPPET = 160;
@@ -46,10 +55,13 @@ let index: MiniSearch<OfflineItem> | undefined;
 let byKey = new Map<string, OfflineItem>();
 
 function database(): Promise<IDBPDatabase<Schema>> {
-  db ??= openDB<Schema>("recallo", 1, {
-    upgrade(d) {
-      d.createObjectStore("items", { keyPath: "key" });
-      d.createObjectStore("meta");
+  db ??= openDB<Schema>("recallo", 2, {
+    upgrade(d, oldVersion) {
+      if (oldVersion < 1) {
+        d.createObjectStore("items", { keyPath: "key" });
+        d.createObjectStore("meta");
+      }
+      if (oldVersion < 2) d.createObjectStore("pins", { keyPath: "key" });
     },
   });
   return db;
@@ -188,4 +200,31 @@ export function search(query: string, queryVector?: Float32Array, limit = 20): H
         },
       ];
     });
+}
+
+/** Download an item's original file from its service (through Recallo) and keep it. */
+export async function pin(source: string, id: string, title: string): Promise<Pin> {
+  const response = await apiFetch(
+    `/api/v1/items/${encodeURIComponent(source)}/${encodeURIComponent(id)}/original`,
+  );
+  if (!response.ok) throw new Error(`could not download: ${response.status}`);
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const encoded = /filename\*=UTF-8''([^;]+)/.exec(disposition)?.[1];
+  const entry: Pin = {
+    key: `${source}:${id}`,
+    title,
+    filename: encoded ? decodeURIComponent(encoded) : title,
+    blob: await response.blob(),
+    pinned: new Date().toISOString(),
+  };
+  await (await database()).put("pins", entry);
+  return entry;
+}
+
+export async function unpin(key: string): Promise<void> {
+  await (await database()).delete("pins", key);
+}
+
+export async function pins(): Promise<Pin[]> {
+  return (await database()).getAll("pins");
 }

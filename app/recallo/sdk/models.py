@@ -53,3 +53,12 @@ class Checkpoint:
 
 
 type Change = Item | Delete
+
+
+@dataclass(frozen=True, slots=True)
+class Original:
+    """An item's original file, for keeping it on the phone (``Connector.original``)."""
+
+    data: bytes
+    mime: str
+    filename: str

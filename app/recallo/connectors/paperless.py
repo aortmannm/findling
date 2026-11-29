@@ -8,7 +8,8 @@ with a webhook action makes new and edited documents appear within seconds.
 Use a dedicated Paperless user with view permissions only, and its API token.
 """
 
-from collections.abc import Iterator
+import re
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from functools import cached_property
 from typing import Any
@@ -25,6 +26,7 @@ from recallo.sdk import (
     HttpClient,
     HttpConnectorConfig,
     Item,
+    Original,
 )
 
 _PAGE_SIZE = 100
@@ -65,6 +67,14 @@ class PaperlessConnector(Connector[PaperlessConfig]):
             # A document that gained an excluded tag has to leave the index.
             yield item if item else Delete(str(doc["id"]))
         yield Checkpoint(latest.isoformat())
+
+    has_originals = True
+
+    def original(self, item_id: str, extra: Mapping[str, Any]) -> Original:
+        """The archived PDF (with OCR text layer) Paperless serves for download."""
+        response = self.http.get(f"/api/documents/{item_id}/download/")
+        mime = response.headers.get("Content-Type", "application/pdf").split(";")[0]
+        return Original(response.content, mime, _filename(response, f"document-{item_id}.pdf"))
 
     def handle_webhook(self, payload: dict[str, Any]) -> Iterator[Item | Delete]:
         """Paperless workflow webhook. Send a body like ``{"id": "{doc_id}"}``."""
@@ -127,6 +137,12 @@ class PaperlessConnector(Connector[PaperlessConfig]):
             tags=tags,
             extra=extra,
         )
+
+
+def _filename(response: httpx.Response, fallback: str) -> str:
+    disposition = response.headers.get("Content-Disposition", "")
+    match = re.search(r'filename="?([^";]+)"?', disposition)
+    return match.group(1) if match else fallback
 
 
 def _modified(doc: dict[str, Any]) -> datetime:

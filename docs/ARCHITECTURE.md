@@ -54,8 +54,10 @@ server can't be reached.
   user switches this on) and the ONNX WebAssembly runtime itself; no third-party
   host is involved. On the benchmark queries the offline search finds the right
   note first in 79% of cases, like the model does on the server.
-- **Originals offline:** only on demand. The user can pin a document, and the PWA
-  then stores the file itself. Everything else opens via its link once online.
+- **Originals offline:** only on demand. "Keep offline" on a hit downloads the
+  original through `/api/v1/items/<source>/<id>/original` (connectors that
+  implement `original()`: Paperless, Nextcloud, Markdown) and stores the file in
+  IndexedDB. Everything else opens via its link once online.
 - **Sync:** `/api/v1/offline/bundle?since=<seq>&epoch=<id>` returns changes and
   deletions after a sequence number, in pages. The epoch changes when the server
   rebuilds its index; a phone that sees a new epoch starts over. The app syncs on

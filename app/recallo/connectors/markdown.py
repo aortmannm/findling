@@ -8,7 +8,7 @@ such as a Git web UI or a Nextcloud share.
 
 import fnmatch
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -17,7 +17,7 @@ from urllib.parse import quote
 from pydantic import Field, field_validator
 
 from recallo.health import Health
-from recallo.sdk import ConnectorConfig, Item, SnapshotConnector
+from recallo.sdk import ConnectorConfig, Item, Original, SnapshotConnector
 
 _HEADING = re.compile(r"^#\s+(.+?)\s*#*\s*$", re.MULTILINE)
 _FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
@@ -62,6 +62,15 @@ class MarkdownConnector(SnapshotConnector[MarkdownConfig]):
             item = self._item(file, rel, stat.st_mtime)
             self._cache[rel] = (stat.st_mtime, stat.st_size, item)
             yield item
+
+    has_originals = True
+
+    def original(self, item_id: str, extra: Mapping[str, Any]) -> Original:
+        root = self.config.path.resolve()
+        file = (root / item_id).resolve()
+        if not file.is_relative_to(root) or not file.is_file():
+            raise ValueError(f"{item_id} is not a file in {root}")
+        return Original(file.read_bytes(), "text/markdown; charset=utf-8", file.name)
 
     def health(self) -> Health:
         if not self.config.path.is_dir():

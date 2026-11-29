@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onMount } from "svelte";
+import { apiFetch } from "#lib/token.svelte.ts";
 import TokenPrompt from "#lib/TokenPrompt.svelte";
 import * as embedder from "#lib/embed.ts";
 import * as offline from "#lib/offline.ts";
@@ -18,6 +19,53 @@ let semantic = $state(false);
 let modelState = $state<"off" | "loading" | "ready" | "failed">("off");
 
 const SYNC_EVERY_MS = 10 * 60 * 1000;
+const PINNABLE = "recallo.pinnable";
+
+let kept = $state<offline.Pin[]>([]);
+let pinnable = $state<string[]>(readPinnable());
+let pinning = $state<string | null>(null);
+
+function readPinnable(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(PINNABLE) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+
+async function learnPinnable(): Promise<void> {
+  try {
+    const response = await apiFetch("/api/v1/status");
+    if (!response.ok) return;
+    const status = (await response.json()) as { sources: { name: string; has_originals: boolean }[] };
+    pinnable = status.sources.filter((s) => s.has_originals).map((s) => s.name);
+    localStorage.setItem(PINNABLE, JSON.stringify(pinnable));
+  } catch {
+    // offline: keep what we knew
+  }
+}
+
+async function keep(hit: Hit): Promise<void> {
+  pinning = `${hit.source}:${hit.id}`;
+  try {
+    await offline.pin(hit.source, hit.id, hit.title);
+    kept = await offline.pins();
+  } catch {
+    error = "Could not download the original.";
+  }
+  pinning = null;
+}
+
+async function drop(key: string): Promise<void> {
+  await offline.unpin(key);
+  kept = await offline.pins();
+}
+
+function openKept(pin: offline.Pin): void {
+  window.open(URL.createObjectURL(pin.blob), "_blank", "noopener");
+}
+
+const keptKeys = $derived(new Set(kept.map((p) => p.key)));
 
 async function refreshOffline(): Promise<void> {
   try {
@@ -47,6 +95,8 @@ function toggleSemantic(event: Event): void {
 onMount(() => {
   void (async () => {
     stored = await offline.load();
+    kept = await offline.pins();
+    void learnPinnable();
     synced = await offline.lastSynced();
     semantic = embedder.wanted();
     if (semantic) void loadModel();
@@ -151,6 +201,15 @@ function when(hit: Hit): string {
           <li>
             <a href={hit.url} target="_blank" rel="noopener">{hit.title}</a>
             <span class="meta">{hit.kind} · {when(hit)}</span>
+            {#if keptKeys.has(`${hit.source}:${hit.id}`)}
+              <button class="keep" onclick={() => openKept(kept.find((p) => p.key === `${hit.source}:${hit.id}`)!)}>
+                open offline copy
+              </button>
+            {:else if !usingOffline && pinnable.includes(hit.source)}
+              <button class="keep" disabled={pinning !== null} onclick={() => keep(hit)}>
+                {pinning === `${hit.source}:${hit.id}` ? "saving…" : "keep offline"}
+              </button>
+            {/if}
             <!-- highlight() escapes everything except <mark> -->
             <p>{@html highlight(hit.snippet)}</p>
           </li>
@@ -160,6 +219,20 @@ function when(hit: Hit): string {
   {/each}
 
   <footer>
+    {#if kept.length > 0}
+      <details>
+        <summary>Kept offline ({kept.length})</summary>
+        <ul class="kept">
+          {#each kept as pin (pin.key)}
+            <li>
+              <button class="keep" onclick={() => openKept(pin)}>{pin.title}</button>
+              <span class="meta">{pin.filename}</span>
+              <button class="keep" onclick={() => drop(pin.key)}>remove</button>
+            </li>
+          {/each}
+        </ul>
+      </details>
+    {/if}
     {#if stored > 0}
       Offline copy: {stored} items{synced ? `, synced ${new Date(synced).toLocaleString()}` : ""}.
     {:else}
@@ -268,6 +341,22 @@ function when(hit: Hit): string {
     margin: 0.25rem 0 0;
     font-size: 0.92rem;
     line-height: 1.4;
+  }
+  button.keep {
+    font: inherit;
+    font-size: 0.78rem;
+    background: none;
+    border: none;
+    padding: 0;
+    color: #4f46e5;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+  ul.kept li {
+    border: none;
+    padding: 0.2rem 0;
+    display: flex;
+    gap: 0.6rem;
   }
   .badge {
     background: #b45309;

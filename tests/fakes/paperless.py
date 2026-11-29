@@ -120,3 +120,12 @@ class FakePaperless(FakeService):
     @route("GET", r"/accounts/login/")
     def login_page(self, request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, html="<title>Paperless-ngx sign in</title>")
+
+    @route("GET", r"/api/documents/(?P<doc_id>\d+)/download/")
+    def download(self, request: httpx.Request, doc_id: str) -> httpx.Response:
+        if not self._authorized(request) or int(doc_id) not in self.documents:
+            return httpx.Response(404)
+        headers = {"Content-Disposition": f'inline; filename="document-{doc_id}.pdf"'}
+        return httpx.Response(
+            200, content=b"%PDF-1.4 invented", headers=headers | {"Content-Type": "application/pdf"}
+        )

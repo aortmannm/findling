@@ -13,7 +13,7 @@ the folders to index are shared with, read-only.
 
 import fnmatch
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -26,7 +26,15 @@ from defusedxml import ElementTree
 from pydantic import Field
 
 from recallo.health import Health
-from recallo.sdk import Checkpoint, Connector, Delete, HttpClient, HttpConnectorConfig, Item
+from recallo.sdk import (
+    Checkpoint,
+    Connector,
+    Delete,
+    HttpClient,
+    HttpConnectorConfig,
+    Item,
+    Original,
+)
 
 _PROPFIND = b"""<?xml version="1.0"?>
 <d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">
@@ -117,6 +125,16 @@ class NextcloudConnector(Connector[NextcloudConfig]):
         state = _State({}, {})
         yield from self._walk(previous, state)
         yield Checkpoint(state.dump())
+
+    has_originals = True
+
+    def original(self, item_id: str, extra: Mapping[str, Any]) -> Original:
+        path = str(extra.get("path", "")).lstrip("/")
+        if not path:
+            raise ValueError(f"file {item_id} has no path")
+        response = self.http.get(f"{self._dav}/{quote(path)}")
+        mime = response.headers.get("Content-Type", "application/octet-stream").split(";")[0]
+        return Original(response.content, mime, PurePosixPath(path).name)
 
     def health(self) -> Health:
         try:

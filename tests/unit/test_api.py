@@ -49,7 +49,13 @@ def test_status_reports_each_source(client: TestClient, runtime: Runtime) -> Non
     body = client.get("/api/v1/status").json()
     assert body["ok"] is True
     assert body["sources"] == [
-        {"name": "notes", "type": "list", "last_sync": None, "last_error": None}
+        {
+            "name": "notes",
+            "type": "list",
+            "has_originals": False,
+            "last_sync": None,
+            "last_error": None,
+        }
     ]
     runtime.last_reports["notes"] = SyncReport("notes", error="ConnectionError: down")
     body = client.get("/api/v1/status").json()

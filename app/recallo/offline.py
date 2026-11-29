@@ -77,9 +77,18 @@ class OfflineStore:
             "url": item.url,
             "updated": item.updated.isoformat(),
             "tags": item.tags,
+            "extra": item.extra,
         }
         vector = _int8(self._vector(f"{item.title}\n\n{text[:2000]}"))
         self.state.put_offline(source, item.id, json.dumps(doc, ensure_ascii=False), vector)
+
+    def item_extra(self, source: str, item_id: str) -> dict[str, Any] | None:
+        """The stored item's ``extra``, or ``None`` if the item is not in the copy."""
+        doc = self.state.offline_doc(source, item_id)
+        if doc is None:
+            return None
+        extra: dict[str, Any] = json.loads(doc).get("extra", {})
+        return extra
 
     def forget(self, source: str, item_id: str) -> None:
         self.state.delete_offline(source, item_id)

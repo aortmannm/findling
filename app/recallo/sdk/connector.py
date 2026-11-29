@@ -2,7 +2,7 @@
 
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from functools import cached_property
 from typing import Any, ClassVar
 
@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from recallo.health import Health
 from recallo.ingest.extract import Extractors
 from recallo.sdk.http import HeaderAuth, HttpClient, RetryPolicy
-from recallo.sdk.models import Checkpoint, Delete, Item
+from recallo.sdk.models import Checkpoint, Delete, Item, Original
 
 
 class ConnectorConfig(BaseModel):
@@ -100,6 +100,16 @@ class Connector[C: ConnectorConfig](ABC):
         If the service can't report deletions, yield none; the nightly full sync
         catches them.
         """
+
+    #: Whether :meth:`original` is implemented (the web app offers "keep offline").
+    has_originals: ClassVar[bool] = False
+
+    def original(self, item_id: str, extra: Mapping[str, Any]) -> Original:
+        """The item's original file (read-only download). Optional; set ``has_originals``.
+
+        ``extra`` is the item's ``extra`` as yielded, e.g. a path the download needs.
+        """
+        raise NotImplementedError(f"{self.name} has no originals")
 
     def handle_webhook(self, payload: dict[str, Any]) -> Iterator[Item | Delete]:
         """Turn a webhook call from the service into changes. Optional."""

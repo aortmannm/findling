@@ -28,7 +28,7 @@
 - [ ] Trusted HTTPS (Tailscale cert or own CA)
 - [x] Service worker + IndexedDB bundle with delta sync
 - [x] Offline keyword search, then offline semantic search with an in-browser model
-- [ ] Pin documents for offline viewing
+- [x] Pin documents for offline viewing (Paperless, Nextcloud, Markdown)
 
 ## M4 – Ask
 - [ ] `/api/ask`: top hits → local LLM via Ollama → answer with cited links

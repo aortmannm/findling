@@ -8,7 +8,9 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import quote
 
+import httpx
 from fastapi import Body, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -41,6 +43,7 @@ class ComponentOut(BaseModel):
 class SourceOut(BaseModel):
     name: str
     type: str
+    has_originals: bool = False
     last_sync: datetime | None = None
     last_error: str | None = None
 
@@ -106,6 +109,7 @@ class OfflineItemOut(BaseModel):
     url: str
     updated: str
     tags: list[str]
+    extra: dict[str, Any] = {}
     vector: str  # base64 of int8 values
 
 
@@ -184,6 +188,7 @@ def create_app(
                 SourceOut(
                     name=name,
                     type=connector.name,
+                    has_originals=connector.has_originals,
                     last_sync=report.finished if report else None,
                     last_error=report.error if report else None,
                 )
@@ -307,6 +312,25 @@ def create_app(
         if found is None:
             raise HTTPException(404, f"{path} is not part of the offline model")
         return FileResponse(found, headers={"Cache-Control": "public, max-age=604800"})
+
+    @app.get("/api/v1/items/{source}/{item_id}/original")
+    def original(request: Request, source: str, item_id: str) -> Response:
+        """The item's original file, read from its service (for keeping it on the phone)."""
+        runtime = runtime_of(request)
+        connector = runtime.connectors.get(source)
+        if connector is None or not connector.has_originals:
+            raise HTTPException(404, f"{source!r} has no originals to download")
+        extra = runtime.offline.item_extra(source, item_id) if runtime.offline else None
+        if extra is None:
+            raise HTTPException(404, f"{source}:{item_id} is not in the offline copy")
+        try:
+            file = connector.original(item_id, extra)
+        except (httpx.HTTPStatusError, ValueError) as exc:
+            raise HTTPException(404, f"could not fetch the original: {exc}") from None
+        disposition = f"inline; filename*=UTF-8''{quote(file.filename)}"
+        return Response(
+            file.data, media_type=file.mime, headers={"Content-Disposition": disposition}
+        )
 
     def setup_allowed(request: Request) -> None:
         if not runtime_of(request).settings.setup_enabled:

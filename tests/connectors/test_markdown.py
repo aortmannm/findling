@@ -1,5 +1,7 @@
 """Markdown folder connector: conformance plus titles and exclusions."""
 
+import pytest
+
 from recallo.connectors.markdown import MarkdownConfig, MarkdownConnector
 from recallo.sdk import Item
 from recallo.testing import ConnectorConformance
@@ -38,3 +40,11 @@ def test_titles_front_matter_links_and_exclusions() -> None:
     assert backup.url == "http://git.example/me/notes/src/branch/main/Runbooks/Backup.md"
     bike = items["Fahrrad.md"]
     assert (bike.title, bike.text) == ("Fahrrad", "Federgabel: 80 psi.")
+
+
+def test_original_stays_inside_the_folder() -> None:
+    fake = FakeNotesFolder()
+    connector = make(fake)
+    assert connector.original("Fahrrad.md", {}).data.endswith(b"80 psi.")
+    with pytest.raises(ValueError, match="not a file"):
+        connector.original("../../etc/passwd", {})

@@ -81,3 +81,9 @@ def test_health_names_a_bad_token() -> None:
     health = connector.health()
     assert not health.ok
     assert "token" in health.detail
+
+
+def test_original_is_the_downloadable_pdf() -> None:
+    original = make(FakePaperless()).original("2", {})
+    assert (original.mime, original.filename) == ("application/pdf", "document-2.pdf")
+    assert original.data.startswith(b"%PDF")

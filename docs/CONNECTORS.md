@@ -55,6 +55,8 @@ class NotesConnector(Connector[NotesConfig]):
 | `changes(cursor)` | yes | Yields what changed since `cursor` (`Item` for new or edited, `Delete(id)` for removed), then a `Checkpoint` with the new cursor. A service that can't report deletions yields none; the daily full sync catches them |
 | `health()` | no | Default: `GET /` on `config.url` must succeed |
 | `handle_webhook(payload)` | no | Turns a webhook call into changes |
+| `original(item_id, extra)` + `has_originals = True` | no | Downloads the item's file, so the PWA can keep it offline |
+| `detect(http)` + `default_ports` | no | Recognises the service without credentials, for discovery on the setup page |
 | `auth()` | no | Default: `Authorization: Bearer <token>`. Return `HeaderAuth(token, "Token")` and the like for other schemes |
 
 **Services that can only list everything.** Subclass `SnapshotConnector` instead and

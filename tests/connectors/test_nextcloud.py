@@ -101,3 +101,12 @@ def test_health_names_bad_credentials() -> None:
     fake = FakeNextcloud()
     connector = make(fake, token="wrong")
     assert "app password" in connector.health().detail
+
+
+def test_original_is_the_file_by_its_path() -> None:
+    fake = FakeNextcloud()
+    items, _ = sync(make(fake))
+    note = next(i for i in items.values() if i.title == "Packliste.txt")
+    original = make(fake).original(note.id, note.extra)
+    assert original.data == "Zelt, Kocher, Äpfel".encode()
+    assert original.filename == "Packliste.txt"

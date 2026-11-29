@@ -118,6 +118,13 @@ class StateStore:
         )
         return found is not None
 
+    def offline_doc(self, source: str, item_id: str) -> str | None:
+        return self._one(
+            "SELECT doc FROM offline WHERE source = ? AND item_id = ? AND doc IS NOT NULL",
+            source,
+            item_id,
+        )
+
     def put_offline(self, source: str, item_id: str, doc: str, vector: bytes) -> None:
         """Store (or replace) an item; it gets the next sequence number."""
         with self._lock, self._db:
