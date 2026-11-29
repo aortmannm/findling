@@ -7,7 +7,8 @@ Immich's own smart search.
 ## Setup
 
 1. In Immich, as a dedicated user that the albums are shared with: Account
-   Settings → API Keys → New API Key (album and people read access is enough).
+   Settings → API Keys → New API Key, with only the permissions `album.read` and
+   `person.read`.
 2. Add to `recallo.toml`:
 
    ```toml

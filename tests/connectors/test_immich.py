@@ -38,3 +38,13 @@ def test_albums_including_shared_and_only_named_people() -> None:
     assert "Trolltunga" in trip.text
     assert "2025-06-01 to 2025-06-14" in trip.text
     assert trip.extra == {"photos": 412}
+
+
+def test_a_key_with_only_album_and_person_read_is_enough() -> None:
+    assert make(FakeImmich()).health().ok
+
+
+def test_a_key_missing_a_permission_is_explained() -> None:
+    health = make(FakeImmich(scopes=frozenset({"album.read"}))).health()
+    assert not health.ok
+    assert "album.read and person.read" in health.detail
