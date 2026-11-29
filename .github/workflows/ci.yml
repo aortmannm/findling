@@ -1,9 +1,10 @@
 name: CI
 
+# Temporarily manual only (owner's request): GitHub Actions can't run for this
+# repository yet (billing/minutes), and every push sent a failure mail. Restore the
+# push and pull_request triggers once that is fixed (see docs/ROADMAP.md).
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
