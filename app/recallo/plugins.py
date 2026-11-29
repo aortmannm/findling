@@ -55,3 +55,8 @@ def validate_config(model: type[BaseModel], raw: dict[str, Any], *, section: str
 
 def instantiate(cls: type[Plugin], raw: dict[str, Any], *, section: str) -> Any:
     return cls(validate_config(cls.Config, raw, section=section))
+
+
+def entry_points_of(group: Group) -> list[tuple[str, Any]]:
+    """``(name, load)`` for each installed plugin, without loading any yet."""
+    return [(ep.name, ep.load) for ep in entry_points(group=group)]

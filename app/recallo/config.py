@@ -76,6 +76,11 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_format: LogFormat = "json"
     web_dir: Path = Field(Path("web/build"), description="The built web app; served at /.")
+    connectors_dir: Path = Field(
+        Path("connectors"),
+        description="Folder with your own connectors (.py files or packages), loaded at "
+        "start and on reload. They run with Recallo's full rights.",
+    )
     setup_enabled: bool = Field(
         True, description="Serve the setup page's API (connection tests, discovery)."
     )

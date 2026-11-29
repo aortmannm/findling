@@ -82,9 +82,15 @@ def test_plugin_options_are_checked_at_start(config_file: Path, tmp_path: Path) 
         build_runtime(load_settings())
 
 
-def test_unknown_connector_type_lists_what_is_installed(config_file: Path, tmp_path: Path) -> None:
+def test_a_source_with_an_unknown_type_is_reported_not_fatal(
+    config_file: Path, tmp_path: Path
+) -> None:
     config_file.write_text(
         f'data_dir = "{tmp_path}"\n[connectors.nope]\nurl = "http://x.example"\n'
     )
-    with pytest.raises(ConfigError, match="Unknown connector type 'nope'"):
-        build_runtime(load_settings())
+    runtime = build_runtime(load_settings())
+    try:
+        assert "Unknown connector type 'nope'" in runtime.source_errors["nope"]
+        assert "nope" not in runtime.connectors
+    finally:
+        runtime.close()

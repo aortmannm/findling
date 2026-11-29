@@ -89,6 +89,11 @@ Rules:
 
 ## Writing a connector
 
+For a connector that stays on your own server, see
+[LOCAL_CONNECTORS.md](LOCAL_CONNECTORS.md): no pull request, no package, no
+rebuild. The steps below are for connectors that go into Recallo itself.
+
+
 Goal: a contributor who knows the service's API writes a working connector in
 an afternoon. What you write versus what Recallo does for you:
 

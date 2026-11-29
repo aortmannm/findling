@@ -26,7 +26,7 @@ from recallo.errors import RecalloError
 from recallo.index.base import SearchQuery
 from recallo.offline import model_file
 from recallo.runtime import Runtime
-from recallo.scheduler import Scheduler
+from recallo.scheduler import RELOAD_KEY, Scheduler
 from recallo.sdk.connector import WebhooksNotSupportedError
 from recallo.sync import SyncReport
 
@@ -46,9 +46,20 @@ class ComponentOut(BaseModel):
 class SourceOut(BaseModel):
     name: str
     type: str
+    enabled: bool = True
+    error: str | None = Field(None, description="Why the source could not start.")
     has_originals: bool = False
     last_sync: datetime | None = None
     last_error: str | None = None
+
+
+class LoadErrorOut(BaseModel):
+    origin: str
+    message: str
+
+
+class SourceSwitchIn(BaseModel):
+    enabled: bool
 
 
 class StatusOut(BaseModel):
@@ -58,6 +69,7 @@ class StatusOut(BaseModel):
     embedder: str
     ask: bool = False
     sources: list[SourceOut]
+    load_errors: list[LoadErrorOut] = []
 
 
 class HitOut(BaseModel):
@@ -207,6 +219,7 @@ def create_app(
     def status(request: Request) -> StatusOut:
         runtime = runtime_of(request)
         index = runtime.index.health()
+        disabled = runtime.state.disabled_sources()
         sources = []
         for name, connector in runtime.connectors.items():
             report = runtime.last_reports.get(name)
@@ -214,18 +227,27 @@ def create_app(
                 SourceOut(
                     name=name,
                     type=connector.name,
+                    enabled=name not in disabled,
                     has_originals=connector.has_originals,
                     last_sync=report.finished if report else None,
                     last_error=report.error if report else None,
                 )
             )
+        for name, problem in runtime.source_errors.items():
+            section = runtime.settings.connectors[name]
+            sources.append(
+                SourceOut(name=name, type=section.type or name, enabled=False, error=problem)
+            )
         return StatusOut(
-            ok=index.ok and all(s.last_error is None for s in sources),
+            ok=index.ok and all(s.last_error is None and s.error is None for s in sources),
             version=__version__,
             index=ComponentOut(ok=index.ok, detail=index.detail),
             embedder=runtime.embedder.id,
             ask=runtime.answerer is not None,
             sources=sources,
+            load_errors=[
+                LoadErrorOut(origin=e.origin, message=e.message) for e in runtime.registry.errors
+            ],
         )
 
     @app.get("/api/v1/search")
@@ -413,6 +435,23 @@ def create_app(
             file.data, media_type=file.mime, headers={"Content-Disposition": disposition}
         )
 
+    @app.post("/api/v1/sources/{name}/enabled")
+    def switch_source(request: Request, name: str, body: SourceSwitchIn) -> StatusOut:
+        """Switch a source on or off (admins). Off: it isn't synced; its items stay found."""
+        runtime = runtime_of(request)
+        if name not in runtime.settings.connectors:
+            raise HTTPException(404, f"no source {name!r} in the configuration")
+        runtime.state.set_source_enabled(name, body.enabled)
+        return status(request)
+
+    @app.post("/api/v1/connectors/reload")
+    def reload_connectors(request: Request) -> StatusOut:
+        """Load the connectors folder again, e.g. after editing a local connector (admins)."""
+        runtime = runtime_of(request)
+        runtime.reload_connectors()
+        runtime.state.set_meta(RELOAD_KEY, str(time.time()))  # the scheduler follows
+        return status(request)
+
     def setup_allowed(request: Request) -> None:
         if not runtime_of(request).settings.setup_enabled:
             raise HTTPException(404, "the setup API is disabled (setup_enabled = false)")
@@ -423,14 +462,16 @@ def create_app(
         setup_allowed(request)
         return [
             ConnectorInfoOut(type=i.type, summary=i.summary, docs=i.docs, settings_schema=i.schema)
-            for i in setup.describe()
+            for i in setup.describe(runtime_of(request).registry.types)
         ]
 
     @app.post("/api/v1/connectors/{type_name}/check")
     def check_connector(request: Request, type_name: str, body: CheckIn) -> CheckOut:
         """Validate settings and run the connector's health check. Writes no configuration."""
         setup_allowed(request)
-        result = setup.check_connection(type_name, body.source, body.settings)
+        result = setup.check_connection(
+            type_name, body.source, body.settings, types=runtime_of(request).registry.types
+        )
         return CheckOut(ok=result.ok, detail=result.detail, toml=result.toml)
 
     @app.post("/api/v1/discover")
@@ -438,7 +479,10 @@ def create_app(
         """Probe the configured (and given) hosts for services Recallo can connect."""
         setup_allowed(request)
         hosts = [*runtime_of(request).settings.discovery_hosts, *body.hosts]
-        return [FoundOut(type=f.type, url=f.url) for f in setup.discover(dict.fromkeys(hosts))]
+        return [
+            FoundOut(type=f.type, url=f.url)
+            for f in setup.discover(dict.fromkeys(hosts), types=runtime_of(request).registry.types)
+        ]
 
     if web_dir is not None and (web_dir / "index.html").is_file():
         app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")

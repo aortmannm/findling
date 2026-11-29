@@ -52,6 +52,8 @@ service it lives in. Searching for "fork settings" finds your note
 | Bambuddy | Print archive, 3D models | planned |
 | Google Keep | Notes and lists | deferred, not in v1 |
 
+Your own connector for a service only you run goes into the `connectors/` folder
+and is loaded without a rebuild: [write one in 10 minutes](docs/LOCAL_CONNECTORS.md).
 Adding a connector means writing one small Python class (about 50 lines for a simple service); the SDK handles HTTP, retries, cursors, extraction and indexing. See
 [docs/CONNECTORS.md](docs/CONNECTORS.md).
 

@@ -36,6 +36,7 @@
 
 ## Before going public
 - [x] Safe login for internet-facing instances: accounts, sessions, optional TOTP, scoped API tokens, brute-force backoff, CSRF, security headers
+- [x] Local connectors: a `connectors/` folder loaded at start and on reload, `recallo connector new --local|test|reload`, per-source on/off, contained load errors
 - [x] First-start wizard: no login, password, or password + two-factor codes (Authy and other TOTP apps); mode changes need the setup code
 - [ ] Re-enable CI once the Actions billing/minutes issue is fixed. Both steps are needed: restore the `push` and `pull_request` triggers in `.github/workflows/ci.yml`, and click "Enable workflow" under Actions → CI on GitHub (the workflow is also disabled there)
 - [x] No homelab details in tracked files (privacy guard green)

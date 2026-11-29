@@ -1,5 +1,6 @@
 """Builds the running system from settings: index, embedder, extractors, connectors."""
 
+import logging
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -9,9 +10,10 @@ from recallo.auth.service import Auth
 from recallo.auth.settings import AuthSettings
 from recallo.auth.store import AuthStore
 from recallo.config import Settings
-from recallo.connectors.registry import connector_type
+from recallo.connectors.registry import Registry, discover
 from recallo.embed.base import Embedder
 from recallo.embed.builtin import BuiltinEmbedder
+from recallo.errors import ConfigError
 from recallo.index.base import Index
 from recallo.ingest.extract import Extractors
 from recallo.ingest.pipeline import Pipeline
@@ -19,6 +21,8 @@ from recallo.offline import OfflineStore
 from recallo.sdk.connector import Connector
 from recallo.state import StateStore
 from recallo.sync import SyncEngine, SyncReport
+
+log = logging.getLogger("recallo.runtime")
 
 
 @dataclass
@@ -28,12 +32,27 @@ class Runtime:
     index: Index
     embedder: Embedder
     extractors: Extractors
-    connectors: dict[str, Connector]  # type: ignore[type-arg]
+    connectors: dict[str, Connector[Any]]
     engine: SyncEngine
     offline: OfflineStore | None = None
     answerer: Answerer | None = None
     auth: Auth = field(default_factory=lambda: Auth(AuthStore(":memory:"), AuthSettings()))
     last_reports: dict[str, SyncReport] = field(default_factory=dict)
+    registry: Registry = field(default_factory=Registry)
+    #: Sources that could not be set up (connector failed to load, bad settings).
+    source_errors: dict[str, str] = field(default_factory=dict)
+
+    def enabled(self, source: str) -> bool:
+        return source not in self.state.disabled_sources()
+
+    def reload_connectors(self) -> None:
+        """Load connectors again (picks up changed local files) and rebuild every source."""
+        for connector in self.connectors.values():
+            connector.close()
+        self.registry = discover(self.settings.connectors_dir)
+        self.connectors, self.source_errors = _sources(
+            self.settings, self.registry, self.extractors
+        )
 
     def close(self) -> None:
         for connector in self.connectors.values():
@@ -62,15 +81,8 @@ def build_runtime(settings: Settings) -> Runtime:
     )
     extractors = Extractors.from_config(settings.extractors)
 
-    connectors: dict[str, Connector] = {}  # type: ignore[type-arg]
-    for source, section in settings.connectors.items():
-        if not section.enabled:
-            continue
-        cls = connector_type(section.type or source)
-        config = plugins.validate_config(
-            cls.Config, section.options, section=f"connectors.{source}"
-        )
-        connectors[source] = cls(config, extractors=extractors)
+    registry = discover(settings.connectors_dir)
+    connectors, source_errors = _sources(settings, registry, extractors)
 
     answerer: Answerer | None = None
     if settings.answerer.backend:
@@ -88,8 +100,38 @@ def build_runtime(settings: Settings) -> Runtime:
         engine=SyncEngine(pipeline, state),
         offline=offline,
         answerer=answerer,
+        registry=registry,
+        source_errors=source_errors,
         auth=Auth(AuthStore(settings.data_dir / "auth.sqlite"), settings.auth),
     )
+
+
+def _sources(
+    settings: Settings, registry: Registry, extractors: Extractors
+) -> tuple[dict[str, Connector[Any]], dict[str, str]]:
+    """Every configured source that could be set up, and why the others could not.
+
+    A source whose connector failed to load or whose settings are invalid is
+    reported, not fatal: the other sources keep running.
+    """
+    connectors: dict[str, Connector[Any]] = {}
+    errors: dict[str, str] = {}
+    for source, section in settings.connectors.items():
+        if not section.enabled:
+            continue
+        try:
+            cls = registry.get(section.type or source)
+            config = plugins.validate_config(
+                cls.Config, section.options, section=f"connectors.{source}"
+            )
+            connectors[source] = cls(config, extractors=extractors)
+        except ConfigError as exc:
+            errors[source] = str(exc)
+            log.error("source not started", extra={"source": source, "error": str(exc)})
+        except Exception as exc:  # a connector's own __init__ may fail too
+            errors[source] = f"{type(exc).__name__}: {exc}"
+            log.exception("source not started", extra={"source": source})
+    return connectors, errors
 
 
 def _offline(settings: Settings, state: StateStore, embedder: Embedder) -> OfflineStore | None:

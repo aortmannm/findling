@@ -62,6 +62,19 @@ class StateStore:
     def set_meta(self, key: str, value: str) -> None:
         self._write("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, value)
 
+    # -- sources switched off ----------------------------------------------------------------
+
+    def disabled_sources(self) -> set[str]:
+        with self._lock:
+            rows = self._db.execute("SELECT key FROM meta WHERE key LIKE 'disabled:%'")
+            return {str(r[0]).removeprefix("disabled:") for r in rows}
+
+    def set_source_enabled(self, source: str, enabled: bool) -> None:
+        if enabled:
+            self._write("DELETE FROM meta WHERE key = ?", f"disabled:{source}")
+        else:
+            self.set_meta(f"disabled:{source}", "1")
+
     # -- cursors -------------------------------------------------------------------------
 
     def cursor(self, source: str) -> str | None:

@@ -12,6 +12,8 @@ interface ConnectorInfo {
 interface Source {
   name: string;
   type: string;
+  enabled: boolean;
+  error: string | null;
   last_sync: string | null;
   last_error: string | null;
 }
@@ -30,6 +32,29 @@ let access = $state<{ mode: "accounts" | "open" | null; mode_fixed: boolean } | 
 let accessForm = $state({ mode: "accounts", code: "", current_password: "", totp_code: "", username: "", password: "" });
 let accessMessage = $state("");
 let sources = $state<Source[]>([]);
+let loadErrors = $state<{ origin: string; message: string }[]>([]);
+let reloading = $state(false);
+
+function useStatus(status: { sources: Source[]; load_errors: { origin: string; message: string }[] }): void {
+  sources = status.sources;
+  loadErrors = status.load_errors;
+}
+
+async function switchSource(source: Source): Promise<void> {
+  const response = await apiFetch(`/api/v1/sources/${source.name}/enabled`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled: !source.enabled }),
+  });
+  if (response.ok) useStatus(await response.json());
+}
+
+async function reload(): Promise<void> {
+  reloading = true;
+  const response = await apiFetch("/api/v1/connectors/reload", { method: "POST" });
+  if (response.ok) useStatus(await response.json());
+  reloading = false;
+}
 let hosts = $state("");
 let found = $state<Found[] | null>(null);
 let searching = $state(false);
@@ -49,7 +74,7 @@ onMount(async () => {
     apiFetch("/api/v1/status"),
   ]);
   if (typesResponse.ok) types = await typesResponse.json();
-  if (statusResponse.ok) sources = (await statusResponse.json()).sources;
+  if (statusResponse.ok) useStatus(await statusResponse.json());
   access = await (await fetch("/api/v1/auth/state")).json();
   if (access) accessForm.mode = access.mode === "open" ? "accounts" : "open";
 });
@@ -149,8 +174,16 @@ async function copy(text: string): Promise<void> {
       <ul class="sources">
         {#each sources as s (s.name)}
           <li>
-            <strong>{s.name}</strong> <span class="note">{s.type}</span>
-            {#if s.last_error}
+            <label class="switch">
+              <input type="checkbox" checked={s.enabled} disabled={s.error !== null} onchange={() => switchSource(s)} />
+              <strong>{s.name}</strong>
+            </label>
+            <span class="note">{s.type}</span>
+            {#if s.error}
+              <span class="bad">{s.error}</span>
+            {:else if !s.enabled}
+              <span class="note">off: not synced, its items stay findable</span>
+            {:else if s.last_error}
               <span class="bad">{s.last_error}</span>
             {:else if s.last_sync}
               <span class="good">synced {new Date(s.last_sync).toLocaleString()}</span>
@@ -161,6 +194,18 @@ async function copy(text: string): Promise<void> {
         {/each}
       </ul>
     {/if}
+    {#if loadErrors.length > 0}
+      <p class="bad">These connectors could not be loaded:</p>
+      <ul>
+        {#each loadErrors as e (e.origin)}
+          <li><code>{e.origin}</code>: {e.message}</li>
+        {/each}
+      </ul>
+    {/if}
+    <p>
+      <button onclick={reload} disabled={reloading}>{reloading ? "Reloading…" : "Reload connectors"}</button>
+      <span class="note">after editing a connector in your connectors folder</span>
+    </p>
   </section>
 
   {#if access}
@@ -298,6 +343,11 @@ async function copy(text: string): Promise<void> {
     gap: 0.25rem;
     margin: 0.8rem 0;
     font-size: 0.9rem;
+  }
+  label.switch {
+    display: inline-flex;
+    gap: 0.4rem;
+    margin: 0;
   }
   label.inline {
     display: flex;
