@@ -17,6 +17,8 @@ let stored = $state(0);
 let synced = $state<string | undefined>(undefined);
 let semantic = $state(false);
 let modelState = $state<"off" | "loading" | "ready" | "failed">("off");
+// Service workers and the browser's model cache exist only on HTTPS or localhost.
+const secure = typeof window !== "undefined" && window.isSecureContext;
 
 const SYNC_EVERY_MS = 10 * 60 * 1000;
 const PINNABLE = "recallo.pinnable";
@@ -133,7 +135,7 @@ onMount(() => {
     void learnPinnable();
     synced = await offline.lastSynced();
     semantic = embedder.wanted();
-    if (semantic) void loadModel();
+    if (semantic && secure) void loadModel();
     await refreshOffline();
   })();
   const timer = setInterval(() => void refreshOffline(), SYNC_EVERY_MS);
@@ -303,18 +305,36 @@ function when(hit: Hit): string {
         </ul>
       </details>
     {/if}
-    {#if stored > 0}
-      Offline copy: {stored} items{synced ? `, synced ${new Date(synced).toLocaleString()}` : ""}.
+    {#if !secure}
+      <p>Offline use needs HTTPS. It turns on once Recallo is behind HTTPS.</p>
     {:else}
-      No offline copy yet.
+      <p>
+        {#if stored > 0}
+          Offline copy on this device: {stored} items{synced
+            ? `, updated ${new Date(synced).toLocaleString()}`
+            : ""}.
+        {:else}
+          Nothing to keep offline yet: connect a service first.
+        {/if}
+      </p>
+      {#if stored > 0}
+        <label class="option">
+          <input type="checkbox" checked={semantic} onchange={toggleSemantic} />
+          <span>
+            Also search by meaning when offline (downloads a 240 MB model once)
+            <span class="state">
+              {modelState === "loading"
+                ? "Downloading the model…"
+                : modelState === "ready"
+                  ? "Ready."
+                  : modelState === "failed"
+                    ? "The model could not be loaded."
+                    : ""}
+            </span>
+          </span>
+        </label>
+      {/if}
     {/if}
-    <label>
-      <input type="checkbox" checked={semantic} onchange={toggleSemantic} />
-      Search by meaning offline too (downloads a model of about 240 MB once)
-      {#if modelState === "loading"}<span>· loading…</span>{/if}
-      {#if modelState === "ready"}<span>· ready</span>{/if}
-      {#if modelState === "failed"}<span>· could not load the model</span>{/if}
-    </label>
   </footer>
 </main>
 
@@ -348,7 +368,7 @@ function when(hit: Hit): string {
     font-weight: 400;
     opacity: 0.8;
   }
-  input {
+  input[type="search"] {
     width: 100%;
     box-sizing: border-box;
     font-size: 1.15rem;
@@ -480,10 +500,20 @@ function when(hit: Hit): string {
     display: grid;
     gap: 0.4rem;
   }
-  footer label {
+  footer p {
+    margin: 0;
+  }
+  footer label.option {
     display: flex;
-    gap: 0.4rem;
-    align-items: center;
+    gap: 0.5rem;
+    align-items: flex-start;
+  }
+  footer label.option input {
+    margin: 0.15rem 0 0;
+  }
+  footer .state {
+    display: block;
+    min-height: 1.2em; /* the line is always there, so nothing jumps when it fills */
   }
   li p :global(mark) {
     background: color-mix(in srgb, #facc15 45%, transparent);
