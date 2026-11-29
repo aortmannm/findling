@@ -92,6 +92,10 @@ for headless setups; a mode fixed in the config can't be changed in the web app.
 
 ### Data
 
+- **Your own connectors** in the `connectors/` folder run with Recallo's full
+  rights. Only someone who can write to that folder on the server can add one;
+  the web app never accepts code. For extra hardening, mount the folder read-only
+  (`./connectors:/connectors:ro`) once you are done writing connectors.
 - **Read-only connectors** refuse write requests; give each a dedicated
   read-only account. Tokens belong in `.env`, never in `recallo.toml` or the
   repository.

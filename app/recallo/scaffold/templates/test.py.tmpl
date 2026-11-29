@@ -1,9 +1,9 @@
 """$Name connector: the conformance suite plus tests for $name-specific behaviour."""
 
-from recallo.connectors.$name import ${Name}Config, ${Name}Connector
+from ${connector_module} import ${Name}Config, ${Name}Connector
 from recallo.sdk import Item
 from recallo.testing import ConnectorConformance
-from tests.fakes.$name import Fake$Name
+from ${fake_module} import Fake$Name
 
 
 def make(fake: Fake$Name, **options: object) -> ${Name}Connector:

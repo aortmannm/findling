@@ -35,6 +35,10 @@ All notable changes to this project are documented here. The format follows
   on the phone and open without a connection.
 - "Ask": `/api/v1/ask` streams an answer from a local chat model (Ollama) that cites
   the items it used; the web app links each citation.
+- Your own connectors in a local `connectors/` folder, loaded at start and on reload
+  without a rebuild; `recallo connector new --local`, `connector test`, `connector
+  reload`, `source enable|disable`, switches on the setup page. A connector that fails
+  to load, or a source with bad settings, is reported and no longer stops Recallo.
 - First-start wizard, gated by a one-time setup code: no login (for a private network
   or VPN), password, or password and two-factor codes with the QR code right in the
   wizard. `recallo auth setup-code` and `recallo auth mode` for later changes.

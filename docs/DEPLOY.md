@@ -51,6 +51,13 @@ if a port is opened by mistake, set in `config/recallo.toml`:
 open_networks = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"]  # privacy:allow
 ```
 
+## Hardening
+
+- Mount your `connectors/` folder read-only once you have written your
+  connectors: `- ./connectors:/connectors:ro` in `compose.yaml`. Scaffolding
+  (`recallo connector new --local`) then needs the writable mount again.
+- Keep `config/` read-only (the default): Recallo never writes its own config.
+
 ## Backups
 
 Back up `data/auth.sqlite` (accounts, two-factor secrets, API tokens) and your

@@ -27,6 +27,9 @@ services:
     volumes:
       - recallo-data:/data
       - ./config:/config:ro
+      # Your own connectors (docs/LOCAL_CONNECTORS.md). Code here runs with Recallo's
+      # rights; add ":ro" once you are done writing connectors.
+      - ./connectors:/connectors
     depends_on:
       meilisearch:
         condition: service_healthy

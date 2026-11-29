@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-edi
 
 FROM python:3.12-slim
 RUN useradd --system --uid 10001 --home-dir /data recallo \
-    && mkdir -p /data /config && chown recallo /data
+    && mkdir -p /data /config /connectors && chown recallo /data
 COPY --from=build /app/.venv /app/.venv
 COPY --from=web /web/build /app/web
 ENV PATH=/app/.venv/bin:$PATH \
@@ -28,6 +28,7 @@ ENV PATH=/app/.venv/bin:$PATH \
     HF_HUB_DISABLE_PROGRESS_BARS=1 \
     RECALLO_DATA_DIR=/data \
     RECALLO_WEB_DIR=/app/web \
+    RECALLO_CONNECTORS_DIR=/connectors \
     RECALLO_HOST=0.0.0.0
 # recallo.toml is read from the working directory if it exists (mount ./config here).
 WORKDIR /config

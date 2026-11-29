@@ -85,12 +85,86 @@ def _config_check(args: argparse.Namespace) -> int:
 
 
 def _connector_new(args: argparse.Namespace) -> int:
-    from recallo.scaffold import new_connector
+    from recallo.config import load_settings
+    from recallo.scaffold import new_connector, new_local_connector
 
+    if args.local:
+        folder = load_settings().connectors_dir
+        created = new_local_connector(args.name, folder)
+        for path in created.paths():
+            print(f"created {path}")
+        print(
+            f"\nNext: edit {created.connector}, then run `recallo connector test {args.name}`,"
+            f" add [connectors.{args.name}] to recallo.toml and run `recallo connector reload`."
+        )
+        return 0
     created = new_connector(args.name, Path(args.root))
     for path in created.paths():
         print(f"created {path}")
     print(f"\nNext: fill in {created.connector.name}, then run: uv run pytest {created.test}")
+    return 0
+
+
+def _connector_test(args: argparse.Namespace) -> int:
+    """Run a local connector's tests (with the conformance suite) inside this Recallo."""
+    import subprocess
+
+    from recallo.config import load_settings
+
+    folder = load_settings().connectors_dir.resolve()
+    test = folder / "tests" / f"test_{args.name}.py"
+    if not test.is_file():
+        raise RecalloError(
+            f"No tests at {test}. Scaffold with `recallo connector new {args.name} --local`."
+        )
+    env = {
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join([str(folder), os.environ.get("PYTHONPATH", "")]),
+    }
+    command = [
+        sys.executable,
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--rootdir",
+        str(folder),
+        str(test),
+    ]
+    return subprocess.run(command, cwd=folder, env=env, check=False).returncode  # noqa: S603
+
+
+def _connector_reload(args: argparse.Namespace) -> int:
+    import time
+
+    from recallo.config import load_settings
+    from recallo.connectors.registry import discover
+    from recallo.scheduler import RELOAD_KEY
+    from recallo.state import StateStore
+
+    settings = load_settings()
+    registry = discover(settings.connectors_dir)
+    for error in registry.errors:
+        print(f"error  {error.origin}: {error.message}")
+    state = StateStore(settings.data_dir / "state.sqlite")
+    state.set_meta(RELOAD_KEY, str(time.time()))
+    state.close()
+    print("Recallo reloads its connectors within ten seconds.")
+    return 1 if registry.errors else 0
+
+
+def _source_switch(args: argparse.Namespace) -> int:
+    from recallo.config import load_settings
+    from recallo.state import StateStore
+
+    settings = load_settings()
+    if args.name not in settings.connectors:
+        raise RecalloError(f"No source [connectors.{args.name}] in the configuration.")
+    state = StateStore(settings.data_dir / "state.sqlite")
+    state.set_source_enabled(args.name, args.enable)
+    state.close()
+    print(f"{args.name}: {'enabled' if args.enable else 'disabled'}")
     return 0
 
 
@@ -172,11 +246,15 @@ def _auth_mode(args: argparse.Namespace) -> int:
 
 
 def _connector_list(args: argparse.Namespace) -> int:
-    from recallo.connectors.registry import connector_types
+    from recallo.config import load_settings
+    from recallo.connectors.registry import discover
 
-    for name, cls in sorted(connector_types().items()):
-        print(f"{name}\t{cls.__module__}")
-    return 0
+    registry = discover(load_settings().connectors_dir)
+    for name in sorted(registry.types):
+        print(f"{name}\t{registry.origins[name]}")
+    for error in registry.errors:
+        print(f"error\t{error.origin}: {error.message}")
+    return 1 if registry.errors else 0
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -206,13 +284,29 @@ def _parser() -> argparse.ArgumentParser:
     connector = sub.add_parser("connector", help="connector development").add_subparsers(
         required=True, metavar="action"
     )
-    new = connector.add_parser("new", help="scaffold a new in-tree connector")
+    new = connector.add_parser("new", help="scaffold a new connector")
     new.add_argument("name")
-    new.add_argument("--root", default=".", help="repository root (default: .)")
+    new.add_argument(
+        "--local", action="store_true", help="in your connectors folder (connectors_dir)"
+    )
+    new.add_argument("--root", default=".", help="repository root for in-tree ones")
     new.set_defaults(func=_connector_new)
-    connector.add_parser("list", help="list installed connectors").set_defaults(
+    connector.add_parser("list", help="list connectors and load errors").set_defaults(
         func=_connector_list
     )
+    test = connector.add_parser("test", help="run a local connector's tests")
+    test.add_argument("name")
+    test.set_defaults(func=_connector_test)
+    connector.add_parser(
+        "reload", help="make the running Recallo load the connectors folder again"
+    ).set_defaults(func=_connector_reload)
+    source = sub.add_parser("source", help="switch sources on and off").add_subparsers(
+        required=True, metavar="action"
+    )
+    for action, enable in (("enable", True), ("disable", False)):
+        switch = source.add_parser(action, help=f"{action} a configured source")
+        switch.add_argument("name")
+        switch.set_defaults(func=_source_switch, enable=enable)
     user = sub.add_parser("user", help="accounts (run on the server)").add_subparsers(
         required=True, metavar="action"
     )
