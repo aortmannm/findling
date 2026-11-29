@@ -19,7 +19,7 @@ def _serve(args: argparse.Namespace) -> int:
     settings = load_settings()
     configure_logging(settings.log_level, settings.log_format)
     build_runtime(settings).close()  # fail fast on bad config, before the server starts
-    app = create_app(lambda: build_runtime(settings))
+    app = create_app(lambda: build_runtime(settings), web_dir=settings.web_dir)
     uvicorn.run(
         app, host=args.host or settings.host, port=args.port or settings.port, log_config=None
     )

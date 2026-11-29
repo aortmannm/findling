@@ -8,9 +8,15 @@ in any language and get the right item back, with a link that opens it in the
 service it lives in. Searching for "fork settings" finds your note
 "Federgabel Einstellungen".
 
-> **Status:** early development. The core runs (config, connector SDK, ingest,
-> embedding, Meilisearch, API), but no connectors and no web app ship yet. See
-> [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** early development, not released yet. Paperless and Nextcloud
+> connectors, hybrid search and the web app work; more connectors and the
+> offline PWA are next. See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+<p align="center">
+  <img src="docs/images/search-desktop.png" alt="Searching for 'contract' finds a German purchase contract and lease" width="640">
+  <img src="docs/images/search-phone-dark.png" alt="The same search on a phone in dark mode" width="200">
+</p>
+<p align="center"><sub>Screenshots use invented data.</sub></p>
 
 ## Principles
 
@@ -80,6 +86,7 @@ uv sync                                   # Python 3.12, dependencies, dev tools
 git config core.hooksPath .githooks       # privacy guard and checks before each commit
 tools/check.sh                            # what CI runs: privacy guard, ruff, mypy, tests
 uv run recallo connector new <name>       # start a connector (see docs/CONNECTORS.md)
+cd web && npm ci && npm run dev           # web app on :5173, talks to the API on :8080
 ```
 
 ## License

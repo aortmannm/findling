@@ -19,6 +19,10 @@ All notable changes to this project are documented here. The format follows
 - Meilisearch index with hybrid keyword and vector search.
 - Sync engine and scheduler: incremental syncs per connector, backoff on failure, a
   daily full sync that removes deleted items.
-- API: `/api/v1/health`, `/api/v1/status`. CLI: `serve`, `sync`, `config check`,
+- Connectors: Paperless-ngx (with workflow webhooks) and Nextcloud (WebDAV).
+- Web app (SvelteKit, static): one search box, results grouped by source, source
+  filter, deep links; served by the API at `/`.
+- API: `/api/v1/search` (hybrid, p95 60 ms over 3,000 items), `/api/v1/hooks/<source>`,
+  `/api/v1/health`, `/api/v1/status`. CLI: `serve`, `sync`, `config check`,
   `connector new`, `connector list`.
 - `compose.yaml` with `ollama` and `tika` profiles, Dockerfile, CI.

@@ -4,4 +4,8 @@
 !README.md
 !LICENSE
 !app/
+!web/
+web/node_modules
+web/build
+web/.svelte-kit
 **/__pycache__

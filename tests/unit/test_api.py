@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from recallo.api.app import create_app
 from recallo.config import Settings
+from recallo.index.meilisearch import MeilisearchError
 from recallo.ingest.extract import Extractors
 from recallo.ingest.pipeline import Pipeline
 from recallo.runtime import Runtime
@@ -83,3 +84,21 @@ def test_webhooks_need_the_configured_secret(client: TestClient, runtime: Runtim
     )
     assert response.status_code == 404  # ListConnector has no webhook support
     assert "no webhook support" in response.json()["detail"]
+
+
+def test_serves_the_built_web_app(runtime: Runtime, tmp_path: Path) -> None:
+    (tmp_path / "index.html").write_text("<title>Recallo</title>")
+    app = create_app(lambda: runtime, background_sync=False, web_dir=tmp_path)
+    with TestClient(app) as client:
+        assert "<title>Recallo</title>" in client.get("/").text
+        assert client.get("/api/v1/health").status_code == 200
+
+
+def test_search_says_when_the_index_is_not_ready(client: TestClient, runtime: Runtime) -> None:
+    def broken(query: object) -> list[object]:
+        raise MeilisearchError("Index `recallo` not found.")
+
+    runtime.index.search = broken  # type: ignore[method-assign,assignment]
+    response = client.get("/api/v1/search", params={"q": "zelt"})
+    assert response.status_code == 503
+    assert "/api/v1/status" in response.json()["detail"]

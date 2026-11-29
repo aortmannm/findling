@@ -1,21 +1,27 @@
 """FastAPI application."""
 
 import hmac
+import logging
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Body, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from recallo import __version__
+from recallo.errors import RecalloError
 from recallo.index.base import SearchQuery
 from recallo.runtime import Runtime
 from recallo.scheduler import Scheduler
 from recallo.sdk.connector import WebhooksNotSupportedError
 from recallo.sync import SyncReport
+
+log = logging.getLogger("recallo.api")
 
 
 class HealthOut(BaseModel):
@@ -66,8 +72,16 @@ class HookOut(BaseModel):
     failed: int
 
 
-def create_app(make_runtime: Callable[[], Runtime], *, background_sync: bool = True) -> FastAPI:
-    """The API. With ``background_sync`` the connectors run on their intervals meanwhile."""
+def create_app(
+    make_runtime: Callable[[], Runtime],
+    *,
+    background_sync: bool = True,
+    web_dir: Path | None = None,
+) -> FastAPI:
+    """The API, and the web app from ``web_dir`` at ``/`` if it has been built.
+
+    With ``background_sync`` the connectors run on their intervals meanwhile.
+    """
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -140,15 +154,19 @@ def create_app(make_runtime: Callable[[], Runtime], *, background_sync: bool = T
             return SearchOut(query=q, took_ms=0.0, hits=[])
         vector = runtime.embedder.embed_query(text) if semantic_ratio > 0 else None
         embedded = time.perf_counter()
-        hits = runtime.index.search(
-            SearchQuery(
-                text=text,
-                vector=vector,
-                limit=limit,
-                sources=tuple(source or ()),
-                semantic_ratio=semantic_ratio,
+        try:
+            hits = runtime.index.search(
+                SearchQuery(
+                    text=text,
+                    vector=vector,
+                    limit=limit,
+                    sources=tuple(source or ()),
+                    semantic_ratio=semantic_ratio,
+                )
             )
-        )
+        except RecalloError as exc:
+            log.warning("search failed", extra={"error": str(exc)})
+            raise HTTPException(503, "The index is not ready; see /api/v1/status.") from None
         done = time.perf_counter()
         response.headers["Server-Timing"] = (
             f"embed;dur={(embedded - started) * 1000:.1f}, index;dur={(done - embedded) * 1000:.1f}"
@@ -198,4 +216,6 @@ def create_app(make_runtime: Callable[[], Runtime], *, background_sync: bool = T
         runtime.engine.apply(source, changes, report)
         return HookOut(indexed=report.indexed, deleted=report.deleted, failed=report.failed_items)
 
+    if web_dir is not None and (web_dir / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")
     return app

@@ -5,6 +5,8 @@
 #   tools/check.sh           privacy guard over all tracked files, then lint, types, tests
 #   tools/check.sh staged    privacy guard over the staged changes only (pre-commit)
 #
+# The web app is checked too once its dependencies are installed (cd web && npm ci).
+#
 # Tests that need a model download or a running Meilisearch are marked and skipped
 # here; run them with `uv run pytest -m model` / `-m meili`.
 set -eu
@@ -21,4 +23,8 @@ step "mypy"
 uv run --frozen mypy
 step "pytest"
 uv run --frozen pytest -q
+if [ -d web/node_modules ]; then
+  step "web app"
+  (cd web && npm run -s lint && npm run -s check && npm run -s build >/dev/null)
+fi
 printf '\nall checks passed\n'
