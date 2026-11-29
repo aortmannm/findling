@@ -36,7 +36,7 @@
 
 ## Before going public
 - [x] Safe login for internet-facing instances: accounts, sessions, optional TOTP, scoped API tokens, brute-force backoff, CSRF, security headers
-- [ ] Re-enable CI (restore the push and pull_request triggers / enable the workflow) once the Actions billing/minutes issue is fixed
+- [ ] Re-enable CI once the Actions billing/minutes issue is fixed. Both steps are needed: restore the `push` and `pull_request` triggers in `.github/workflows/ci.yml`, and click "Enable workflow" under Actions → CI on GitHub (the workflow is also disabled there)
 - [x] No homelab details in tracked files (privacy guard green)
 - [x] README screenshots from fake data
 - [x] CONTRIBUTING.md, SECURITY.md, CI (workflows written; GitHub Actions has not run them yet)
