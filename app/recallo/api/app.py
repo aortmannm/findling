@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from recallo import __version__, setup
+from recallo.api.auth import token_guard
 from recallo.errors import RecalloError
 from recallo.index.base import SearchQuery
 from recallo.runtime import Runtime
@@ -131,6 +132,8 @@ def create_app(
         docs_url="/api/docs",
         openapi_url="/api/v1/openapi.json",
     )
+
+    app.middleware("http")(token_guard(lambda r: runtime_of(r).settings.access_token))
 
     def runtime_of(request: Request) -> Runtime:
         runtime: Runtime = request.app.state.runtime

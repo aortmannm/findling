@@ -1,5 +1,7 @@
 /** Client for the Recallo API (/api/v1). Types mirror the OpenAPI schema. */
 
+import { apiFetch } from "./token.svelte.ts";
+
 export interface Hit {
   source: string;
   id: string;
@@ -24,7 +26,7 @@ export async function search(
 ): Promise<SearchResult> {
   const params = new URLSearchParams({ q: query });
   for (const source of options.sources ?? []) params.append("source", source);
-  const response = await fetch(`/api/v1/search?${params}`, { signal: options.signal });
+  const response = await apiFetch(`/api/v1/search?${params}`, { signal: options.signal });
   if (!response.ok) throw new Error(`search failed: ${response.status}`);
   return (await response.json()) as SearchResult;
 }

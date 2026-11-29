@@ -73,6 +73,10 @@ docker compose --profile ollama up -d     # plus Ollama for a GPU and "Ask"
 docker compose --profile tika up -d       # plus Apache Tika for more formats and OCR
 ```
 
+Set `RECALLO_ACCESS_TOKEN` in `.env` before you make Recallo reachable from
+other devices (`PUBLISH_ADDRESS`): the index holds a copy of your private data.
+The web app asks for the token once per browser.
+
 Open `http://127.0.0.1:8080/setup/` to find services on your network, test a
 token and get the config section to paste into `config/recallo.toml`. Recallo
 never writes its own config, and secrets stay in `.env`.

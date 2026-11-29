@@ -22,6 +22,8 @@ All notable changes to this project are documented here. The format follows
 - Connectors: Paperless-ngx (with workflow webhooks), Nextcloud (WebDAV), Mealie, Home
   Assistant, Immich, Homepage and a Markdown folder. `SnapshotConnector` makes a
   connector for a list-only API one method.
+- Optional shared access token (`RECALLO_ACCESS_TOKEN`) for the whole API; the web app
+  asks for it once. A warning at start when Recallo listens beyond localhost without one.
 - Setup page (`/setup/`): find services on given hosts, test settings and tokens, copy
   the resulting `recallo.toml` section.
 - Web app (SvelteKit, static): one search box, results grouped by source, source

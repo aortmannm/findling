@@ -1,4 +1,5 @@
 <script lang="ts">
+import TokenPrompt from "#lib/TokenPrompt.svelte";
 import { groupBySource, type Hit, highlight, type SearchResult, search } from "#lib/api.ts";
 
 const DEBOUNCE_MS = 120;
@@ -51,6 +52,7 @@ function when(hit: Hit): string {
     <h1>Recallo</h1>
     <a class="setup" href="/setup/">Setup</a>
   </header>
+  <TokenPrompt />
   <input
     type="search"
     placeholder="Search everything, in any language"

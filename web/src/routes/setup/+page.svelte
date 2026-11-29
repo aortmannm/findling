@@ -1,6 +1,8 @@
 <script lang="ts">
 import { onMount } from "svelte";
+import TokenPrompt from "#lib/TokenPrompt.svelte";
 import { type Field, fields, type Schema, settingsFrom } from "#lib/schema.ts";
+import { apiFetch } from "#lib/token.svelte.ts";
 
 interface ConnectorInfo {
   type: string;
@@ -41,8 +43,8 @@ const form = $derived<Field[]>(current ? fields(current.settings_schema) : []);
 
 onMount(async () => {
   const [typesResponse, statusResponse] = await Promise.all([
-    fetch("/api/v1/connectors"),
-    fetch("/api/v1/status"),
+    apiFetch("/api/v1/connectors"),
+    apiFetch("/api/v1/status"),
   ]);
   if (typesResponse.ok) types = await typesResponse.json();
   if (statusResponse.ok) sources = (await statusResponse.json()).sources;
@@ -64,7 +66,7 @@ function choose(type: string, url = ""): void {
 async function discover(): Promise<void> {
   searching = true;
   const list = hosts.split(/[\s,]+/).filter(Boolean);
-  const response = await fetch("/api/v1/discover", {
+  const response = await apiFetch("/api/v1/discover", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ hosts: list }),
@@ -77,7 +79,7 @@ async function runCheck(event: SubmitEvent): Promise<void> {
   event.preventDefault();
   checking = true;
   copied = false;
-  const response = await fetch(`/api/v1/connectors/${chosen}/check`, {
+  const response = await apiFetch(`/api/v1/connectors/${chosen}/check`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ source, settings: settingsFrom(form, values) }),
@@ -120,6 +122,7 @@ async function copy(text: string): Promise<void> {
 <main>
   <p><a href="/">← Search</a></p>
   <h1>Setup</h1>
+  <TokenPrompt />
 
   <section>
     <h2>Sources</h2>

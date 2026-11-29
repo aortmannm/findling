@@ -1,6 +1,7 @@
 """The ``recallo`` command."""
 
 import argparse
+import logging
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -19,6 +20,13 @@ def _serve(args: argparse.Namespace) -> int:
     settings = load_settings()
     configure_logging(settings.log_level, settings.log_format)
     build_runtime(settings).close()  # fail fast on bad config, before the server starts
+    host = args.host or settings.host
+    if settings.access_token is None and host not in ("127.0.0.1", "localhost", "::1"):
+        logging.getLogger("recallo").warning(
+            "no access_token set, but listening on %s: anyone who reaches this port can "
+            "search your data. Set RECALLO_ACCESS_TOKEN.",
+            host,
+        )
     app = create_app(lambda: build_runtime(settings), web_dir=settings.web_dir)
     uvicorn.run(
         app, host=args.host or settings.host, port=args.port or settings.port, log_config=None
