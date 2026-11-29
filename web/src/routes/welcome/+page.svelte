@@ -6,7 +6,7 @@ import { postJson, problem } from "#lib/http.ts";
 type Mode = "open" | "password" | "password-2fa";
 type Step = "code" | "mode" | "account" | "totp" | "recovery";
 
-let step = $state<Step>("code");
+let step = $state<Step>("mode");
 let code = $state("");
 let mode = $state<Mode>("password-2fa");
 let username = $state("");
@@ -20,8 +20,12 @@ let error = $state("");
 let busy = $state(false);
 
 onMount(async () => {
-  const state = (await (await fetch("/api/v1/auth/state")).json()) as { mode: string | null };
+  const state = (await (await fetch("/api/v1/auth/state")).json()) as {
+    mode: string | null;
+    setup_code_required: boolean;
+  };
   if (state.mode !== null) location.assign("/");
+  if (state.setup_code_required) step = "code";
 });
 
 async function configure(body: Record<string, string>): Promise<boolean> {

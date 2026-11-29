@@ -29,6 +29,12 @@ class AuthSettings(BaseModel):
         description="Fix the access mode here ('accounts' or 'open') instead of choosing it "
         "in the first-start wizard; the web app can't change it then.",
     )
+    require_setup_code: bool = Field(
+        False,
+        description="Make the first-start wizard ask for a one-time code from the server "
+        "log. Off: the first visitor sets Recallo up (like Immich), so finish setup right "
+        "after starting it.",
+    )
     open_networks: list[str] = Field(
         default_factory=list,
         description="Optional: without login ('open' mode), answer only clients in these "

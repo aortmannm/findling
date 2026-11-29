@@ -180,6 +180,11 @@ def create_app(
                 "setup code to choose how it is protected: %s",
                 code,
             )
+        elif runtime.auth.mode is None:
+            log.warning(
+                "Recallo is not set up yet. Open it in a browser now: the first visitor "
+                "chooses how it is protected and becomes its admin."
+            )
         scheduler = Scheduler(runtime) if background_sync else None
         if scheduler:
             scheduler.start()
