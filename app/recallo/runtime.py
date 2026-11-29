@@ -2,6 +2,7 @@
 
 import logging
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from recallo import plugins
@@ -9,7 +10,7 @@ from recallo.answer.base import Answerer
 from recallo.auth.service import Auth
 from recallo.auth.settings import AuthSettings
 from recallo.auth.store import AuthStore
-from recallo.config import Settings
+from recallo.config import ConnectorSection, Settings
 from recallo.connectors.registry import Registry, discover
 from recallo.embed.base import Embedder
 from recallo.embed.builtin import BuiltinEmbedder
@@ -19,6 +20,7 @@ from recallo.ingest.extract import Extractors
 from recallo.ingest.pipeline import Pipeline
 from recallo.offline import OfflineStore
 from recallo.sdk.connector import Connector
+from recallo.sources import SavedSources
 from recallo.state import StateStore
 from recallo.sync import SyncEngine, SyncReport
 
@@ -39,6 +41,9 @@ class Runtime:
     auth: Auth = field(default_factory=lambda: Auth(AuthStore(":memory:"), AuthSettings()))
     last_reports: dict[str, SyncReport] = field(default_factory=dict)
     registry: Registry = field(default_factory=Registry)
+    saved: SavedSources = field(
+        default_factory=lambda: SavedSources(Path("/nonexistent/sources.json"))
+    )
     #: Sources that could not be set up (connector failed to load, bad settings).
     source_errors: dict[str, str] = field(default_factory=dict)
 
@@ -51,7 +56,7 @@ class Runtime:
             connector.close()
         self.registry = discover(self.settings.connectors_dir)
         self.connectors, self.source_errors = _sources(
-            self.settings, self.registry, self.extractors
+            self.settings, self.registry, self.extractors, self.saved.load()
         )
 
     def close(self) -> None:
@@ -82,7 +87,8 @@ def build_runtime(settings: Settings) -> Runtime:
     extractors = Extractors.from_config(settings.extractors)
 
     registry = discover(settings.connectors_dir)
-    connectors, source_errors = _sources(settings, registry, extractors)
+    saved = SavedSources(settings.data_dir / "sources.json")
+    connectors, source_errors = _sources(settings, registry, extractors, saved.load())
 
     answerer: Answerer | None = None
     if settings.answerer.backend:
@@ -100,6 +106,7 @@ def build_runtime(settings: Settings) -> Runtime:
         engine=SyncEngine(pipeline, state),
         offline=offline,
         answerer=answerer,
+        saved=saved,
         registry=registry,
         source_errors=source_errors,
         auth=Auth(AuthStore(settings.data_dir / "auth.sqlite"), settings.auth),
@@ -107,7 +114,10 @@ def build_runtime(settings: Settings) -> Runtime:
 
 
 def _sources(
-    settings: Settings, registry: Registry, extractors: Extractors
+    settings: Settings,
+    registry: Registry,
+    extractors: Extractors,
+    saved: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Connector[Any]], dict[str, str]]:
     """Every configured source that could be set up, and why the others could not.
 
@@ -116,7 +126,13 @@ def _sources(
     """
     connectors: dict[str, Connector[Any]] = {}
     errors: dict[str, str] = {}
-    for source, section in settings.connectors.items():
+    sections = dict(settings.connectors)
+    for source, entry in (saved or {}).items():
+        if source in sections:
+            errors[source] = "a source of this name is also in recallo.toml, which wins"
+            continue
+        sections[source] = ConnectorSection(type=entry.get("type"), **entry.get("settings", {}))
+    for source, section in sections.items():
         if not section.enabled:
             continue
         try:

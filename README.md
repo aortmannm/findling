@@ -88,9 +88,10 @@ For "Ask" (an answer written from your own items, with links to each source),
 start the `ollama` profile, pull a chat model and set the `RECALLO_ANSWERER__*`
 lines in `.env`.
 
-As admin, open `/setup/` to find services on your network, test a
-token and get the config section to paste into `config/recallo.toml`. Recallo
-never writes its own config, and secrets stay in `.env`.
+As admin, open `/setup/` to find services on your network, test a token and
+**save** the source: it starts syncing at once, and the token stays on the
+server (`data/sources.json`, mode 600), never shown again. Prefer files? The
+page also shows the section for `config/recallo.toml`.
 
 No GPU and no model server needed: a small multilingual embedding model runs
 inside Recallo (downloaded once, about 1 GB). The web app listens on

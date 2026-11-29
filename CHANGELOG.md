@@ -35,6 +35,8 @@ All notable changes to this project are documented here. The format follows
   on the phone and open without a connection.
 - "Ask": `/api/v1/ask` streams an answer from a local chat model (Ollama) that cites
   the items it used; the web app links each citation.
+- The setup page saves a tested source with its token (admins): stored on the server
+  only, applied without a restart; saved sources can be removed with their items.
 - Search hides weak results: hits found only by meaning need a similarity floor and are
   capped at three (`[search]`), which cuts lists from 20 to about 3 without losing a right
   answer on the benchmark.

@@ -12,6 +12,7 @@ interface ConnectorInfo {
 interface Source {
   name: string;
   type: string;
+  saved: boolean;
   enabled: boolean;
   error: string | null;
   last_sync: string | null;
@@ -34,6 +35,8 @@ let accessMessage = $state("");
 let sources = $state<Source[]>([]);
 let loadErrors = $state<{ origin: string; message: string }[]>([]);
 let reloading = $state(false);
+let saving = $state(false);
+let saveMessage = $state("");
 
 function useStatus(status: { sources: Source[]; load_errors: { origin: string; message: string }[] }): void {
   sources = status.sources;
@@ -127,6 +130,31 @@ async function runCheck(event: SubmitEvent): Promise<void> {
   checking = false;
 }
 
+async function saveSource(): Promise<void> {
+  saving = true;
+  saveMessage = "";
+  const response = await apiFetch("/api/v1/sources", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type: chosen, source, settings: settingsFrom(form, values) }),
+  });
+  saving = false;
+  if (!response.ok) {
+    saveMessage = ((await response.json()) as { detail: string }).detail;
+    return;
+  }
+  useStatus(await response.json());
+  saveMessage = `Saved. ${source} is syncing now; it appears under Sources above.`;
+  check = null;
+  chosen = "";
+}
+
+async function removeSource(name: string): Promise<void> {
+  if (!confirm(`Remove ${name} and everything Recallo indexed from it?`)) return;
+  const response = await apiFetch(`/api/v1/sources/${name}`, { method: "DELETE" });
+  if (response.ok) useStatus(await response.json());
+}
+
 async function changeAccess(event: SubmitEvent): Promise<void> {
   event.preventDefault();
   const response = await apiFetch("/api/v1/auth/configure", {
@@ -187,6 +215,7 @@ async function copy(text: string): Promise<void> {
               <strong>{s.name}</strong>
             </label>
             <span class="note">{s.type}</span>
+            {#if s.saved}<button class="quiet" onclick={() => removeSource(s.name)}>remove</button>{/if}
             {#if s.error}
               <span class="bad">{s.error}</span>
             {:else if !s.enabled}
@@ -309,11 +338,22 @@ async function copy(text: string): Promise<void> {
 
     {#if check}
       <p class={check.ok ? "good" : "bad"}>{check.ok ? "✓" : "✗"} {check.detail}</p>
-      {#if check.ok && check.toml}
-        <p class="note">Add this to <code>recallo.toml</code> and restart Recallo:</p>
-        <pre>{check.toml}</pre>
-        <button onclick={() => copy(check?.toml ?? "")}>{copied ? "Copied" : "Copy"}</button>
+      {#if check.ok}
+        <p>
+          <button onclick={saveSource} disabled={saving}>
+            {saving ? "Saving…" : "Save and start syncing"}
+          </button>
+        </p>
+        <p class="note">The token stays on the server and is never shown again.</p>
+        {#if check.toml}
+          <details>
+            <summary>Or put it in recallo.toml yourself</summary>
+            <pre>{check.toml}</pre>
+            <button onclick={() => copy(check?.toml ?? "")}>{copied ? "Copied" : "Copy"}</button>
+          </details>
+        {/if}
       {/if}
+      {#if saveMessage}<p class="note">{saveMessage}</p>{/if}
     {/if}
   </section>
 </main>
@@ -355,6 +395,13 @@ async function copy(text: string): Promise<void> {
     gap: 0.25rem;
     margin: 0.8rem 0;
     font-size: 0.9rem;
+  }
+  button.quiet {
+    background: none;
+    color: #4f46e5;
+    padding: 0;
+    text-decoration: underline;
+    font-size: 0.85rem;
   }
   label.switch {
     display: inline-flex;

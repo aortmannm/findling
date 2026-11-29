@@ -46,6 +46,7 @@ class ComponentOut(BaseModel):
 class SourceOut(BaseModel):
     name: str
     type: str
+    saved: bool = Field(False, description="Saved from the setup page (not in recallo.toml).")
     enabled: bool = True
     error: str | None = Field(None, description="Why the source could not start.")
     has_originals: bool = False
@@ -56,6 +57,12 @@ class SourceOut(BaseModel):
 class LoadErrorOut(BaseModel):
     origin: str
     message: str
+
+
+class SaveSourceIn(BaseModel):
+    type: str = Field(min_length=1, max_length=64)
+    source: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)
+    settings: dict[str, Any]
 
 
 class SourceSwitchIn(BaseModel):
@@ -242,10 +249,20 @@ def create_app(
                     last_error=report.error if report else None,
                 )
             )
+        saved = runtime.saved.load()
+        for source in sources:
+            source.saved = source.name in saved and source.name not in runtime.settings.connectors
         for name, problem in runtime.source_errors.items():
-            section = runtime.settings.connectors[name]
+            section = runtime.settings.connectors.get(name)
+            type_name = (section.type if section else saved.get(name, {}).get("type")) or name
             sources.append(
-                SourceOut(name=name, type=section.type or name, enabled=False, error=problem)
+                SourceOut(
+                    name=name,
+                    type=type_name,
+                    enabled=False,
+                    error=problem,
+                    saved=name in saved and name not in runtime.settings.connectors,
+                )
             )
         return StatusOut(
             ok=index.ok and all(s.last_error is None and s.error is None for s in sources),
@@ -450,9 +467,41 @@ def create_app(
     def switch_source(request: Request, name: str, body: SourceSwitchIn) -> StatusOut:
         """Switch a source on or off (admins). Off: it isn't synced; its items stay found."""
         runtime = runtime_of(request)
-        if name not in runtime.settings.connectors:
-            raise HTTPException(404, f"no source {name!r} in the configuration")
+        if name not in runtime.settings.connectors and name not in runtime.saved.load():
+            raise HTTPException(404, f"no source {name!r}")
         runtime.state.set_source_enabled(name, body.enabled)
+        return status(request)
+
+    @app.post("/api/v1/sources")
+    def save_source(request: Request, body: SaveSourceIn) -> StatusOut:
+        """Test a source and, if it works, save it and start syncing (admins).
+
+        Secrets are stored on the server only (mode 600) and never returned.
+        """
+        runtime = runtime_of(request)
+        if body.source in runtime.settings.connectors:
+            raise HTTPException(409, f"{body.source!r} is already defined in recallo.toml")
+        result = setup.check_connection(
+            body.type, body.source, body.settings, types=runtime.registry.types
+        )
+        if not result.ok:
+            raise HTTPException(400, result.detail)
+        runtime.saved.save(body.source, body.type, body.settings)
+        runtime.reload_connectors()
+        runtime.state.set_meta(RELOAD_KEY, str(time.time()))  # the scheduler syncs it now
+        return status(request)
+
+    @app.delete("/api/v1/sources/{name}")
+    def remove_source(request: Request, name: str) -> StatusOut:
+        """Remove a source saved from the setup page, and its items from the index (admins)."""
+        runtime = runtime_of(request)
+        if not runtime.saved.remove(name):
+            raise HTTPException(404, f"no saved source {name!r} (sources in recallo.toml stay)")
+        for item_id in runtime.state.item_ids(name):
+            runtime.engine.pipeline.delete(name, item_id)
+        runtime.state.set_cursor(name, None)
+        runtime.reload_connectors()
+        runtime.state.set_meta(RELOAD_KEY, str(time.time()))
         return status(request)
 
     @app.post("/api/v1/connectors/reload")
