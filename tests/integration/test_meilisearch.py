@@ -101,3 +101,23 @@ def test_a_different_vector_size_needs_a_reindex(index: MeilisearchIndex) -> Non
         index.setup(5)
     index.setup(5, reset=True)
     assert index.health().ok
+
+
+def test_weak_meaning_only_hits_are_cut_but_keyword_hits_stay(index: MeilisearchIndex) -> None:
+    index.replace_item("notes", "kw", [chunk("kw", 0, "Zelt", "Zelt und Kocher", [0, 0, 1])])
+    index.replace_item("notes", "close", [chunk("close", 0, "Tent", "camping gear", [1, 0, 0])])
+    index.replace_item("notes", "near", [chunk("near", 0, "Stove", "cooking", [0.9, 0.3, 0])])
+    index.replace_item("notes", "far", [chunk("far", 0, "Tax", "receipts", [0, 1, 0])])
+    index.wait_for_tasks()
+    query = SearchQuery("Zelt", vector=[1, 0, 0], semantic_ratio=0.5, limit=10)
+    everything = {h.item_id for h in index.search(query)}
+    assert everything == {"kw", "close", "near", "far"}
+    cut = index.search(
+        SearchQuery("Zelt", vector=[1, 0, 0], semantic_ratio=0.5, limit=10, min_similarity=0.8)
+    )
+    assert {h.item_id for h in cut} == {"kw", "close", "near"}
+    assert next(h for h in cut if h.item_id == "kw").keyword_match
+    capped = index.search(
+        SearchQuery("Zelt", vector=[1, 0, 0], semantic_ratio=0.5, limit=10, max_semantic=1)
+    )
+    assert {h.item_id for h in capped} == {"kw", "close"}

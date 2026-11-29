@@ -24,6 +24,12 @@ backend = "builtin"          # CPU, in-process; or "ollama", "openai"
 # url = "http://localhost:11434"
 # model = "qwen3:4b"
 
+# How many weak "found only by meaning" results the search box shows.
+# Tuned for the built-in model (docs/BENCHMARKS.md); re-tune after switching models.
+# [search]
+# min_similarity = 0.62
+# max_semantic = 3
+
 # [extractors.tika]
 # url = "http://localhost:9998"
 

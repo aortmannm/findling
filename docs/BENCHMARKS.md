@@ -1,8 +1,9 @@
 # Benchmarks
 
-Fixed, invented data in [`bench/corpus.py`](../bench/corpus.py): 24 short and long
-notes, half German and half English, and 24 queries that are each written in the
-other language (or with other words) than their target. Run them again before and
+Fixed, invented data in [`bench/corpus.py`](../bench/corpus.py): 44 short and long
+notes, half German and half English, 44 queries that are each written in the
+other language (or with other words) than their target, and 10 queries the notes
+can't answer. (The model comparison below ran on the first 24 notes and queries.) Run them again before and
 after changing the embedder, chunking or ranking.
 
 ```sh
@@ -10,6 +11,7 @@ uv run python -m bench.quality                                   # built-in defa
 uv run python -m bench.quality --model <fastembed model>
 uv run python -m bench.quality --ollama http://127.0.0.1:11434 --model bge-m3
 uv run python -m bench.latency --items 3000                       # needs Meilisearch
+uv run python -m bench.relevance                                 # needs Meilisearch
 ```
 
 ## EN↔DE retrieval (vector search only)
@@ -56,3 +58,29 @@ in the browser, int8 item vectors. Same 24 queries.
 
 Equal to the model's own score on the server (vector search only), so int8
 storage and the keyword blend cost nothing here.
+
+## Hiding weak matches
+
+Hybrid search used to return 20 hits for every query, because the vector half
+always finds *something*. Similarity alone can't separate right from wrong:
+with the built-in model a correct cross-language match can score 0.66 and a
+nonsense query's best guess 0.68. So the cutoff treats the two halves apart:
+
+- hits that **matched words** always stay;
+- hits found **only by meaning** need a similarity of at least `min_similarity`,
+  and at most `max_semantic` of them are shown.
+
+`bench.relevance`, 44 queries with an answer and 10 without, hybrid search,
+built-in model:
+
+| Rule | Right item first | Right item in top 3 | Results (answerable) | Results (no answer) |
+|---|---|---|---|---|
+| Before: no cutoff | 0.89 | 0.98 | 20.0 | 20.0 |
+| **After: `min_similarity` 0.62, `max_semantic` 3** | **0.89** | **0.98** | **2.9** | **2.0** |
+| Stricter: 0.66, 3 | 0.84 | 0.93 | 2.6 | 0.8 |
+| Stricter: 0.70, 3 | 0.80 | 0.89 | 2.1 | 0.2 |
+
+The default keeps every right answer the search found before and cuts the lists
+from 20 to about 3 results. Stricter floors also empty the no-answer lists, but
+start to drop right answers. Both values are in `[search]` in `recallo.toml`;
+similarity depends on the model, so run `bench.relevance` again after switching.

@@ -23,7 +23,7 @@
 - Deferred, not planned for v1: `keep` (Google Keep has no official API; the unofficial one needs a Google master token)
 - [x] Setup page with discovery and token test
 - [x] Nightly reconcile for deletions (a daily full sync per source removes what is gone)
-- [ ] Relevance: hide weak semantic matches (hybrid scores are compressed; needs a rule calibrated on the benchmark)
+- [x] Relevance: hide weak semantic matches (keyword hits stay; meaning-only hits need a similarity floor and are capped; see BENCHMARKS.md)
 
 ## M3 – Offline PWA
 - [ ] Trusted HTTPS (Tailscale cert or own CA)

@@ -65,6 +65,24 @@ class ConnectorSection(PluginSection):
     enabled: bool = True
 
 
+class SearchSettings(BaseModel):
+    """How the search box ranks and cuts results. Tuned with bench/relevance.py for the
+    built-in model; similarity values differ between models, so re-tune after a switch."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    min_similarity: float = Field(
+        0.62,
+        ge=0,
+        le=1,
+        description="Hits found only by meaning (no word matched) need at least this "
+        "similarity (0-1); 0 keeps them all.",
+    )
+    max_semantic: int = Field(
+        3, ge=0, description="At most this many hits found only by meaning per search."
+    )
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="RECALLO_", env_nested_delimiter="__", extra="forbid"
@@ -93,6 +111,7 @@ class Settings(BaseSettings):
     answerer: AnswererSection = AnswererSection()
     extractors: dict[str, dict[str, Any]] = {}
     offline: OfflineSettings = OfflineSettings()
+    search: SearchSettings = SearchSettings()
     auth: AuthSettings = AuthSettings()
     connectors: dict[str, ConnectorSection] = {}
 
