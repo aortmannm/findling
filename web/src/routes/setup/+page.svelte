@@ -26,6 +26,7 @@ interface Check {
   ok: boolean;
   detail: string;
   toml: string;
+  public_url: string | null;
 }
 
 let types = $state<ConnectorInfo[]>([]);
@@ -126,7 +127,9 @@ async function runCheck(event: SubmitEvent): Promise<void> {
   });
   check = response.ok
     ? await response.json()
-    : { ok: false, detail: `Check failed (${response.status}).`, toml: "" };
+    : { ok: false, detail: `Check failed (${response.status}).`, toml: "", public_url: null };
+  // The service told us its public address: links in results should open that.
+  if (check?.public_url && !values.public_url) values.public_url = check.public_url;
   checking = false;
 }
 

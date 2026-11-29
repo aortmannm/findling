@@ -56,6 +56,7 @@ class NotesConnector(Connector[NotesConfig]):
 | `health()` | no | Default: `GET /` on `config.url` must succeed |
 | `handle_webhook(payload)` | no | Turns a webhook call into changes |
 | `original(item_id, extra)` + `has_originals = True` | no | Downloads the item's file, so the PWA can keep it offline |
+| `public_url_hint()` | no | The service's own public address, offered as `public_url` on the setup page |
 | `detect(http)` + `default_ports` | no | Recognises the service without credentials, for discovery on the setup page |
 | `auth()` | no | Default: `Authorization: Bearer <token>`. Return `HeaderAuth(token, "Token")` and the like for other schemes |
 
@@ -77,7 +78,10 @@ section, so one connector type can run twice (two Nextcloud accounts).
 
 Rules:
 
-- `url` must open the item itself, not a list or a search page.
+- `url` must open the item itself, not a list or a search page. Build it from
+  `config.url`; when a source sets `public_url` (`HttpConnectorConfig`), Recallo
+  swaps that prefix as results leave the API, so links open the public address
+  and changing it needs no re-index.
 - `id` must be stable across renames where the service allows it (Paperless
   document id, Nextcloud file id), so a rename is an update, not delete + add.
 - Large binaries are never stored in the index. The connector extracts text and

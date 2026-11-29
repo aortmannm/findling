@@ -63,6 +63,14 @@ class ImmichConnector(SnapshotConnector[ImmichConfig]):
                     updated=_parse(person.get("updatedAt")),
                 )
 
+    def public_url_hint(self) -> str | None:
+        """Immich's "External domain" setting (Administration → Server settings)."""
+        try:
+            domain = self.http.get_json("/api/server/config").get("externalDomain")
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return None
+        return str(domain).rstrip("/") if domain else None
+
     def health(self) -> Health:
         # Uses only what indexing needs, so a key scoped to album.read + person.read works.
         try:

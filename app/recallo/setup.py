@@ -171,6 +171,7 @@ class CheckResult:
     ok: bool
     detail: str
     toml: str = ""
+    public_url: str | None = None  # the service's own public address, if it tells
 
 
 def check_connection(
@@ -197,15 +198,18 @@ def check_connection(
         )
         return CheckResult(False, f"Invalid settings: {problems}")
     connector = cls(config, transport=transport, retry=RetryPolicy(attempts=1))
+    hint: str | None = None
     try:
         health = connector.health()
+        if health.ok:
+            hint = connector.public_url_hint()
     except Exception as exc:  # a health check must never take the setup page down
         log.warning("health check crashed", exc_info=True)
         health = Health.failing(f"{type(exc).__name__}: {exc}")
     finally:
         connector.close()
     toml = _toml(type_name, source, config, given=set(options))
-    return CheckResult(health.ok, health.detail or "Connected.", toml)
+    return CheckResult(health.ok, health.detail or "Connected.", toml, hint)
 
 
 def _toml(type_name: str, source: str, config: Any, *, given: set[str]) -> str:

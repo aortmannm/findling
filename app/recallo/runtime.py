@@ -47,6 +47,19 @@ class Runtime:
     #: Sources that could not be set up (connector failed to load, bad settings).
     source_errors: dict[str, str] = field(default_factory=dict)
 
+    def public_link(self, source: str, url: str) -> str:
+        """``url`` as people open it: the source's ``public_url`` instead of its API address.
+
+        Applied when results leave the API, so a new public address needs no re-index.
+        """
+        connector = self.connectors.get(source)
+        config = connector.config if connector else None
+        internal = getattr(config, "url", None)
+        public = getattr(config, "public_url", None)
+        if internal and public and url.startswith(internal):
+            return str(public) + url[len(str(internal)) :]
+        return url
+
     def enabled(self, source: str) -> bool:
         return source not in self.state.disabled_sources()
 
