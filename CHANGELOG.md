@@ -39,9 +39,11 @@ All notable changes to this project are documented here. The format follows
   without a rebuild; `recallo connector new --local`, `connector test`, `connector
   reload`, `source enable|disable`, switches on the setup page. A connector that fails
   to load, or a source with bad settings, is reported and no longer stops Recallo.
-- First-start wizard, gated by a one-time setup code: no login (for a private network
-  or VPN), password, or password and two-factor codes with the QR code right in the
-  wizard. `recallo auth setup-code` and `recallo auth mode` for later changes.
+- First-start wizard: the first visitor chooses no login (for a private network or
+  VPN), password, or password and two-factor codes with the QR code right in the
+  wizard, and becomes admin (`auth.require_setup_code` asks for a code from the log
+  first). `recallo auth setup-code` and `recallo auth mode` for later changes and
+  recovery.
 - Accounts and a safe login for internet-facing instances: Argon2id passwords, a
   one-time setup code for the first admin, server-side sessions in an HttpOnly
   SameSite=Strict cookie (list and revoke per device), optional TOTP with recovery

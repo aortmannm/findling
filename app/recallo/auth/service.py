@@ -67,12 +67,15 @@ class Auth:
         return "accounts" if self.store.has_users() else None
 
     def setup_code(self) -> str | None:
-        """While Recallo is not set up: a fresh one-time code for the first-start wizard.
+        """While Recallo is not set up and ``require_setup_code`` is on: a fresh one-time
+        code for the first-start wizard, printed to the server log only."""
+        if self.mode is not None or not self.settings.require_setup_code:
+            return None
+        return self.new_setup_code()
 
-        It is printed to the server log only, so configuring Recallo needs access to
-        the server, not merely to the port.
-        """
-        return None if self.mode is not None else self.new_setup_code()
+    def may_configure_freely(self) -> bool:
+        """The first-start wizard needs no code: Recallo isn't set up and no code is asked for."""
+        return self.mode is None and not self.settings.require_setup_code
 
     def new_setup_code(self) -> str:
         """A one-time code that allows changing the access mode (``recallo auth setup-code``)."""

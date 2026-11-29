@@ -32,9 +32,11 @@ the smaller attack surface; the same login protects it there too.
 
 ### Access modes
 
-On first visit a wizard asks how Recallo is protected. It needs the one-time
-setup code that the server prints to its log, so reaching the port is not enough
-to claim or reconfigure an instance.
+On first visit a wizard asks how Recallo is protected. Like Immich or Nextcloud,
+**the first visitor of a fresh instance makes that choice and becomes its admin**,
+so finish setup right after you start Recallo, before its port is reachable by
+anyone else. Afterwards the wizard is closed. To make the first visit need a
+one-time code from the server log, set `auth.require_setup_code = true`.
 
 1. **Password and two-factor codes**: recommended whenever Recallo is reachable
    from the internet.
@@ -45,8 +47,9 @@ to claim or reconfigure an instance.
    limit it to some networks anyway, set `auth.open_networks` (CIDR list; private
    ranges are listed in `recallo.auth.settings.PRIVATE_NETWORKS`).
 
-Changing the mode later needs a fresh setup code (`recallo auth setup-code` on
-the server) or, in accounts mode, a signed-in admin's password and code.
+Changing the mode later needs, in accounts mode, a signed-in admin's password
+(and two-factor code); without login, a setup code from the server
+(`recallo auth setup-code`), which also serves for recovery.
 `recallo auth mode accounts|open` and `auth.mode` in the config set it directly
 for headless setups; a mode fixed in the config can't be changed in the web app.
 

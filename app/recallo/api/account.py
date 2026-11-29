@@ -21,6 +21,7 @@ class StateOut(BaseModel):
     mode_fixed: bool = Field(description="Set in the configuration; the wizard can't change it.")
     needs_https: bool
     private_network: bool = Field(description="Whether this client may use no-login mode.")
+    setup_code_required: bool = Field(description="The wizard needs the code from the log.")
 
 
 class LoginIn(BaseModel):
@@ -190,6 +191,7 @@ def state(request: Request) -> StateOut:
         mode_fixed=auth.settings.mode is not None,
         needs_https=insecure,
         private_network=auth.in_open_networks(client.address),
+        setup_code_required=auth.mode is None and auth.settings.require_setup_code,
     )
 
 
@@ -203,9 +205,17 @@ def configure(request: Request, response: Response, body: ConfigureIn) -> StateO
     """
     auth = _auth(request)
     client = _client(request)
-    allowed = auth.check_setup_code(body.code) if body.code else _admin_confirms(request, body)
+    if auth.may_configure_freely():
+        allowed = True  # the first visitor sets Recallo up, as in Immich
+    elif body.code:
+        allowed = auth.check_setup_code(body.code)
+    else:
+        allowed = _admin_confirms(request, body)
     if not allowed:
-        raise HTTPException(403, "Enter the setup code from the server log (or sign in as admin).")
+        raise HTTPException(
+            403,
+            "Sign in as admin, or use a setup code: `recallo auth setup-code` on the server.",
+        )
     if body.mode == "open" and not auth.in_open_networks(client.address):
         raise HTTPException(
             400, "No-login mode answers private networks only, and you are not on one."

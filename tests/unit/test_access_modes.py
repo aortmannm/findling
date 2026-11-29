@@ -40,9 +40,21 @@ def test_nothing_works_before_the_wizard(home: TestClient) -> None:
     assert home.get("/api/v1/search", params={"q": "x"}).status_code == 401
 
 
-def test_the_wizard_needs_the_setup_code(runtime: Runtime, home: TestClient) -> None:
+def test_the_first_visitor_sets_up_recallo_then_the_wizard_closes(home: TestClient) -> None:
+    """Like Immich: no code on a fresh instance; afterwards changes need an admin or a code."""
+    assert home.get("/api/v1/auth/state").json()["setup_code_required"] is False
+    assert configure(home, mode="accounts", username="anna", password=ADMIN_PASSWORD) == 200
+    home.cookies.clear()
+    assert configure(home, mode="open") == 403
+    assert configure(home, mode="accounts", username="mallory", password=ADMIN_PASSWORD) == 403
+
+
+def test_a_setup_code_can_be_required_for_the_wizard(runtime: Runtime, home: TestClient) -> None:
+    runtime.auth.settings.require_setup_code = True
     code = runtime.auth.setup_code()
     assert code
+    assert home.get("/api/v1/auth/state").json()["setup_code_required"] is True
+    assert configure(home, mode="open") == 403
     assert configure(home, mode="open", code="guessed") == 403
     assert configure(home, mode="open", code=code) == 200
     assert configure(home, mode="accounts", code=code) == 403, "a code works once"
@@ -50,9 +62,7 @@ def test_the_wizard_needs_the_setup_code(runtime: Runtime, home: TestClient) -> 
 
 def test_no_login_mode_serves_everyone_who_reaches_it(runtime: Runtime, home: TestClient) -> None:
     """The owner's choice: no network limit unless auth.open_networks sets one."""
-    code = runtime.auth.setup_code()
-    assert code
-    assert configure(home, mode="open", code=code) == 200
+    assert configure(home, mode="open") == 200
     assert home.get("/api/v1/search", params={"q": "x"}).status_code == 200
     assert home.get("/api/v1/connectors").status_code == 200
     with client_at(runtime, PUBLIC) as anyone:
@@ -63,9 +73,7 @@ def test_no_login_mode_serves_everyone_who_reaches_it(runtime: Runtime, home: Te
 def test_no_login_mode_can_be_limited_to_private_networks(
     runtime: Runtime, home: TestClient
 ) -> None:
-    code = runtime.auth.setup_code()
-    assert code
-    configure(home, mode="open", code=code)
+    configure(home, mode="open")
     runtime.auth.settings.open_networks = list(PRIVATE_NETWORKS)
     assert home.get("/api/v1/status").status_code == 200
     with client_at(runtime, TAILNET) as tailnet:
@@ -84,9 +92,7 @@ def test_no_login_mode_can_be_limited_to_private_networks(
 def test_changing_the_mode_without_login_needs_a_new_setup_code(
     runtime: Runtime, home: TestClient
 ) -> None:
-    first = runtime.auth.setup_code()
-    assert first
-    configure(home, mode="open", code=first)
+    configure(home, mode="open")
     assert configure(home, mode="accounts", username="anna", password=ADMIN_PASSWORD) == 403
     fresh = runtime.auth.new_setup_code()  # `recallo auth setup-code` on the server
     assert (
@@ -98,12 +104,8 @@ def test_changing_the_mode_without_login_needs_a_new_setup_code(
 
 
 def test_password_paths_create_the_admin_and_sign_in(runtime: Runtime, home: TestClient) -> None:
-    code = runtime.auth.setup_code()
-    assert code
-    assert configure(home, mode="accounts", code=code, username="anna", password="short") == 400
-    assert (
-        configure(home, mode="accounts", code=code, username="anna", password=ADMIN_PASSWORD) == 200
-    )
+    assert configure(home, mode="accounts", username="anna", password="short") == 400
+    assert configure(home, mode="accounts", username="anna", password=ADMIN_PASSWORD) == 200
     me = home.get("/api/v1/auth/me").json()
     assert (me["username"], me["role"]) == ("anna", "admin")
     assert home.post("/api/v1/auth/totp/start").status_code == 200, "2FA can be set up next"
