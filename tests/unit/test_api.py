@@ -25,6 +25,7 @@ def test_status_reports_each_source(client: TestClient, runtime: Runtime) -> Non
         {
             "name": "notes",
             "type": "list",
+            "saved": False,
             "enabled": True,
             "error": None,
             "has_originals": False,
