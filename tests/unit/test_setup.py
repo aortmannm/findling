@@ -1,12 +1,20 @@
 from typing import Any
 
 import httpx
+import pytest
 
 from recallo.connectors.homeassistant import HomeAssistantConnector
 from recallo.connectors.immich import ImmichConnector
 from recallo.connectors.paperless import PaperlessConnector
 from recallo.sdk import Connector
-from recallo.setup import check_connection, describe, discover
+from recallo.setup import (
+    ScanError,
+    check_connection,
+    describe,
+    discover,
+    expand_hosts,
+    suggested_network,
+)
 from tests.fakes.homeassistant import FakeHomeAssistant
 from tests.fakes.immich import FakeImmich
 from tests.fakes.paperless import TOKEN, FakePaperless
@@ -87,3 +95,42 @@ def test_a_wrong_token_and_invalid_settings_are_explained() -> None:
     invalid = check_connection("paperless", "paperless", {"token": "x"}, types=TYPES)
     assert not invalid.ok
     assert "url: Field required" in invalid.detail
+
+
+def test_networks_expand_to_hosts_with_limits() -> None:
+    assert expand_hosts(["192.0.2.0/30", "nas.example"]) == [
+        "192.0.2.1",
+        "192.0.2.2",
+        "nas.example",
+    ]
+    assert len(expand_hosts(["10.1.0.0/22"])) == 1022  # privacy:allow - example range
+    with pytest.raises(ScanError, match="too large"):
+        expand_hosts(["10.0.0.0/16"])  # privacy:allow - example range
+    with pytest.raises(ScanError, match="not a private network"):
+        expand_hosts(["8.8.8.0/24"])
+    with pytest.raises(ScanError, match="not a network"):
+        expand_hosts(["192.0.2.0/33"])
+
+
+def test_only_open_ports_are_probed_over_http() -> None:
+    probed: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        probed.append(f"{request.url.host}:{request.url.port}")
+        return FakeImmich().transport.handle_request(request)
+
+    found = discover(
+        ["192.0.2.0/30"],
+        types=TYPES,
+        transport=httpx.MockTransport(handler),
+        port_open=lambda host, port, timeout: (host, port) == ("192.0.2.2", 2283),
+    )
+    assert [(f.type, f.url) for f in found] == [("immich", "http://192.0.2.2:2283")]
+    assert set(probed) == {"192.0.2.2:2283"}
+    assert not any("Authorization" in h or "x-api-key" in h for h in probed)
+
+
+def test_the_suggested_network_is_the_admins_own_private_slash_24() -> None:
+    assert suggested_network("192.0.2.77") == "192.0.2.0/24"
+    assert suggested_network("8.8.8.8") is None
+    assert suggested_network("127.0.0.1") is None

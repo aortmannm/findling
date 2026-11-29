@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from recallo import __version__, setup
 from recallo.answer.base import Passage
 from recallo.api import account
-from recallo.api.auth import guard, inline_script_hashes, security_headers
+from recallo.api.auth import Client, guard, inline_script_hashes, security_headers
 from recallo.embed.builtin import BuiltinEmbedder
 from recallo.errors import RecalloError
 from recallo.index.base import SearchQuery
@@ -109,6 +109,10 @@ class CheckOut(BaseModel):
 
 class DiscoverIn(BaseModel):
     hosts: list[str] = Field(default_factory=list, max_length=64)
+
+
+class SuggestionOut(BaseModel):
+    network: str | None
 
 
 class FoundOut(BaseModel):
@@ -479,15 +483,24 @@ def create_app(
         )
         return CheckOut(ok=result.ok, detail=result.detail, toml=result.toml)
 
+    @app.get("/api/v1/discover/suggestion")
+    def discover_suggestion(request: Request) -> SuggestionOut:
+        """A network to scan: the /24 of the admin's own device, if it is a private one."""
+        setup_allowed(request)
+        client: Client = request.state.client
+        return SuggestionOut(network=setup.suggested_network(client.address))
+
     @app.post("/api/v1/discover")
     def discover(request: Request, body: DiscoverIn) -> list[FoundOut]:
-        """Probe the configured (and given) hosts for services Recallo can connect."""
+        """Look for known services on hosts and private networks (CIDR, at most 1024
+        addresses). Read-only, sends no credentials; one scan at a time."""
         setup_allowed(request)
         hosts = [*runtime_of(request).settings.discovery_hosts, *body.hosts]
-        return [
-            FoundOut(type=f.type, url=f.url)
-            for f in setup.discover(dict.fromkeys(hosts), types=runtime_of(request).registry.types)
-        ]
+        try:
+            found = setup.discover(hosts, types=runtime_of(request).registry.types)
+        except setup.ScanError as exc:
+            raise HTTPException(429 if "already running" in str(exc) else 400, str(exc)) from None
+        return [FoundOut(type=f.type, url=f.url) for f in found]
 
     if web_dir is not None and (web_dir / "index.html").is_file():
         app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")

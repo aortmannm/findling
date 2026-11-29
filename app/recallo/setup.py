@@ -5,10 +5,13 @@ Nothing here writes configuration. The page tests settings and hands back the
 """
 
 import inspect
+import ipaddress
 import json
 import logging
 import re
-from collections.abc import Iterable, Mapping
+import socket
+import threading
+from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
@@ -56,36 +59,111 @@ def describe(types: Mapping[str, AnyConnector] | None = None) -> list[ConnectorI
     return out
 
 
+MAX_SCAN_ADDRESSES = 1024  # a /22 at most: home networks, not the internet
+_SCAN_LOCK = threading.Lock()
+
+
+class ScanError(ValueError):
+    """The scan can't run as asked; the message says why."""
+
+
+def expand_hosts(entries: Iterable[str]) -> list[str]:
+    """Hosts and networks (``192.0.2.0/24``) to a list of hosts, refusing large ranges.
+
+    Only private, loopback and link-local networks may be given as ranges, so the
+    scan can't be pointed at other people's networks.
+    """
+    hosts: list[str] = []
+    for entry in (e.strip() for e in entries):
+        if not entry:
+            continue
+        if "/" not in entry:
+            hosts.append(entry)
+            continue
+        try:
+            network = ipaddress.ip_network(entry, strict=False)
+        except ValueError:
+            raise ScanError(f"{entry!r} is not a network like 192.0.2.0/24") from None
+        if not (network.is_private or network.is_loopback or network.is_link_local):
+            raise ScanError(f"{entry} is not a private network; Recallo scans only those")
+        if network.num_addresses > MAX_SCAN_ADDRESSES:
+            raise ScanError(f"{entry} is too large; scan at most {MAX_SCAN_ADDRESSES} addresses")
+        hosts.extend(str(h) for h in (network.hosts() if network.num_addresses > 2 else network))
+        if len(hosts) > MAX_SCAN_ADDRESSES:
+            raise ScanError(f"scan at most {MAX_SCAN_ADDRESSES} addresses at once")
+    return list(dict.fromkeys(hosts))
+
+
+def suggested_network(address: str) -> str | None:
+    """The /24 around a private address, e.g. the admin's own device; None otherwise."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return None
+    if ip.version != 4 or not ip.is_private or ip.is_loopback:
+        return None
+    return str(ipaddress.ip_network(f"{ip}/24", strict=False))
+
+
+def _port_open(host: str, port: int, timeout: float) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
 def discover(
     hosts: Iterable[str],
     *,
     types: Mapping[str, AnyConnector] | None = None,
     transport: httpx.BaseTransport | None = None,
     timeout: float = 2.0,
+    port_open: Callable[[str, int, float], bool] | None = None,
 ) -> list[Found]:
-    """Probe each host on each connector's default ports; no credentials are sent."""
-    candidates = [
-        (name, cls, f"{scheme}://{host}:{port}")
-        for host in hosts
-        for name, cls in (types or connector_types()).items()
-        for port in cls.default_ports
-        for scheme in (("https",) if port == 443 else ("http",))
-    ]
+    """Look for known services on hosts and private networks. Read-only and anonymous:
+    a quick TCP check per port first, then each connector's ``detect()`` without
+    credentials on the open ones. One scan runs at a time.
+    """
+    known = types or connector_types()
+    targets = expand_hosts(hosts)
+    ports = sorted({p for cls in known.values() for p in cls.default_ports})
+    check = port_open or (_port_open if transport is None else (lambda h, p, t: True))
+    if not _SCAN_LOCK.acquire(blocking=False):
+        raise ScanError("a scan is already running; wait for it to finish")
+    try:
+        with ThreadPoolExecutor(max_workers=64) as pool:
+            pairs = [(h, p) for h in targets for p in ports]
+            reachable = pool.map(lambda hp: check(hp[0], hp[1], 0.5), pairs)
+            open_pairs = {pair for pair, ok in zip(pairs, reachable, strict=True) if ok}
+        candidates = [
+            (name, cls, f"{'https' if port == 443 else 'http'}://{host}:{port}")
+            for host in targets
+            for name, cls in known.items()
+            for port in cls.default_ports
+            if (host, port) in open_pairs
+        ]
 
-    def probe(candidate: tuple[str, AnyConnector, str]) -> Found | None:
-        name, cls, url = candidate
-        client = HttpClient(
-            url, timeout=timeout, retry=RetryPolicy(attempts=1), transport=transport, verify=False
-        )
-        try:
-            return Found(name, url) if cls.detect(client) else None
-        except (httpx.HTTPError, ValueError, AttributeError):
-            return None
-        finally:
-            client.close()
+        def probe(candidate: tuple[str, AnyConnector, str]) -> Found | None:
+            name, cls, url = candidate
+            client = HttpClient(
+                url,
+                timeout=timeout,
+                retry=RetryPolicy(attempts=1),
+                transport=transport,
+                verify=False,
+            )
+            try:
+                return Found(name, url) if cls.detect(client) else None
+            except (httpx.HTTPError, ValueError, AttributeError, KeyError, TypeError):
+                return None
+            finally:
+                client.close()
 
-    with ThreadPoolExecutor(max_workers=16) as pool:
-        return [found for found in pool.map(probe, candidates) if found]
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            return [found for found in pool.map(probe, candidates) if found]
+    finally:
+        _SCAN_LOCK.release()
 
 
 @dataclass(frozen=True, slots=True)

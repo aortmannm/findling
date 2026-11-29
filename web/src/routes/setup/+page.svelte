@@ -57,6 +57,7 @@ async function reload(): Promise<void> {
 }
 let hosts = $state("");
 let found = $state<Found[] | null>(null);
+let scanError = $state("");
 let searching = $state(false);
 let chosen = $state("");
 let source = $state("");
@@ -75,6 +76,8 @@ onMount(async () => {
   ]);
   if (typesResponse.ok) types = await typesResponse.json();
   if (statusResponse.ok) useStatus(await statusResponse.json());
+  const suggestion = await apiFetch("/api/v1/discover/suggestion");
+  if (suggestion.ok) hosts = ((await suggestion.json()) as { network: string | null }).network ?? "";
   access = await (await fetch("/api/v1/auth/state")).json();
   if (access) accessForm.mode = access.mode === "open" ? "accounts" : "open";
 });
@@ -100,7 +103,12 @@ async function discover(): Promise<void> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ hosts: list }),
   });
-  found = response.ok ? await response.json() : [];
+  scanError = "";
+  if (response.ok) found = await response.json();
+  else {
+    found = null;
+    scanError = ((await response.json()) as { detail: string }).detail;
+  }
   searching = false;
 }
 
@@ -246,11 +254,15 @@ async function copy(text: string): Promise<void> {
 
   <section>
     <h2>Find services</h2>
-    <p class="note">Recallo looks for known services on these hosts, without logging in.</p>
+    <p class="note">
+      Recallo checks these hosts or private networks for services it can connect. It only
+      looks: it sends no passwords and changes nothing. A whole network takes up to a minute.
+    </p>
     <div class="row">
-      <input bind:value={hosts} placeholder="192.0.2.10, nas.example" aria-label="Hosts" />
-      <button onclick={discover} disabled={searching}>{searching ? "Looking…" : "Look"}</button>
+      <input bind:value={hosts} placeholder="192.0.2.0/24, nas.example" aria-label="Hosts or networks" />
+      <button onclick={discover} disabled={searching}>{searching ? "Scanning…" : "Scan"}</button>
     </div>
+    {#if scanError}<p class="bad">{scanError}</p>{/if}
     {#if found}
       {#if found.length === 0}
         <p class="note">Nothing found.</p>

@@ -142,9 +142,13 @@ Steps:
 ## Discovery ("auto-connect")
 
 Every service needs its own token, so connecting can't be fully automatic. The
-plan is a setup page that:
+setup page does the rest:
 
-1. probes a list of hosts (or reads Homepage's `services.yaml`) for known
-   services by their health/version endpoints,
-2. shows what it found,
-3. asks for a token per service and tests it with `health()`.
+1. **Scan** hosts or a private network (pre-filled with the /24 of the admin's
+   own device, at most 1024 addresses). A quick TCP check per port comes first;
+   on open ports each connector's optional `detect()` recognises its service
+   from an anonymous request (`default_ports` says where to look). No
+   credentials are sent and nothing is changed. One scan runs at a time.
+2. Found services get a **Set up** button with the URL filled in.
+3. A token is **tested** with the connector's `health()`, and the page shows the
+   `recallo.toml` section to paste.
