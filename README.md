@@ -101,6 +101,11 @@ uv run recallo connector new <name>       # start a connector (see docs/CONNECTO
 cd web && npm ci && npm run dev           # web app on :5173, talks to the API on :8080
 ```
 
+## Contributing and security
+
+Connectors are the best way to help; see [CONTRIBUTING.md](CONTRIBUTING.md).
+Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
