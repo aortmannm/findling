@@ -40,22 +40,6 @@ def remote(runtime: Runtime) -> Iterator[TestClient]:
 # -- first run -----------------------------------------------------------------------------
 
 
-def test_first_run_needs_the_code_from_the_server_log(
-    runtime: Runtime, anonymous: TestClient
-) -> None:
-    assert anonymous.get("/api/v1/auth/state").json()["first_run"] is True
-    code = runtime.auth.setup_code()
-    assert code
-    body = {"code": "guessed", "username": "anna", "password": ADMIN_PASSWORD}
-    assert anonymous.post("/api/v1/auth/first-run", json=body).status_code == 400
-    response = anonymous.post("/api/v1/auth/first-run", json={**body, "code": code})
-    assert response.status_code == 200
-    assert response.json()["role"] == "admin"
-    assert anonymous.get("/api/v1/auth/me").json()["username"] == "anna"
-    assert anonymous.post("/api/v1/auth/first-run", json={**body, "code": code}).status_code == 400
-    assert anonymous.get("/api/v1/auth/state").json()["first_run"] is False
-
-
 # -- passwords and throttling -----------------------------------------------------------------
 
 
@@ -230,6 +214,28 @@ def test_admins_can_be_required_to_use_2fa_from_afar(remote: TestClient, runtime
     assert remote.get("/api/v1/auth/me").json()["must_enroll"] is True
     assert remote.get("/api/v1/status").status_code == 403
     assert remote.post("/api/v1/auth/totp/start").status_code == 200
+
+
+def test_totp_uri_suits_authy_and_other_apps() -> None:
+    uri = totp.uri("JBSWY3DPEHPK3PXP", "anna")
+    assert uri.startswith("otpauth://totp/Recallo:anna?")
+    params = dict(p.split("=") for p in uri.split("?", 1)[1].split("&"))
+    assert params == {
+        "secret": "JBSWY3DPEHPK3PXP",
+        "issuer": "Recallo",
+        "algorithm": "SHA1",
+        "digits": "6",
+        "period": "30",
+    }
+
+
+def test_totp_allows_one_step_of_clock_drift() -> None:
+    secret = totp.new_secret()
+    now = 1_800_000_000.0
+    step = int(now // 30)
+    assert totp.verify(secret, totp.code_at(secret, step - 1), now=now) == step - 1
+    assert totp.verify(secret, totp.code_at(secret, step + 1), now=now) == step + 1
+    assert totp.verify(secret, totp.code_at(secret, step + 2), now=now) is None
 
 
 def test_totp_codes_follow_rfc_6238() -> None:

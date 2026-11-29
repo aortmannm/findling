@@ -9,7 +9,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   const headers = new Headers(init.headers);
   headers.set(CSRF_HEADER, "1");
   const response = await fetch(path, { ...init, headers, credentials: "same-origin" });
-  if (response.status === 401 && !path.startsWith("/api/v1/auth/login")) {
+  if (response.status === 401 && !path.startsWith("/api/v1/auth/")) {
     const next = encodeURIComponent(location.pathname + location.search);
     location.assign(`/login/?next=${next}`);
   }
@@ -39,6 +39,7 @@ export interface Me {
   role: "admin" | "user";
   totp_enabled: boolean;
   must_enroll: boolean;
+  via: "session" | "token" | "open";
 }
 
 export async function me(): Promise<Me | null> {

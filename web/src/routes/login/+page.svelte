@@ -12,10 +12,11 @@ let needsHttps = $state(false);
 
 onMount(async () => {
   const state = (await (await fetch("/api/v1/auth/state")).json()) as {
-    first_run: boolean;
+    mode: "accounts" | "open" | null;
     needs_https: boolean;
   };
-  if (state.first_run) location.assign("/welcome/");
+  if (state.mode === null) location.assign("/welcome/");
+  if (state.mode === "open") location.assign("/");
   needsHttps = state.needs_https;
 });
 

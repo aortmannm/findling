@@ -1,6 +1,7 @@
 """Time-based one-time passwords (RFC 6238): SHA-1, 6 digits, 30-second steps.
 
-These are the parameters every authenticator app supports.
+These are the parameters every authenticator app supports, including Authy, which
+ignores any others; Google Authenticator, Aegis and 2FAS work too.
 """
 
 import base64
@@ -46,8 +47,11 @@ def verify(
 
 def uri(secret: str, account: str, issuer: str = "Recallo") -> str:
     """The otpauth:// link an authenticator app reads from a QR code."""
-    label = quote(f"{issuer}:{account}")
-    return f"otpauth://totp/{label}?secret={secret}&issuer={quote(issuer)}&digits={DIGITS}&period={STEP}"
+    label = quote(f"{issuer}:{account}", safe=":")
+    return (
+        f"otpauth://totp/{label}?secret={secret}&issuer={quote(issuer)}"
+        f"&algorithm=SHA1&digits={DIGITS}&period={STEP}"
+    )
 
 
 def recovery_codes(count: int = 10) -> list[str]:

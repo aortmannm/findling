@@ -35,6 +35,9 @@ All notable changes to this project are documented here. The format follows
   on the phone and open without a connection.
 - "Ask": `/api/v1/ask` streams an answer from a local chat model (Ollama) that cites
   the items it used; the web app links each citation.
+- First-start wizard, gated by a one-time setup code: no login (for a private network
+  or VPN), password, or password and two-factor codes with the QR code right in the
+  wizard. `recallo auth setup-code` and `recallo auth mode` for later changes.
 - Accounts and a safe login for internet-facing instances: Argon2id passwords, a
   one-time setup code for the first admin, server-side sessions in an HttpOnly
   SameSite=Strict cookie (list and revoke per device), optional TOTP with recovery

@@ -30,18 +30,38 @@ is built as an internet-facing application.
 A VPN (WireGuard, Tailscale) keeps the instance off the internet entirely and is
 the smaller attack surface; the same login protects it there too.
 
+### Access modes
+
+On first visit a wizard asks how Recallo is protected. It needs the one-time
+setup code that the server prints to its log, so reaching the port is not enough
+to claim or reconfigure an instance.
+
+1. **Password and two-factor codes**: recommended whenever Recallo is reachable
+   from the internet.
+2. **Password.**
+3. **No login**, for a private network or VPN. Anyone who can reach Recallo then
+   sees everything and may change its settings, including connecting services and
+   probing hosts. This is the owner's choice; Recallo doesn't second-guess it. To
+   limit it to some networks anyway, set `auth.open_networks` (CIDR list; private
+   ranges are listed in `recallo.auth.settings.PRIVATE_NETWORKS`).
+
+Changing the mode later needs a fresh setup code (`recallo auth setup-code` on
+the server) or, in accounts mode, a signed-in admin's password and code.
+`recallo auth mode accounts|open` and `auth.mode` in the config set it directly
+for headless setups; a mode fixed in the config can't be changed in the web app.
+
 ### Sign-in
 
-- **Accounts** have Argon2id password hashes. There is no default password: the
-  first admin is created with a one-time code that the server prints to its log,
-  so reaching the port is not enough to claim the instance.
+- **Accounts** have Argon2id password hashes. There is no default password.
   `recallo user add|list|password|reset-2fa` manages accounts on the server.
 - **Sessions** are random 256-bit ids in a cookie that is `HttpOnly`,
   `SameSite=Strict` and, over HTTPS, `Secure` with the `__Host-` prefix. The
   server stores only their SHA-256. A session ends after 30 days without use, after
   a year in any case, on sign-out, or when revoked from the account page's device
   list. Changing the password signs out all other devices.
-- **Two-factor codes** (TOTP, any authenticator app) with ten single-use
+- **Two-factor codes** (TOTP: SHA-1, 6 digits, 30 seconds, so any authenticator
+  app works: Authy, Google Authenticator, Aegis, 2FAS, ...; one step of clock
+  drift is accepted) with ten single-use
   recovery codes. A code is accepted only once. An admin who lost their phone
   can be reset on the server with `recallo user reset-2fa <name>`.
 - **Brute force:** after 5 failed attempts for an account (20 for an address) each
@@ -54,10 +74,10 @@ the smaller attack surface; the same login protects it there too.
 
 ### Requests
 
-- **Default deny:** every `/api` path needs a session or a token with the right
-  scope. Public are only `GET /api/v1/health` (`{"status": "ok", "version": ...}`),
-  `GET /api/v1/auth/state` (whether the first admin exists), sign-in, the first-run
-  form, and `/api/v1/hooks/<source>`, which needs the source's own `webhook_secret`.
+- **Default deny:** in accounts mode, every `/api` path needs a session or a token
+  with the right scope. Public are only `GET /api/v1/health` (`{"status": "ok", "version": ...}`),
+  `GET /api/v1/auth/state` (the access mode), sign-in, the wizard
+  form (`auth/configure`, which needs the setup code), and `/api/v1/hooks/<source>`, which needs the source's own `webhook_secret`.
 - **Admins only:** connecting services, probing hosts, user management and the
   OpenAPI schema.
 - **CSRF:** requests that change something with the session cookie, and sign-in

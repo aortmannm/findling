@@ -149,6 +149,28 @@ def _user_reset_2fa(args: argparse.Namespace) -> int:
     return 0
 
 
+def _auth_setup_code(args: argparse.Namespace) -> int:
+    code = _auth_runtime().new_setup_code()
+    print(f"one-time setup code: {code}")
+    print("Enter it in the web app (Setup → Access) to change how Recallo is protected.")
+    return 0
+
+
+def _auth_mode(args: argparse.Namespace) -> int:
+    auth = _auth_runtime()
+    username = password = ""
+    if args.mode == "accounts" and not auth.store.has_users():
+        username = input("Admin user name: ")
+        password = getpass.getpass("Admin password: ")
+    result = auth.configure(args.mode, username=username, password=password)
+    if isinstance(result, str):
+        raise RecalloError(result)
+    print(f"access mode: {args.mode}" + (f"; created admin {result.username}" if result else ""))
+    if args.mode == "open":
+        print("Recallo now answers without login, but only clients in auth.open_networks.")
+    return 0
+
+
 def _connector_list(args: argparse.Namespace) -> int:
     from recallo.connectors.registry import connector_types
 
@@ -205,6 +227,17 @@ def _parser() -> argparse.ArgumentParser:
     reset = user.add_parser("reset-2fa", help="turn off two-factor codes (lost phone)")
     reset.add_argument("name")
     reset.set_defaults(func=_user_reset_2fa)
+    access = sub.add_parser("auth", help="access mode (run on the server)").add_subparsers(
+        required=True, metavar="action"
+    )
+    access.add_parser(
+        "setup-code", help="print a one-time code for changing the access mode in the web app"
+    ).set_defaults(func=_auth_setup_code)
+    mode = access.add_parser("mode", help="set the access mode directly")
+    mode.add_argument(
+        "mode", choices=["accounts", "open"], help="open = no login, private networks only"
+    )
+    mode.set_defaults(func=_auth_mode)
     return parser
 
 

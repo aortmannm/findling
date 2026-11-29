@@ -39,6 +39,18 @@ Traefik, nginx and others work the same way: terminate TLS, forward
   VPN already encrypts the traffic. The offline PWA needs HTTPS, though; browsers
   only run its service worker on HTTPS or localhost.
 
+## No login inside a VPN
+
+If only you can reach Recallo (a home network, a VPN), the first-start wizard
+also offers **no login**. Anyone who can reach the address then sees everything,
+so don't combine it with a public address. To keep it to private networks even
+if a port is opened by mistake, set in `config/recallo.toml`:
+
+```toml
+[auth]
+open_networks = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"]  # privacy:allow
+```
+
 ## Backups
 
 Back up `data/auth.sqlite` (accounts, two-factor secrets, API tokens) and your
