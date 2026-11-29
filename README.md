@@ -36,19 +36,20 @@ service it lives in. Searching for "fork settings" finds your note
 - **No secrets.** Password managers and other secret stores are never indexed,
   by design.
 
-## Planned connectors
+## Connectors
 
-| Service | What gets indexed |
-|---|---|
-| Paperless-ngx | Documents with OCR text, tags, correspondents |
-| Nextcloud | Files (PDF, Office, text), Notes, Calendar, Contacts, Deck |
-| Google Keep | Notes and lists (the one non-self-hosted source) |
-| Mealie | Recipes |
-| Home Assistant | Entities, areas, automations, scripts, to-do lists |
-| Immich | Albums, people and places; photo search delegated to Immich |
-| Dawarich | Visits and places |
-| Bambuddy | Print archive, 3D models |
-| Homepage | Your services themselves, as quick links |
+| Service | What gets indexed | Status |
+|---|---|---|
+| Paperless-ngx | Documents with OCR text, tags, correspondent, type | ready |
+| Nextcloud | Files (PDF, Office, text) by name and content | ready |
+| Mealie | Recipes with ingredients and steps | ready |
+| Home Assistant | Entities, areas, automations, scripts, scenes, to-do lists | ready |
+| Immich | Albums and people; photo search stays in Immich | ready |
+| Homepage | Your services and bookmarks, as quick links | ready |
+| Markdown folder | Runbooks and notes on disk | ready |
+| Dawarich | Visits and places | planned |
+| Bambuddy | Print archive, 3D models | planned |
+| Google Keep | Notes and lists | deferred, not in v1 |
 
 Adding a connector means writing one small Python class (about 50 lines for a simple service); the SDK handles HTTP, retries, cursors, extraction and indexing. See
 [docs/CONNECTORS.md](docs/CONNECTORS.md).

@@ -19,7 +19,8 @@
 
 ## M2 – Everything else
 - [x] `mealie`, `homeassistant`, `immich`, `homepage`, `markdown`
-- [ ] `keep`, `dawarich`, `bambuddy` (need access to the real service or its API docs first)
+- [ ] `dawarich`, `bambuddy` (need access to the real service or its API docs first)
+- Deferred, not planned for v1: `keep` (Google Keep has no official API; the unofficial one needs a Google master token)
 - [x] Setup page with discovery and token test
 - [x] Nightly reconcile for deletions (a daily full sync per source removes what is gone)
 - [ ] Relevance: hide weak semantic matches (hybrid scores are compressed; needs a rule calibrated on the benchmark)
