@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- The shared `RECALLO_ACCESS_TOKEN` from development builds: sign in with an account and
+  use per-user API tokens instead (see SECURITY.md).
+
 ### Added
 
 - Connector SDK (`recallo.sdk`): `Connector` base class, `Item`/`Delete`/`Checkpoint`,
@@ -30,8 +35,12 @@ All notable changes to this project are documented here. The format follows
   on the phone and open without a connection.
 - "Ask": `/api/v1/ask` streams an answer from a local chat model (Ollama) that cites
   the items it used; the web app links each citation.
-- Optional shared access token (`RECALLO_ACCESS_TOKEN`) for the whole API; the web app
-  asks for it once. A warning at start when Recallo listens beyond localhost without one.
+- Accounts and a safe login for internet-facing instances: Argon2id passwords, a
+  one-time setup code for the first admin, server-side sessions in an HttpOnly
+  SameSite=Strict cookie (list and revoke per device), optional TOTP with recovery
+  codes, scoped revocable API tokens, sign-in backoff per account and address, CSRF
+  protection, strict CSP and security headers, trusted reverse proxies.
+  `recallo user add|list|password|reset-2fa`. Sign-out wipes the offline copy.
 - Setup page (`/setup/`): find services on given hosts, test settings and tokens, copy
   the resulting `recallo.toml` section.
 - Web app (SvelteKit, static): one search box, results grouped by source, source

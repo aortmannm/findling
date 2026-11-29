@@ -9,32 +9,79 @@ they are ready, with credit if you want it.
 
 ## The security model
 
-Recallo holds a searchable copy of private data, so it is built to stay on your
-own network:
+Recallo holds a searchable copy of private data. Each owner decides whether
+their instance is reachable from the internet or only through a VPN, so Recallo
+is built as an internet-facing application.
 
-- **Not for the internet.** Recallo is meant for a LAN or a VPN such as
-  Tailscale. Don't expose its port publicly.
-- **Access token.** Set `RECALLO_ACCESS_TOKEN` as soon as anything but the host
-  itself can reach Recallo. Without it, anyone who reaches the port can search
-  everything. The setup API can be switched off with `setup_enabled = false`.
-  - Use a long random value: `openssl rand -hex 32`.
-  - Beyond localhost, reach Recallo only over HTTPS (for example a Tailscale
-    `*.ts.net` certificate). Over plain HTTP the token travels readable.
-  - The server compares it in constant time (`hmac.compare_digest`). Every
-    `/api/v1` call needs `Authorization: Bearer <token>`, except `health`,
-    `hooks/*` (own per-source secret) and `offline/model/*` (public model
-    weights).
-  - The web app keeps the token in the browser's `localStorage` (key
-    `recallo.token`, readable by scripts on Recallo's origin only) and sends it
-    as that header; it is not a cookie. Document text is never rendered as HTML
-    except the search highlights, which keeps other scripts off that origin.
-  - **Rotate it** by putting a new value into `.env` and restarting
-    (`docker compose up -d`). Every browser then asks for the new token once.
-- **Read-only connectors.** Connectors refuse write requests, and each should
-  use a dedicated read-only account. Tokens belong in `.env`, never in
-  `recallo.toml` or the repository.
-- **No secret stores.** There is no connector for password managers, by design.
-- **Webhooks** need a per-source `webhook_secret`.
-- **The phone copy** (offline bundle and kept files) is as sensitive as the
-  index. It is stored in the browser's storage for the Recallo origin and is not
-  encrypted at rest yet.
+### Checklist for an instance on the internet
+
+- [ ] Serve it over **HTTPS** only, through a reverse proxy with a real
+      certificate ([docs/DEPLOY.md](docs/DEPLOY.md)). Recallo refuses to sign in
+      over plain HTTP from other hosts.
+- [ ] Set `auth.trusted_proxies` to the proxy's address, so sign-in limits see
+      real client addresses and Recallo knows the connection is HTTPS.
+- [ ] Turn on **two-factor codes** for every account (account page), and set
+      `auth.require_2fa_for_admins = true`.
+- [ ] Use long passwords (Recallo requires at least 12 characters; a few random
+      words are easy to remember).
+- [ ] Back up `data/auth.sqlite` together with your config; it holds the accounts.
+- [ ] Keep the image up to date.
+
+A VPN (WireGuard, Tailscale) keeps the instance off the internet entirely and is
+the smaller attack surface; the same login protects it there too.
+
+### Sign-in
+
+- **Accounts** have Argon2id password hashes. There is no default password: the
+  first admin is created with a one-time code that the server prints to its log,
+  so reaching the port is not enough to claim the instance.
+  `recallo user add|list|password|reset-2fa` manages accounts on the server.
+- **Sessions** are random 256-bit ids in a cookie that is `HttpOnly`,
+  `SameSite=Strict` and, over HTTPS, `Secure` with the `__Host-` prefix. The
+  server stores only their SHA-256. A session ends after 30 days without use, after
+  a year in any case, on sign-out, or when revoked from the account page's device
+  list. Changing the password signs out all other devices.
+- **Two-factor codes** (TOTP, any authenticator app) with ten single-use
+  recovery codes. A code is accepted only once. An admin who lost their phone
+  can be reset on the server with `recallo user reset-2fa <name>`.
+- **Brute force:** after 5 failed attempts for an account (20 for an address) each
+  further failure doubles a wait, up to 15 minutes, answered with `429` and
+  `Retry-After`. Unknown users and wrong passwords give the same answer and take
+  the same time.
+- **API tokens** for scripts belong to a user, are shown once, stored hashed,
+  limited to scopes (`search`, `ask`, `offline`, `admin`) and revocable. They
+  can't manage accounts or create tokens.
+
+### Requests
+
+- **Default deny:** every `/api` path needs a session or a token with the right
+  scope. Public are only `GET /api/v1/health` (`{"status": "ok", "version": ...}`),
+  `GET /api/v1/auth/state` (whether the first admin exists), sign-in, the first-run
+  form, and `/api/v1/hooks/<source>`, which needs the source's own `webhook_secret`.
+- **Admins only:** connecting services, probing hosts, user management and the
+  OpenAPI schema.
+- **CSRF:** requests that change something with the session cookie, and sign-in
+  itself, must carry `X-Recallo-CSRF: 1` and, if the browser sends an `Origin`,
+  come from the same site. A foreign page can't set that header.
+- **Headers:** a strict Content-Security-Policy (only Recallo's own scripts, by
+  hash for the inline bootstrap; WebAssembly for the offline model), HSTS over
+  HTTPS, `X-Content-Type-Options: nosniff`, `frame-ancestors 'none'`,
+  `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on API answers.
+- **Proxies:** `X-Forwarded-For` and `X-Forwarded-Proto` count only from
+  addresses in `auth.trusted_proxies`.
+
+### Data
+
+- **Read-only connectors** refuse write requests; give each a dedicated
+  read-only account. Tokens belong in `.env`, never in `recallo.toml` or the
+  repository.
+- **No secret stores:** there is no connector for password managers, by design.
+- **The phone copy** (offline bundle and kept files) lives in the browser's
+  storage for Recallo's origin and is not encrypted at rest yet. Signing out
+  deletes it (`Clear-Site-Data` plus an explicit wipe).
+
+## Upgrading from the shared access token
+
+Earlier development versions protected the API with one `RECALLO_ACCESS_TOKEN`.
+It is gone: remove it from `.env`, create the admin with the setup code from the
+log, and create API tokens for scripts on the account page.

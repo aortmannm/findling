@@ -26,8 +26,11 @@ German on purpose (cross-language search is a core feature).
   will be added. Never index Vaultwarden/Bitwarden.
 - **Search path without an LLM.** `/api/search` may call the embedding model
   and the index, nothing else. Keep the p95 under 150 ms; measure, don't assume.
-- **Local only.** No cloud API as a requirement. Docs never suggest exposing the
-  server to the internet.
+- **Self-hosted, internet-ready.** No cloud API as a requirement. Each owner
+  decides whether their instance faces the internet or only a VPN, so design
+  every feature as internet-facing: authenticated by default, HTTPS beyond
+  localhost, no unauthenticated endpoint that leaks data, rate limits on
+  sign-in. Docs show HTTPS-proxy and VPN setups as equal options.
 - **Every hit has a deep link** that opens the item itself.
 ## Nothing private ever leaves this machine
 

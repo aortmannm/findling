@@ -1,6 +1,6 @@
 /** Client for the Recallo API (/api/v1). Types mirror the OpenAPI schema. */
 
-import { apiFetch } from "./token.svelte.ts";
+import { apiFetch } from "./http.ts";
 
 export interface Hit {
   source: string;

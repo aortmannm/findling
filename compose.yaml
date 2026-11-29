@@ -13,8 +13,8 @@ services:
     container_name: recallo
     restart: unless-stopped
     ports:
-      # Only this machine by default. Set PUBLISH_ADDRESS to a LAN or VPN address to
-      # reach it from other devices; never expose it to the internet.
+      # Only this machine by default: put a TLS reverse proxy in front for internet
+      # access, or set PUBLISH_ADDRESS to a VPN address (see docs/DEPLOY.md).
       - "${PUBLISH_ADDRESS:-127.0.0.1}:${PUBLISH_PORT:-8080}:8080"
     env_file:
       - path: .env

@@ -35,7 +35,8 @@
 - [x] `/api/ask`: top hits → local LLM via Ollama → answer with cited links
 
 ## Before going public
-- [x] Access control: one shared access token for the API (decided; accounts come with multi-user)
+- [x] Safe login for internet-facing instances: accounts, sessions, optional TOTP, scoped API tokens, brute-force backoff, CSRF, security headers
+- [ ] Re-enable CI (restore the push and pull_request triggers / enable the workflow) once the Actions billing/minutes issue is fixed
 - [x] No homelab details in tracked files (privacy guard green)
 - [x] README screenshots from fake data
 - [x] CONTRIBUTING.md, SECURITY.md, CI (workflows written; GitHub Actions has not run them yet)
