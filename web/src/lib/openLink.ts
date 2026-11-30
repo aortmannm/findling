@@ -2,13 +2,15 @@
  * How a result opens: never inside Recallo. On Android an installed web app would show
  * outside links in Chrome's in-app tab, so links go through intent URLs instead: to
  * the service's own app when it has one (with the web page as fallback), else to
- * Chrome. Elsewhere a new tab does the job. What a web page can't do: pick the
+ * Chrome. A service whose web app is installed (setting `web_app`) keeps its plain
+ * link, which Chrome passes to that app. Elsewhere a new tab does the job. What a web page can't do: pick the
  * user's default browser without naming one, or do any of this on iOS.
  */
 
 export interface AppLink {
   url: string;
-  android_package: string;
+  /** null: an installed web app, which opens its normal https links itself. */
+  android_package: string | null;
 }
 
 export interface Linkable {
@@ -33,7 +35,11 @@ const CHROME = "com.android.chrome";
 export function linkAttributes(item: Linkable, platform: Platform): LinkAttributes {
   const newTab: LinkAttributes = { href: item.url, target: "_blank", rel: "noopener" };
   if (!platform.android) return newTab;
-  if (item.app) return { href: intent(item.app.url, item.app.android_package, item.url) };
+  if (item.app?.android_package) {
+    return { href: intent(item.app.url, item.app.android_package, item.url) };
+  }
+  // Chrome hands a plain link to an installed web app whose scope covers it.
+  if (item.app) return newTab;
   if (platform.standalone && /^https?:\/\//.test(item.url)) {
     return { href: intent(item.url, CHROME, item.url) };
   }

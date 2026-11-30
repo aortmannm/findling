@@ -63,6 +63,8 @@ All notable changes to this project are documented here. The format follows
   app, other links go to Chrome instead of its in-app tab. Elsewhere: a new tab.
   Search hits carry an optional `app` (`url`, `android_package`); connectors opt in
   with `android_package` and `app_url()`.
+  A service whose web app is installed on the phone (setting `web_app`, e.g. Mealie)
+  keeps its plain link, so that app opens it.
 - Home Assistant entities link to their more-info dialog on the device page instead
   of the history page (picked up by the next sync; no re-index).
 - Offline: search no longer hangs without a connection. Offline, the server is

@@ -145,6 +145,24 @@ def test_links_point_to_the_public_url_without_reindexing(
     assert hit["app"] is None  # no app for this source
 
 
+def test_hits_of_a_service_with_an_installed_web_app_say_so(
+    client: TestClient, runtime: Runtime
+) -> None:
+    from recallo.connectors.homepage import HomepageConfig
+
+    connector = runtime.connectors["notes"]
+    assert isinstance(connector, ListConnector)
+    connector.put("a", "Federgabel Einstellungen")
+    runtime.engine.pipeline.prepare()
+    runtime.engine.sync("notes", connector)
+    connector.config = HomepageConfig(
+        url="http://list.example", public_url="https://list.example.com/", web_app=True
+    )
+    [hit] = client.get("/api/v1/search", params={"q": "federgabel"}).json()["hits"]
+    # The web app opens its own links: the plain link, no package to send it to.
+    assert hit["app"] == {"url": "https://list.example.com/a", "android_package": None}
+
+
 def test_hits_carry_the_app_link_of_sources_with_an_app(
     client: TestClient, runtime: Runtime, monkeypatch: pytest.MonkeyPatch
 ) -> None:

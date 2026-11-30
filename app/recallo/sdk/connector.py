@@ -41,6 +41,11 @@ class HttpConnectorConfig(ConnectorConfig):
         description="Address people use to open the service, e.g. https://photos.example.com, "
         "if it differs from url. Links in results point there; changing it needs no re-index.",
     )
+    web_app: bool = Field(
+        False,
+        description="The service's web app is installed on your phone and opens its links. "
+        "Results then open there instead of the browser.",
+    )
 
     @field_validator("public_url")
     @classmethod
