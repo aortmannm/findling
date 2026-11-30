@@ -7,6 +7,7 @@ import { percentDone } from "../progress.ts";
 import Icon, { type IconName } from "./Icon.svelte";
 import Logo from "./Logo.svelte";
 import OfflineStatus from "./OfflineStatus.svelte";
+import ThemeToggle from "./ThemeToggle.svelte";
 
 let { children }: { children: Snippet } = $props();
 
@@ -82,6 +83,7 @@ function current(href: string): boolean {
         </a>
       {/each}
     </nav>
+    <div class="tools"><ThemeToggle /></div>
     <div class="foot">
       {#if syncLine}
         <a class="syncing num" href={app.isAdmin ? "/setup/" : undefined}>
@@ -94,7 +96,10 @@ function current(href: string): boolean {
 
   <header class="topbar">
     <a href="/" aria-label="Recallo, search"><Logo size={26} /></a>
-    <a href="/account/" class="avatar" aria-label="Account">{initials || "?"}</a>
+    <span class="top-actions">
+      <ThemeToggle />
+      <a href="/account/" class="avatar" aria-label="Account">{initials || "?"}</a>
+    </span>
   </header>
 
   <main class="content">
@@ -135,6 +140,14 @@ function current(href: string): boolean {
   }
   .topbar a:hover {
     text-decoration: none;
+  }
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+  .tools {
+    display: none;
   }
   .avatar {
     display: grid;
@@ -243,6 +256,12 @@ function current(href: string): boolean {
     .foot {
       display: none;
     }
+    .tools {
+      display: flex;
+      justify-content: center;
+      margin-top: auto;
+      padding-top: var(--sp-3);
+    }
     .content {
       padding: var(--sp-8) var(--sp-6) var(--sp-12);
     }
@@ -282,9 +301,12 @@ function current(href: string): boolean {
       font-size: var(--t-xs);
       font-weight: 500;
     }
+    .tools {
+      justify-content: flex-start;
+      padding: var(--sp-3) var(--sp-1);
+    }
     .foot {
       display: block;
-      margin-top: auto;
       padding: var(--sp-4) var(--sp-3) 0;
       border-top: 1px solid var(--line);
     }

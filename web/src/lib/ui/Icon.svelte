@@ -17,6 +17,9 @@ const PATHS = {
   more: "M12 6h.01M12 12h.01M12 18h.01",
   lock: "M6 11h12v9H6zM8 11V7a4 4 0 0 1 8 0v4",
   unlock: "M6 11h12v9H6zM8 11V7a4 4 0 0 1 7.6-1.8",
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+  moon: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z",
+  monitor: "M3 5h18v11H3zM8 20h8M12 16v4",
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -13,6 +13,7 @@ import Notice from "#lib/ui/Notice.svelte";
 import Page from "#lib/ui/Page.svelte";
 import Select from "#lib/ui/Select.svelte";
 import Switch from "#lib/ui/Switch.svelte";
+import ThemePicker from "#lib/ui/ThemePicker.svelte";
 
 interface Session {
   id: string;
@@ -347,6 +348,10 @@ async function deleteUser(user: User): Promise<void> {
         </Card>
       {/if}
     {/if}
+
+    <Card title="Appearance" description="Saved in this browser only.">
+      <ThemePicker />
+    </Card>
 
     <Card title="Sign out" description="Signing out also removes the offline copy from this device.">
       <div><Button variant="secondary" onclick={() => signOut()}>Sign out</Button></div>

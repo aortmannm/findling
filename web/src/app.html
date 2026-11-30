@@ -9,6 +9,20 @@
     <link rel="apple-touch-icon" href="%sveltekit.assets%/icon-192.png" />
     <meta name="theme-color" content="#f6f8f9" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0c1316" media="(prefers-color-scheme: dark)" />
+    <!-- The stored theme, before the first paint (no flash). Mirrors lib/theme.svelte.ts;
+         the server allows this script by its hash (see api/auth.py). -->
+    <script>
+      try {
+        var theme = localStorage.getItem("recallo.theme");
+        if (theme === "light" || theme === "dark") {
+          document.documentElement.dataset.theme = theme;
+          var bar = theme === "dark" ? "#0c1316" : "#f6f8f9";
+          document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+            m.content = bar;
+          });
+        }
+      } catch (e) {}
+    </script>
     <title>Recallo</title>
     %sveltekit.head%
   </head>

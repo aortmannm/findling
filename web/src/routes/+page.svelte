@@ -122,13 +122,11 @@ function openFirst(event: KeyboardEvent): void {
   if (event.key === "Enter" && first) window.open(first.url, "_blank", "noopener");
 }
 
-/** "Paperless · PDF · Invoice · 27 Aug 2026", without the parts that are missing. */
+/** "Paperless · PDF · Invoice", without the parts that are missing; the date follows. */
 function meta(hit: Hit): string {
   // Servers before type labels sent only `kind`.
   const type = hit.type_label ?? displayType(hit.kind, hit.title).label;
-  return [app.label(hit.source), type, hit.doc_type, formatDate(hit.updated)]
-    .filter(Boolean)
-    .join(" · ");
+  return [app.label(hit.source), type, hit.doc_type].filter(Boolean).join(" · ");
 }
 
 onMount(() => {
@@ -267,6 +265,7 @@ const askable = $derived(app.canAsk && !usingOffline);
         {#each hits as hit (`${hit.source}:${hit.id}`)}
           {@const pin = offlineCopy.pinFor(hit)}
           {@const key = `${hit.source}:${hit.id}`}
+          {@const date = formatDate(hit.updated)}
           <li class="hit">
             <div class="head">
               <a class="title" href={hit.url} target="_blank" rel="noopener">{hit.title}</a>
@@ -288,7 +287,9 @@ const askable = $derived(app.canAsk && !usingOffline);
             </div>
             <p class="meta">
               <span class="dot" style:background={sourceColor(hit.source)}></span>
-              <span class="num">{meta(hit)}</span>
+              <span class="meta-text"
+                >{meta(hit)}{#if date}{" · "}<span class="num">{date}</span>{/if}</span
+              >
             </p>
             <!-- highlight() escapes everything except <mark> -->
             <p class="snippet">{@html highlight(hit.snippet)}</p>
@@ -443,7 +444,11 @@ const askable = $derived(app.canAsk && !usingOffline);
     color: var(--muted);
     font-size: var(--t-sm);
   }
+  .meta-text {
+    min-width: 0;
+  }
   .dot {
+    flex: none;
     width: 7px;
     height: 7px;
     border-radius: 50%;

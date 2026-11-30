@@ -19,6 +19,9 @@ All notable changes to this project are documented here. The format follows
 - Results read "Paperless · PDF · Invoice · 27 Aug 2026": source display names instead
   of ids (also in filters and answer sources), the file format instead of the
   connector's kind, and one date format in the browser's locale across the app.
+- Theme switch: System (default), Light or Dark, under Account → Appearance and as a
+  button in the sidebar and the phone's top bar. Kept in the browser and applied
+  before the first paint, so there is no flash.
 
 ### Removed
 
