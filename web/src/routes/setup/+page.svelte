@@ -1,7 +1,20 @@
 <script lang="ts">
 import { onMount } from "svelte";
 import { type Field, fields, type Schema, settingsFrom } from "#lib/schema.ts";
+import { app } from "#lib/app.svelte.ts";
 import { apiFetch } from "#lib/http.ts";
+import Button from "#lib/ui/Button.svelte";
+import Card from "#lib/ui/Card.svelte";
+import Checkbox from "#lib/ui/Checkbox.svelte";
+import FieldBox from "#lib/ui/Field.svelte";
+import Icon from "#lib/ui/Icon.svelte";
+import Input from "#lib/ui/Input.svelte";
+import Notice from "#lib/ui/Notice.svelte";
+import Page from "#lib/ui/Page.svelte";
+import Select from "#lib/ui/Select.svelte";
+import StatusDot from "#lib/ui/StatusDot.svelte";
+import Switch from "#lib/ui/Switch.svelte";
+import { sourceColor } from "#lib/ui/sourceColor.ts";
 
 interface ConnectorInfo {
   type: string;
@@ -42,6 +55,7 @@ let saveMessage = $state("");
 function useStatus(status: { sources: Source[]; load_errors: { origin: string; message: string }[] }): void {
   sources = status.sources;
   loadErrors = status.load_errors;
+  void app.refreshStatus();
 }
 
 async function switchSource(source: Source): Promise<void> {
@@ -176,16 +190,28 @@ async function copy(text: string): Promise<void> {
   await navigator.clipboard.writeText(text);
   copied = true;
 }
+
+type Tone = "good" | "warn" | "bad" | "off";
+
+/** The status dot and line for a source, in order of importance. */
+function health(s: Source): { tone: Tone; text: string } {
+  if (s.error) return { tone: "bad", text: s.error };
+  if (!s.enabled) return { tone: "off", text: "Off: not synced, its items stay findable" };
+  if (s.last_error) return { tone: "bad", text: s.last_error };
+  if (s.last_sync) return { tone: "good", text: `Synced ${new Date(s.last_sync).toLocaleString()}` };
+  return { tone: "warn", text: "Waiting for first sync" };
+}
 </script>
 
 {#snippet input(field: Field)}
-  <label class:inline={field.kind === "boolean"}>
-    {#if field.kind === "boolean"}
-      <input type="checkbox" bind:checked={values[field.name] as boolean} />
-    {/if}
-    {field.label}{field.required ? " *" : ""}
-    {#if field.kind !== "boolean"}
-      <input
+  {#if field.kind === "boolean"}
+    <div>
+      <Checkbox bind:checked={values[field.name] as boolean}>{field.label}</Checkbox>
+      {#if field.description}<p class="hint">{field.description}</p>{/if}
+    </div>
+  {:else}
+    <FieldBox label={field.label} hint={field.description || undefined} required={field.required}>
+      <Input
         type={field.kind === "password" ? "password" : field.kind === "number" ? "number" : "text"}
         bind:value={values[field.name] as string}
         required={field.required}
@@ -196,277 +222,293 @@ async function copy(text: string): Promise<void> {
             : ""}
         autocomplete="off"
       />
-    {/if}
-    {#if field.description}<small>{field.description}</small>{/if}
-  </label>
+    </FieldBox>
+  {/if}
 {/snippet}
 
-<main>
-  <p><a href="/">← Search</a></p>
-  <h1>Setup</h1>
+<svelte:head><title>Sources · Recallo</title></svelte:head>
 
-  <section>
-    <h2>Sources</h2>
+<Page title="Sources" description="The services Recallo reads. It only reads: nothing is ever changed there.">
+  {#snippet actions()}
+    <Button variant="secondary" onclick={reload} busy={reloading} title="After editing a connector in your connectors folder">
+      <Icon name="refresh" size={15} /> Reload connectors
+    </Button>
+  {/snippet}
+
+  <Card flush>
     {#if sources.length === 0}
-      <p class="note">No sources configured yet.</p>
+      <p class="empty muted">No sources configured yet. Connect a service below.</p>
     {:else}
       <ul class="sources">
         {#each sources as s (s.name)}
+          {@const h = health(s)}
           <li>
-            <label class="switch">
-              <input type="checkbox" checked={s.enabled} disabled={s.error !== null} onchange={() => switchSource(s)} />
-              <strong>{s.name}</strong>
-            </label>
-            <span class="note">{s.type}</span>
-            {#if s.saved}<button class="quiet" onclick={() => removeSource(s.name)}>remove</button>{/if}
-            {#if s.error}
-              <span class="bad">{s.error}</span>
-            {:else if !s.enabled}
-              <span class="note">off: not synced, its items stay findable</span>
-            {:else if s.last_error}
-              <span class="bad">{s.last_error}</span>
-            {:else if s.last_sync}
-              <span class="good">synced {new Date(s.last_sync).toLocaleString()}</span>
-            {:else}
-              <span class="note">waiting for first sync</span>
-            {/if}
+            <span class="tile" style:background={sourceColor(s.name)}>{s.name.slice(0, 1).toUpperCase()}</span>
+            <div class="info">
+              <p class="name">{s.name} <span class="muted type">{s.type}</span></p>
+              <p class="state" class:bad={h.tone === "bad"}>
+                <StatusDot tone={h.tone} />
+                <span>{h.text}</span>
+              </p>
+            </div>
+            <div class="controls">
+              {#if s.saved}
+                <Button variant="danger" size="sm" onclick={() => removeSource(s.name)}>Remove</Button>
+              {/if}
+              <Switch
+                checked={s.enabled}
+                disabled={s.error !== null}
+                label="Sync {s.name}"
+                onchange={() => switchSource(s)}
+              />
+            </div>
           </li>
         {/each}
       </ul>
     {/if}
-    {#if loadErrors.length > 0}
-      <p class="bad">These connectors could not be loaded:</p>
-      <ul>
+  </Card>
+
+  {#if loadErrors.length > 0}
+    <Notice tone="bad" title="These connectors could not be loaded">
+      <ul class="errors">
         {#each loadErrors as e (e.origin)}
           <li><code>{e.origin}</code>: {e.message}</li>
         {/each}
       </ul>
-    {/if}
-    <p>
-      <button onclick={reload} disabled={reloading}>{reloading ? "Reloading…" : "Reload connectors"}</button>
-      <span class="note">after editing a connector in your connectors folder</span>
-    </p>
-  </section>
+    </Notice>
+  {/if}
 
   {#if access}
-    <section>
-      <h2>Access</h2>
-      <p>
-        {access.mode === "open"
-          ? "Recallo runs without login: anyone who can reach it sees everything."
-          : "Signing in needs an account."}
-      </p>
+    <Card
+      title="Access"
+      description={access.mode === "open"
+        ? "Recallo runs without login: anyone who can reach it sees everything."
+        : "Signing in needs an account."}
+    >
       {#if access.mode_fixed}
-        <p class="note">The access mode is fixed in the configuration (auth.mode).</p>
+        <p class="muted small">The access mode is fixed in the configuration (auth.mode).</p>
       {:else}
-        <form onsubmit={changeAccess}>
-          <p class="note">
+        <form class="form" onsubmit={changeAccess}>
+          <p class="muted small">
             Switch to {accessForm.mode === "open" ? "no login" : "accounts"}. This needs a setup code
             from the server (<code>recallo auth setup-code</code>){access.mode === "accounts"
               ? " or your password"
               : ""}.
           </p>
-          <label>Setup code <input bind:value={accessForm.code} autocomplete="off" /></label>
+          <FieldBox label="Setup code"><Input bind:value={accessForm.code} autocomplete="off" /></FieldBox>
           {#if access.mode === "accounts"}
-            <label>Or your password <input type="password" bind:value={accessForm.current_password} autocomplete="current-password" /></label>
-            <label>and two-factor code, if on <input bind:value={accessForm.totp_code} autocomplete="one-time-code" /></label>
+            <FieldBox label="Or your password">
+              <Input type="password" bind:value={accessForm.current_password} autocomplete="current-password" />
+            </FieldBox>
+            <FieldBox label="And the two-factor code, if on">
+              <Input bind:value={accessForm.totp_code} autocomplete="one-time-code" inputmode="numeric" />
+            </FieldBox>
           {:else}
-            <label>Admin user name (if no account exists yet) <input bind:value={accessForm.username} /></label>
-            <label>Admin password <input type="password" bind:value={accessForm.password} autocomplete="new-password" /></label>
+            <FieldBox label="Admin user name" hint="Only if no account exists yet.">
+              <Input bind:value={accessForm.username} autocomplete="username" />
+            </FieldBox>
+            <FieldBox label="Admin password">
+              <Input type="password" bind:value={accessForm.password} autocomplete="new-password" />
+            </FieldBox>
           {/if}
           {#if accessForm.mode === "open"}
-            <p class="bad">Anyone who can reach this address will see everything Recallo indexes.</p>
+            <Notice tone="warn">Anyone who can reach this address will see everything Recallo indexes.</Notice>
           {/if}
-          {#if accessMessage}<p class="bad">{accessMessage}</p>{/if}
-          <button type="submit">Switch</button>
+          {#if accessMessage}<Notice tone="bad">{accessMessage}</Notice>{/if}
+          <div><Button type="submit" variant="secondary">Switch</Button></div>
         </form>
       {/if}
-    </section>
+    </Card>
   {/if}
 
-  <section>
-    <h2>Find services</h2>
-    <p class="note">
-      Recallo checks these hosts or private networks for services it can connect. It only
-      looks: it sends no passwords and changes nothing. A whole network takes up to a minute.
-    </p>
+  <Card
+    title="Find services"
+    description="Recallo checks these hosts or private networks for services it can connect. It only looks: it sends no passwords and changes nothing. A whole network takes up to a minute."
+  >
     <div class="row">
-      <input bind:value={hosts} placeholder="192.0.2.0/24, nas.example" aria-label="Hosts or networks" />
-      <button onclick={discover} disabled={searching}>{searching ? "Scanning…" : "Scan"}</button>
+      <Input bind:value={hosts} placeholder="192.0.2.0/24, nas.example" aria-label="Hosts or networks" />
+      <Button variant="secondary" onclick={discover} busy={searching}>Scan</Button>
     </div>
-    {#if scanError}<p class="bad">{scanError}</p>{/if}
+    {#if scanError}<Notice tone="bad">{scanError}</Notice>{/if}
     {#if found}
       {#if found.length === 0}
-        <p class="note">Nothing found.</p>
+        <p class="muted small">Nothing found.</p>
       {:else}
-        <ul>
+        <ul class="found">
           {#each found as f (f.url)}
             <li>
-              <strong>{f.type}</strong> at {f.url}
-              <button onclick={() => choose(f.type, f.url)}>Set up</button>
+              <span><strong>{f.type}</strong> <span class="muted">at {f.url}</span></span>
+              <Button size="sm" variant="secondary" onclick={() => choose(f.type, f.url)}>Set up</Button>
             </li>
           {/each}
         </ul>
       {/if}
     {/if}
-  </section>
+  </Card>
 
-  <section>
-    <h2>Connect a service</h2>
-    <select bind:value={chosen} onchange={() => choose(chosen)} aria-label="Connector">
-      <option value="" disabled>Choose a connector…</option>
-      {#each types as t (t.type)}
-        <option value={t.type}>{t.type}: {t.summary}</option>
-      {/each}
-    </select>
+  <Card title="Connect a service">
+    <FieldBox label="Connector">
+      <Select bind:value={chosen} onchange={() => choose(chosen)}>
+        <option value="" disabled>Choose a connector…</option>
+        {#each types as t (t.type)}
+          <option value={t.type}>{t.type}: {t.summary}</option>
+        {/each}
+      </Select>
+    </FieldBox>
 
     {#if current}
-      <form onsubmit={runCheck}>
-        <label>
-          Source name
-          <input bind:value={source} required pattern="[a-z][a-z0-9_]*" />
-        </label>
+      <form class="form" onsubmit={runCheck}>
+        <FieldBox label="Source name" hint="Lower case letters, digits and _." required>
+          <Input bind:value={source} required pattern="[a-z][a-z0-9_]*" />
+        </FieldBox>
         {#each form.filter((f) => !f.advanced) as field (field.name)}
           {@render input(field)}
         {/each}
         <details>
           <summary>Advanced</summary>
-          {#each form.filter((f) => f.advanced && f.name !== "webhook_secret") as field (field.name)}
-            {@render input(field)}
-          {/each}
+          <div class="form">
+            {#each form.filter((f) => f.advanced && f.name !== "webhook_secret") as field (field.name)}
+              {@render input(field)}
+            {/each}
+          </div>
         </details>
-        <button type="submit" disabled={checking}>{checking ? "Testing…" : "Test connection"}</button>
+        <div><Button type="submit" variant="secondary" busy={checking}>Test connection</Button></div>
       </form>
     {/if}
 
     {#if check}
-      <p class={check.ok ? "good" : "bad"}>{check.ok ? "✓" : "✗"} {check.detail}</p>
+      <Notice tone={check.ok ? "good" : "bad"}>{check.ok ? "✓" : "✗"} {check.detail}</Notice>
       {#if check.ok}
-        <p>
-          <button onclick={saveSource} disabled={saving}>
-            {saving ? "Saving…" : "Save and start syncing"}
-          </button>
-        </p>
-        <p class="note">The token stays on the server and is never shown again.</p>
+        <div class="save">
+          <Button onclick={saveSource} busy={saving}>Save and start syncing</Button>
+          <p class="muted small">The token stays on the server and is never shown again.</p>
+        </div>
         {#if check.toml}
           <details>
             <summary>Or put it in recallo.toml yourself</summary>
             <pre>{check.toml}</pre>
-            <button onclick={() => copy(check?.toml ?? "")}>{copied ? "Copied" : "Copy"}</button>
+            <Button size="sm" variant="secondary" onclick={() => copy(check?.toml ?? "")}>
+              <Icon name={copied ? "check" : "copy"} size={14} /> {copied ? "Copied" : "Copy"}
+            </Button>
           </details>
         {/if}
       {/if}
-      {#if saveMessage}<p class="note">{saveMessage}</p>{/if}
     {/if}
-  </section>
-</main>
+    {#if saveMessage}<p class="muted small" role="status">{saveMessage}</p>{/if}
+  </Card>
+</Page>
 
 <style>
-  :global(body) {
+  .empty {
+    padding: var(--sp-5);
+  }
+  .small,
+  .hint {
+    font-size: var(--t-sm);
+  }
+  .hint {
+    color: var(--muted);
+    margin: 2px 0 0 24px;
+  }
+  .sources,
+  .found,
+  .errors {
+    list-style: none;
     margin: 0;
-    font-family: system-ui, sans-serif;
-    background: Canvas;
-    color: CanvasText;
-  }
-  main {
-    max-width: 44rem;
-    margin: 0 auto;
-    padding: 1.5rem 1rem 4rem;
-  }
-  h1 {
-    font-size: 1.25rem;
-  }
-  h2 {
-    font-size: 1rem;
-    margin-top: 2rem;
-  }
-  a {
-    color: #4f46e5;
-  }
-  input,
-  select {
-    font: inherit;
-    padding: 0.45rem 0.6rem;
-    border-radius: 0.4rem;
-    border: 1px solid color-mix(in srgb, CanvasText 30%, transparent);
-    background: Field;
-    color: FieldText;
-    box-sizing: border-box;
-  }
-  label {
-    display: grid;
-    gap: 0.25rem;
-    margin: 0.8rem 0;
-    font-size: 0.9rem;
-  }
-  button.quiet {
-    background: none;
-    color: #4f46e5;
     padding: 0;
-    text-decoration: underline;
-    font-size: 0.85rem;
   }
-  label.switch {
-    display: inline-flex;
-    gap: 0.4rem;
-    margin: 0;
-  }
-  label.inline {
+  .sources li {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-5);
+    border-bottom: 1px solid var(--line);
   }
-  label input:not([type="checkbox"]),
-  select {
-    width: 100%;
+  .sources li:last-child {
+    border-bottom: none;
   }
-  small,
-  .note {
-    font-size: 0.8rem;
-    opacity: 0.7;
+  .tile {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--r-sm);
+    color: var(--bg);
+    font-weight: 700;
+  }
+  .info {
+    flex: 1;
+    min-width: 0;
+  }
+  .name {
+    font-weight: 600;
+  }
+  .type {
+    font-weight: 400;
+    font-size: var(--t-sm);
+  }
+  .state {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: var(--t-sm);
+    overflow-wrap: anywhere;
+  }
+  .state.bad {
+    color: var(--bad);
+  }
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+  .errors {
+    display: grid;
+    gap: var(--sp-1);
+    font-size: var(--t-sm);
+  }
+  .form {
+    display: grid;
+    gap: var(--sp-4);
   }
   .row {
     display: flex;
-    gap: 0.5rem;
+    gap: var(--sp-2);
   }
-  .row input {
-    flex: 1;
+  .found li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    padding: var(--sp-2) 0;
+    border-top: 1px solid var(--line);
+    overflow-wrap: anywhere;
   }
-  button {
-    font: inherit;
-    padding: 0.45rem 0.9rem;
-    border-radius: 0.4rem;
-    border: none;
-    background: #4f46e5;
-    color: white;
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.6;
-  }
-  ul {
-    padding-left: 1.1rem;
-  }
-  li {
-    margin: 0.4rem 0;
-  }
-  .good {
-    color: #15803d;
-  }
-  .bad {
-    color: #b91c1c;
+  .save {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-3);
   }
   details {
-    margin: 0.5rem 0 1rem;
+    font-size: var(--t-md);
+  }
+  details > .form {
+    margin-top: var(--sp-3);
   }
   summary {
     cursor: pointer;
-    font-size: 0.9rem;
+    color: var(--accent);
+    font-weight: 500;
   }
   pre {
-    background: color-mix(in srgb, CanvasText 8%, transparent);
-    padding: 0.8rem;
-    border-radius: 0.4rem;
+    margin: var(--sp-3) 0;
+    padding: var(--sp-3);
+    background: var(--surface-2);
+    border-radius: var(--r-sm);
+    font-size: var(--t-sm);
     overflow-x: auto;
   }
 </style>

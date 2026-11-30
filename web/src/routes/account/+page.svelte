@@ -2,6 +2,16 @@
 import QRCode from "qrcode";
 import { onMount } from "svelte";
 import { apiFetch, type Me, me, postJson, problem, signOut } from "#lib/http.ts";
+import Badge from "#lib/ui/Badge.svelte";
+import Button from "#lib/ui/Button.svelte";
+import Card from "#lib/ui/Card.svelte";
+import Checkbox from "#lib/ui/Checkbox.svelte";
+import Field from "#lib/ui/Field.svelte";
+import Input from "#lib/ui/Input.svelte";
+import Notice from "#lib/ui/Notice.svelte";
+import Page from "#lib/ui/Page.svelte";
+import Select from "#lib/ui/Select.svelte";
+import Switch from "#lib/ui/Switch.svelte";
 
 interface Session {
   id: string;
@@ -72,7 +82,32 @@ async function revoke(id: string): Promise<void> {
   await act(await apiFetch(`/api/v1/auth/sessions/${id}`, { method: "DELETE" }), "Device signed out.");
 }
 
+/** The two-factor switch: on starts the setup, off asks for the password. */
+let turningOff = $state(false);
+let startingTotp = $state(false);
+
+function toggleTotp(on: boolean): void {
+  if (account?.totp_enabled) {
+    turningOff = !on;
+    return;
+  }
+  if (on) void startTotp();
+  else {
+    totpSecret = "";
+    totpQr = "";
+  }
+}
+
 async function startTotp(): Promise<void> {
+  startingTotp = true;
+  try {
+    await beginTotp();
+  } finally {
+    startingTotp = false;
+  }
+}
+
+async function beginTotp(): Promise<void> {
   const response = await apiFetch("/api/v1/auth/totp/start", { method: "POST" });
   if (!response.ok) {
     message = await problem(response);
@@ -101,6 +136,7 @@ async function disableTotp(event: SubmitEvent): Promise<void> {
   event.preventDefault();
   await act(await postJson("/api/v1/auth/totp/disable", { password: disablePassword }), "Two-factor codes are off.");
   disablePassword = "";
+  turningOff = false;
 }
 
 async function changePassword(event: SubmitEvent): Promise<void> {
@@ -140,131 +176,261 @@ async function deleteUser(user: User): Promise<void> {
 }
 </script>
 
-<main class="page">
-  <p><a href="/">← Search</a></p>
-  <h1>Account{account ? `: ${account.username}` : ""}</h1>
-  {#if message}<p class="note" role="status">{message}</p>{/if}
+<svelte:head><title>Account · Recallo</title></svelte:head>
+
+<Page title="Account" description={account ? `Signed in as ${account.username}` : undefined}>
+  {#if message}<p class="message" role="status">{message}</p>{/if}
 
   {#if account?.via === "open"}
-    <p>
+    <Notice>
       Recallo runs without login, so there are no accounts. To turn accounts on, use
-      <a href="/setup/">Setup → Access</a> with a setup code from the server
+      <a href="/setup/">Sources → Access</a> with a setup code from the server
       (<code>recallo auth setup-code</code>).
-    </p>
+    </Notice>
   {:else}
-
-  {#if account?.must_enroll}
-    <p class="warn">Admins must use two-factor codes on this Recallo. Set them up below to continue.</p>
-  {/if}
-
-  <h2>Two-factor codes</h2>
-  {#if account?.totp_enabled}
-    <p class="good">On. Signing in needs a code from your authenticator app.</p>
-    <form onsubmit={disableTotp}>
-      <label>Password, to turn them off
-        <input type="password" bind:value={disablePassword} autocomplete="current-password" required />
-      </label>
-      <button type="submit">Turn off</button>
-    </form>
-  {:else if totpSecret}
-    <p>Scan this with an authenticator app, then enter the code it shows.</p>
-    <img src={totpQr} alt="QR code for the authenticator app" width="220" height="220" />
-    <p class="note">Or type the key: <code>{totpSecret}</code></p>
-    <form onsubmit={enableTotp}>
-      <label>Code <input bind:value={totpCode} inputmode="numeric" autocomplete="one-time-code" required /></label>
-      <button type="submit">Turn on</button>
-    </form>
-  {:else}
-    <p class="note">Strongly recommended if Recallo is reachable from the internet.</p>
-    <button onclick={startTotp}>Set up</button>
-  {/if}
-  {#if recovery.length > 0}
-    <p class="warn">
-      Recovery codes: each works once if you lose your phone. Store them somewhere safe now;
-      they won't be shown again.
-    </p>
-    <pre>{recovery.join("\n")}</pre>
-  {/if}
-
-  {#if !account?.must_enroll}
-    <h2>Signed-in devices</h2>
-    <table>
-      <tbody>
-        {#each sessions as s (s.id)}
-          <tr>
-            <td>{s.agent || "unknown device"}<br /><span class="note">{s.address} · last used {when(s.last_seen)}</span></td>
-            <td>
-              {#if s.current}<span class="note">this device</span>{:else}<button class="quiet" onclick={() => revoke(s.id)}>sign out</button>{/if}
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-    <p>
-      <button class="quiet" onclick={() => signOut(true)}>Sign out everywhere</button>
-    </p>
-
-    <h2>Password</h2>
-    <form onsubmit={changePassword}>
-      <label>Current password <input type="password" bind:value={current} autocomplete="current-password" required /></label>
-      <label>New password <input type="password" bind:value={next} autocomplete="new-password" required minlength="12" /></label>
-      <button type="submit">Change</button>
-    </form>
-
-    <h2>API tokens</h2>
-    <p class="note">For scripts: send <code>Authorization: Bearer &lt;token&gt;</code>. Tokens can't manage accounts.</p>
-    <table>
-      <tbody>
-        {#each tokens as t (t.id)}
-          <tr>
-            <td>{t.name} <span class="note">…{t.hint} · {t.scopes.join(", ")} · used {when(t.last_used)}</span></td>
-            <td><button class="quiet" onclick={() => deleteToken(t.id)}>delete</button></td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-    <form onsubmit={createToken}>
-      <label>Name <input bind:value={tokenName} required placeholder="e.g. backup script" /></label>
-      <p class="note">
-        {#each SCOPES.filter((s) => s !== "admin" || account?.role === "admin") as scope (scope)}
-          <label style="display:inline-flex;gap:0.3rem;margin-right:0.8rem">
-            <input type="checkbox" value={scope} bind:group={tokenScopes} /> {scope}
-          </label>
-        {/each}
-      </p>
-      <button type="submit">Create token</button>
-    </form>
-    {#if newToken}
-      <p class="warn">Copy the token now; it won't be shown again.</p>
-      <pre>{newToken}</pre>
+    {#if account?.must_enroll}
+      <Notice tone="warn" title="Two-factor codes required">
+        Admins must use two-factor codes on this Recallo. Set them up below to continue.
+      </Notice>
     {/if}
 
-    {#if account?.role === "admin"}
-      <h2>Users</h2>
-      <table>
-        <tbody>
-          {#each users as u (u.id)}
-            <tr>
-              <td>{u.username} <span class="note">{u.role}{u.totp_enabled ? " · 2FA" : ""}</span></td>
-              <td>{#if u.username !== account?.username}<button class="quiet" onclick={() => deleteUser(u)}>delete</button>{/if}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-      <form onsubmit={addUser}>
-        <label>User name <input bind:value={newUser.username} required /></label>
-        <label>Password <input type="password" bind:value={newUser.password} required minlength="12" autocomplete="new-password" /></label>
-        <label>Role
-          <select bind:value={newUser.role}><option value="user">user (search, ask)</option><option value="admin">admin (also setup)</option></select>
-        </label>
-        <button type="submit">Add user</button>
-      </form>
-      <p><a href="/setup/">Connect services →</a></p>
-    {/if}
-  {/if}
+    <Card title="Two-factor codes" description="Strongly recommended if Recallo is reachable from the internet.">
+      <div class="switch-row">
+        <span id="totp-label">
+          {#if account?.totp_enabled}
+            <Badge tone="good">On</Badge> Signing in needs a code from your authenticator app.
+          {:else}
+            <Badge>Off</Badge> Signing in needs only your password.
+          {/if}
+        </span>
+        <Switch
+          checked={Boolean(account?.totp_enabled && !turningOff) || Boolean(totpSecret) || startingTotp}
+          disabled={startingTotp}
+          label="Two-factor codes"
+          onchange={toggleTotp}
+        />
+      </div>
 
-  <h2>Sign out</h2>
-  <p class="note">Signing out also removes the offline copy from this device.</p>
-  <button onclick={() => signOut()}>Sign out</button>
+      {#if account?.totp_enabled && turningOff}
+        <form class="form" onsubmit={disableTotp}>
+          <Field label="Your password, to turn them off">
+            <Input type="password" bind:value={disablePassword} autocomplete="current-password" required />
+          </Field>
+          <div class="actions">
+            <Button type="submit" variant="danger">Turn off</Button>
+            <Button variant="quiet" onclick={() => (turningOff = false)}>Keep on</Button>
+          </div>
+        </form>
+      {:else if totpSecret}
+        <p class="muted small">Scan this with an authenticator app, then enter the code it shows.</p>
+        <div class="qr">
+          <img src={totpQr} alt="QR code for the authenticator app" width="200" height="200" />
+          <p class="muted small">Or type the key: <code>{totpSecret}</code></p>
+        </div>
+        <form class="form" onsubmit={enableTotp}>
+          <Field label="Code">
+            <Input bind:value={totpCode} inputmode="numeric" autocomplete="one-time-code" required />
+          </Field>
+          <div><Button type="submit">Turn on</Button></div>
+        </form>
+      {/if}
+      {#if recovery.length > 0}
+        <Notice tone="warn" title="Recovery codes">
+          Each works once if you lose your phone. Store them somewhere safe now; they won't be shown
+          again.
+        </Notice>
+        <pre>{recovery.join("\n")}</pre>
+      {/if}
+    </Card>
+
+    {#if !account?.must_enroll}
+      <Card title="Signed-in devices" flush>
+        <table class="table">
+          <tbody>
+            {#each sessions as s (s.id)}
+              <tr>
+                <td>
+                  <span class="strong">{s.agent || "unknown device"}</span>
+                  <span class="muted sub">{s.address} · last used <span class="num">{when(s.last_seen)}</span></span>
+                </td>
+                <td class="end">
+                  {#if s.current}<Badge tone="accent">This device</Badge>{:else}<Button variant="quiet" size="sm" onclick={() => revoke(s.id)}>Sign out</Button>{/if}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+        <div class="card-foot">
+          <Button variant="danger" size="sm" onclick={() => signOut(true)}>Sign out everywhere</Button>
+        </div>
+      </Card>
+
+      <Card title="Password">
+        <form class="form" onsubmit={changePassword}>
+          <Field label="Current password">
+            <Input type="password" bind:value={current} autocomplete="current-password" required />
+          </Field>
+          <Field label="New password" hint="At least 12 characters. Other devices are signed out.">
+            <Input type="password" bind:value={next} autocomplete="new-password" required minlength={12} />
+          </Field>
+          <div><Button type="submit" variant="secondary">Change password</Button></div>
+        </form>
+      </Card>
+
+      <Card title="API tokens" description="For scripts: send Authorization: Bearer <token>. Tokens can't manage accounts.">
+        {#if tokens.length > 0}
+          <div class="inset">
+            <table class="table">
+              <tbody>
+                {#each tokens as t (t.id)}
+                  <tr>
+                    <td>
+                      <span class="strong">{t.name}</span>
+                      <span class="muted sub">…{t.hint} · {t.scopes.join(", ")} · used <span class="num">{when(t.last_used)}</span></span>
+                    </td>
+                    <td class="end"><Button variant="quiet" size="sm" onclick={() => deleteToken(t.id)}>Delete</Button></td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+        <form class="form" onsubmit={createToken}>
+          <Field label="Name"><Input bind:value={tokenName} required placeholder="e.g. backup script" /></Field>
+          <fieldset>
+            <legend>Scopes</legend>
+            <div class="scopes">
+              {#each SCOPES.filter((s) => s !== "admin" || account?.role === "admin") as scope (scope)}
+                <Checkbox value={scope} bind:group={tokenScopes}>{scope}</Checkbox>
+              {/each}
+            </div>
+          </fieldset>
+          <div><Button type="submit" variant="secondary">Create token</Button></div>
+        </form>
+        {#if newToken}
+          <Notice tone="warn">Copy the token now; it won't be shown again.</Notice>
+          <pre>{newToken}</pre>
+        {/if}
+      </Card>
+
+      {#if account?.role === "admin"}
+        <Card title="Users">
+          <div class="inset">
+            <table class="table">
+              <tbody>
+                {#each users as u (u.id)}
+                  <tr>
+                    <td>
+                      <span class="strong">{u.username}</span>
+                      <span class="muted sub">{u.role}{u.totp_enabled ? " · 2FA" : ""}</span>
+                    </td>
+                    <td class="end">{#if u.username !== account?.username}<Button variant="quiet" size="sm" onclick={() => deleteUser(u)}>Delete</Button>{/if}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+          <form class="form" onsubmit={addUser}>
+            <Field label="User name"><Input bind:value={newUser.username} required /></Field>
+            <Field label="Password">
+              <Input type="password" bind:value={newUser.password} required minlength={12} autocomplete="new-password" />
+            </Field>
+            <Field label="Role">
+              <Select bind:value={newUser.role}>
+                <option value="user">user (search, ask)</option>
+                <option value="admin">admin (also sources)</option>
+              </Select>
+            </Field>
+            <div><Button type="submit" variant="secondary">Add user</Button></div>
+          </form>
+        </Card>
+      {/if}
+    {/if}
+
+    <Card title="Sign out" description="Signing out also removes the offline copy from this device.">
+      <div><Button variant="secondary" onclick={() => signOut()}>Sign out</Button></div>
+    </Card>
   {/if}
-</main>
+</Page>
+
+<style>
+  .message {
+    color: var(--muted);
+    font-size: var(--t-md);
+  }
+  .small {
+    font-size: var(--t-sm);
+  }
+  .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-4);
+    font-size: var(--t-md);
+  }
+  .form {
+    display: grid;
+    gap: var(--sp-4);
+  }
+  .actions {
+    display: flex;
+    gap: var(--sp-2);
+  }
+  .qr {
+    display: grid;
+    justify-items: start;
+    gap: var(--sp-2);
+  }
+  .qr img {
+    border-radius: var(--r-sm);
+    background: #fff;
+  }
+  code,
+  pre {
+    overflow-wrap: anywhere;
+  }
+  pre {
+    margin: 0;
+    padding: var(--sp-3) var(--sp-4);
+    background: var(--surface-2);
+    border-radius: var(--r-sm);
+    font-size: var(--t-md);
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .strong {
+    display: block;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .sub {
+    display: block;
+    font-size: var(--t-sm);
+    overflow-wrap: anywhere;
+  }
+  .card-foot {
+    padding: var(--sp-3) var(--sp-5);
+    border-top: 1px solid var(--line);
+  }
+  .inset {
+    margin: 0 calc(-1 * var(--sp-5));
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  fieldset {
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+  legend {
+    padding: 0;
+    margin-bottom: 6px;
+    font-size: var(--t-md);
+    font-weight: 500;
+  }
+  .scopes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2) var(--sp-5);
+  }
+</style>

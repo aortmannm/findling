@@ -1,6 +1,11 @@
 <script lang="ts">
 import { onMount } from "svelte";
 import { postJson, problem } from "#lib/http.ts";
+import Button from "#lib/ui/Button.svelte";
+import Field from "#lib/ui/Field.svelte";
+import Input from "#lib/ui/Input.svelte";
+import Logo from "#lib/ui/Logo.svelte";
+import Notice from "#lib/ui/Notice.svelte";
 
 let username = $state("");
 let password = $state("");
@@ -49,27 +54,53 @@ async function submit(event: SubmitEvent): Promise<void> {
 }
 </script>
 
-<main class="page">
-  <h1>Sign in to Recallo</h1>
+<svelte:head><title>Sign in · Recallo</title></svelte:head>
+
+<div class="auth-card">
+  <div class="brand"><Logo size={32} /></div>
+  <h1>Sign in</h1>
   {#if needsHttps}
-    <p class="warn">
-      This connection is not encrypted, so Recallo refuses to sign in here. Open it through
-      HTTPS, or, on a network you trust, set <code>RECALLO_AUTH__ALLOW_INSECURE_HTTP=true</code>.
-    </p>
+    <Notice tone="warn" title="Not encrypted">
+      Recallo refuses to sign in over this connection. Open it through HTTPS, or, on a network you
+      trust, set <code>RECALLO_AUTH__ALLOW_INSECURE_HTTP=true</code>.
+    </Notice>
   {/if}
   <form onsubmit={submit}>
-    <label>User name <input bind:value={username} autocomplete="username" required /></label>
-    <label>
-      Password
-      <input type="password" bind:value={password} autocomplete="current-password" required />
-    </label>
+    <Field label="User name"><Input bind:value={username} autocomplete="username" required /></Field>
+    <Field label="Password">
+      <Input type="password" bind:value={password} autocomplete="current-password" required />
+    </Field>
     {#if needCode}
-      <label>
-        Code from your authenticator app (or a recovery code)
-        <input bind:value={code} autocomplete="one-time-code" inputmode="numeric" required />
-      </label>
+      <Field label="Code from your authenticator app" hint="Or one of your recovery codes.">
+        <Input bind:value={code} autocomplete="one-time-code" inputmode="numeric" required />
+      </Field>
     {/if}
-    {#if error}<p class="bad">{error}</p>{/if}
-    <button type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+    {#if error}<Notice tone="bad">{error}</Notice>{/if}
+    <Button type="submit" busy={busy} full>Sign in</Button>
   </form>
-</main>
+</div>
+
+<style>
+  .auth-card {
+    width: 100%;
+    max-width: 24rem;
+    display: grid;
+    gap: var(--sp-5);
+    padding: var(--sp-8) var(--sp-6);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+  }
+  .brand {
+    display: flex;
+    justify-content: center;
+  }
+  h1 {
+    font-size: var(--t-xl);
+    text-align: center;
+  }
+  form {
+    display: grid;
+    gap: var(--sp-4);
+  }
+</style>
