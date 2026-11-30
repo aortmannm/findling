@@ -58,6 +58,8 @@ All notable changes to this project are documented here. The format follows
   the items it used; the web app links each citation.
 - At most 200,000 characters per item are indexed (`[ingest] max_text_chars`), so a
   huge file can't stall a sync for hours.
+- Offline: an app update no longer deletes the downloaded offline model and the ONNX
+  runtime, and the app asks for persistent storage so Android doesn't evict the copy.
 - Sources sync in parallel (`ingest.parallel_sources`, default 3); a long first sync
   no longer holds up the others.
 - Text logs show the context of each line (`source=…`, counts).
