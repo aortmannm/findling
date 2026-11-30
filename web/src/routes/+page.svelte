@@ -1,42 +1,29 @@
 <script lang="ts">
 import { onMount } from "svelte";
-import { apiFetch, me } from "#lib/http.ts";
+import { type Hit, highlight, type SearchResult, search } from "#lib/api.ts";
+import { app } from "#lib/app.svelte.ts";
 import { type Cited, ask, parts } from "#lib/ask.ts";
-import * as embedder from "#lib/embed.ts";
-import * as offline from "#lib/offline.ts";
-import { groupBySource, type Hit, highlight, type SearchResult, search } from "#lib/api.ts";
+import { offlineCopy } from "#lib/offlineCopy.svelte.ts";
+import Badge from "#lib/ui/Badge.svelte";
+import Button from "#lib/ui/Button.svelte";
+import Icon from "#lib/ui/Icon.svelte";
+import Pill from "#lib/ui/Pill.svelte";
+import Skeleton from "#lib/ui/Skeleton.svelte";
+import { sourceColor } from "#lib/ui/sourceColor.ts";
 
 const DEBOUNCE_MS = 120;
+/** Faster answers keep the old results (dimmed); slower ones show placeholders. */
+const SKELETON_AFTER_MS = 150;
 
+let input = $state<HTMLInputElement>();
 let query = $state("");
 let result = $state<SearchResult | null>(null);
 let error = $state("");
 let only = $state<string | null>(null);
 let usingOffline = $state(false);
-let stored = $state(0);
-let synced = $state<string | undefined>(undefined);
-let semantic = $state(false);
-let modelState = $state<"off" | "loading" | "ready" | "failed">("off");
-// Service workers and the browser's model cache exist only on HTTPS or localhost.
-const secure = typeof window !== "undefined" && window.isSecureContext;
+let loading = $state(false);
+let slow = $state(false);
 
-const SYNC_EVERY_MS = 10 * 60 * 1000;
-const PINNABLE = "recallo.pinnable";
-
-let kept = $state<offline.Pin[]>([]);
-let pinnable = $state<string[]>(readPinnable());
-let pinning = $state<string | null>(null);
-
-function readPinnable(): string[] {
-  try {
-    return JSON.parse(localStorage.getItem(PINNABLE) ?? "[]") as string[];
-  } catch {
-    return [];
-  }
-}
-
-let canAsk = $state(false);
-let isAdmin = $state(false);
 let answer = $state<{ text: string; sources: Cited[]; busy: boolean } | null>(null);
 let asking: AbortController | undefined;
 
@@ -61,100 +48,28 @@ async function askQuestion(): Promise<void> {
   if (answer) answer = { ...answer, busy: false };
 }
 
-async function learnPinnable(): Promise<void> {
-  try {
-    const response = await apiFetch("/api/v1/status");
-    if (!response.ok) return;
-    const status = (await response.json()) as {
-      ask: boolean;
-      sources: { name: string; has_originals: boolean }[];
-    };
-    canAsk = status.ask;
-    pinnable = status.sources.filter((s) => s.has_originals).map((s) => s.name);
-    localStorage.setItem(PINNABLE, JSON.stringify(pinnable));
-  } catch {
-    // offline: keep what we knew
-  }
-}
-
 async function keep(hit: Hit): Promise<void> {
-  pinning = `${hit.source}:${hit.id}`;
-  try {
-    await offline.pin(hit.source, hit.id, hit.title);
-    kept = await offline.pins();
-  } catch {
-    error = "Could not download the original.";
-  }
-  pinning = null;
-}
-
-async function drop(key: string): Promise<void> {
-  await offline.unpin(key);
-  kept = await offline.pins();
-}
-
-function openKept(pin: offline.Pin): void {
-  window.open(URL.createObjectURL(pin.blob), "_blank", "noopener");
-}
-
-const keptKeys = $derived(new Set(kept.map((p) => p.key)));
-
-async function refreshOffline(): Promise<void> {
-  try {
-    stored = await offline.sync();
-    synced = await offline.lastSynced();
-  } catch {
-    // offline or the copy is disabled: keep what is stored
-  }
-}
-
-async function loadModel(): Promise<void> {
-  modelState = "loading";
-  try {
-    await embedder.model();
-    modelState = "ready";
-  } catch {
-    modelState = "failed";
-  }
-}
-
-function toggleSemantic(event: Event): void {
-  semantic = (event.currentTarget as HTMLInputElement).checked;
-  embedder.setWanted(semantic);
-  if (semantic) void loadModel();
-}
-
-onMount(() => {
-  void (async () => {
-    void me().then((m) => {
-      isAdmin = m?.role === "admin";
-      if (m?.must_enroll) location.assign("/account/");
-    });
-    stored = await offline.load();
-    kept = await offline.pins();
-    void learnPinnable();
-    synced = await offline.lastSynced();
-    semantic = embedder.wanted();
-    if (semantic && secure) void loadModel();
-    await refreshOffline();
-  })();
-  const timer = setInterval(() => void refreshOffline(), SYNC_EVERY_MS);
-  return () => clearInterval(timer);
-});
-
-async function searchOffline(text: string): Promise<SearchResult> {
-  const started = performance.now();
-  const vector = modelState === "ready" ? await embedder.embed(text) : undefined;
-  const hits = offline.search(text, vector);
-  return { query: text, took_ms: performance.now() - started, hits };
+  if (!(await offlineCopy.keep(hit))) error = "Could not download the original.";
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
+let slowTimer: ReturnType<typeof setTimeout> | undefined;
 let inflight: AbortController | undefined;
 
 const hits = $derived(result?.hits.filter((h) => only === null || h.source === only) ?? []);
-const groups = $derived(groupBySource(hits));
-const sources = $derived([...new Set(result?.hits.map((h) => h.source) ?? [])]);
+const counts = $derived.by(() => {
+  const by = new Map<string, number>();
+  for (const hit of result?.hits ?? []) by.set(hit.source, (by.get(hit.source) ?? 0) + 1);
+  return by;
+});
+/** Known sources first, then any that only appear in results (e.g. offline). */
+const sources = $derived([...new Set([...app.sources, ...counts.keys()])]);
+
+function settle(): void {
+  loading = false;
+  slow = false;
+  clearTimeout(slowTimer);
+}
 
 function run(text: string): void {
   asking?.abort();
@@ -164,24 +79,32 @@ function run(text: string): void {
   if (!text.trim()) {
     result = null;
     error = "";
+    settle();
     return;
   }
   timer = setTimeout(async () => {
     inflight = new AbortController();
+    const signal = inflight.signal;
+    loading = true;
+    clearTimeout(slowTimer);
+    slowTimer = setTimeout(() => {
+      if (loading) slow = true;
+    }, SKELETON_AFTER_MS);
     try {
-      result = await search(text, { signal: inflight.signal });
+      result = await search(text, { signal });
       usingOffline = false;
       error = "";
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return;
-      if (stored > 0) {
-        result = await searchOffline(text);
+      if (offlineCopy.stored > 0) {
+        result = await offlineCopy.search(text);
         usingOffline = true;
         error = "";
       } else {
         error = "Search is not available right now.";
       }
     }
+    if (!signal.aborted) settle();
   }, DEBOUNCE_MS);
 }
 
@@ -193,331 +116,406 @@ function openFirst(event: KeyboardEvent): void {
 function when(hit: Hit): string {
   return new Date(hit.updated).toLocaleDateString();
 }
+
+onMount(() => {
+  // "/" jumps to the search field from anywhere on the page.
+  function focusSearch(event: KeyboardEvent): void {
+    const target = event.target as HTMLElement | null;
+    const typing = target?.closest("input, textarea, select, [contenteditable]");
+    if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault();
+      input?.focus();
+    }
+  }
+  window.addEventListener("keydown", focusSearch);
+  return () => window.removeEventListener("keydown", focusSearch);
+});
+
+const askable = $derived(app.canAsk && !usingOffline);
 </script>
 
-<main>
-  <header>
-    <h1>Recallo</h1>
-    <nav class="top">
-      {#if isAdmin}<a class="setup" href="/setup/">Setup</a>{/if}
-      <a class="setup" href="/account/">Account</a>
-    </nav>
-  </header>
-  <input
-    type="search"
-    placeholder="Search everything, in any language"
-    aria-label="Search"
-    autocomplete="off"
-    bind:value={query}
-    oninput={() => run(query)}
-    onkeydown={openFirst}
-  />
+<svelte:head><title>Recallo</title></svelte:head>
 
-  {#if canAsk && !usingOffline && query.trim()}
-    <button class="ask" onclick={askQuestion} disabled={answer?.busy}>
-      {answer?.busy ? "Thinking…" : "Ask"}
-    </button>
-  {/if}
+<div class="search-page" class:with-answer={app.canAsk}>
+  <div class="top">
+    <div class="field">
+      <span class="lead"><Icon name="search" size={20} /></span>
+      <!-- svelte-ignore a11y_autofocus -->
+      <input
+        bind:this={input}
+        type="search"
+        placeholder="Search everything, in any language"
+        aria-label="Search"
+        autocomplete="off"
+        enterkeyhint="search"
+        autofocus
+        bind:value={query}
+        oninput={() => run(query)}
+        onkeydown={openFirst}
+      />
+      <span class="trail">
+        <span class="kbd-hint"><kbd>↵</kbd> open first</span>
+        {#if app.canAsk}
+          <Button
+            size="sm"
+            onclick={askQuestion}
+            busy={answer?.busy}
+            disabled={!askable || !query.trim()}
+          >
+            Ask
+          </Button>
+        {/if}
+      </span>
+    </div>
 
-  {#if answer}
-    <section class="answer" aria-live="polite">
-      <p>
-        {#each parts(answer.text, answer.sources) as part, i (i)}
-          {#if "text" in part}{part.text}{:else if part.cite}<a
-              href={part.cite.url}
-              target="_blank"
-              rel="noopener"
-              title={part.cite.title}>[{part.number}]</a
-            >{:else}[{part.number}]{/if}
+    <div class="filters" role="group" aria-label="Filter by source">
+      {#if sources.length > 0}
+        <Pill active={only === null} count={result ? result.hits.length : undefined} onclick={() => (only = null)}>
+          All
+        </Pill>
+        {#each sources as source (source)}
+          <Pill
+            active={only === source}
+            color={sourceColor(source)}
+            count={result ? (counts.get(source) ?? 0) : undefined}
+            onclick={() => (only = only === source ? null : source)}
+          >
+            {source}
+          </Pill>
         {/each}
-        {#if answer.busy}<span class="cursor">▍</span>{/if}
-      </p>
-      {#if answer.sources.length > 0 && !answer.busy}
-        <ol>
-          {#each answer.sources as cite (cite.number)}
-            <li value={cite.number}>
-              <a href={cite.url} target="_blank" rel="noopener">{cite.title}</a>
-              <span class="meta">{cite.source}</span>
-            </li>
-          {/each}
-        </ol>
       {/if}
-    </section>
-  {/if}
+    </div>
 
-  {#if sources.length > 1}
-    <nav aria-label="Filter by source">
-      <button class:active={only === null} onclick={() => (only = null)}>All</button>
-      {#each sources as source (source)}
-        <button class:active={only === source} onclick={() => (only = source)}>{source}</button>
-      {/each}
-    </nav>
-  {/if}
-
-  {#if error}
-    <p class="note">{error}</p>
-  {:else if result && hits.length === 0}
-    <p class="note">Nothing found for “{result.query}”.</p>
-  {:else if result}
-    <p class="note">
-      {#if usingOffline}<span class="badge">offline</span>{/if}
-      {result.hits.length} results in {Math.round(result.took_ms)} ms
+    <p class="status num" aria-live="polite">
+      {#if usingOffline}<Badge tone="warn">Offline</Badge>{/if}
+      {#if error}
+        <span class="bad">{error}</span>
+      {:else if loading}
+        Searching…
+      {:else if result && hits.length === 0}
+        Nothing found for “{result.query}”
+      {:else if result}
+        {hits.length}
+        {hits.length === 1 ? "result" : "results"} · {Math.round(result.took_ms)} ms
+      {/if}
     </p>
+  </div>
+
+  {#if app.canAsk}
+    <aside class="answer" class:empty={!answer} aria-live="polite" aria-label="Answer">
+      <p class="eyebrow">Answer</p>
+      {#if answer}
+        <p class="answer-text">
+          {#each parts(answer.text, answer.sources) as part, i (i)}
+            {#if "text" in part}{part.text}{:else if part.cite}<sup><a
+                  href={part.cite.url}
+                  target="_blank"
+                  rel="noopener"
+                  title={part.cite.title}>{part.number}</a
+                ></sup>{:else}<sup>{part.number}</sup>{/if}
+          {/each}
+          {#if answer.busy}<span class="cursor" aria-hidden="true">▍</span>{/if}
+        </p>
+        {#if answer.sources.length > 0 && !answer.busy}
+          <p class="eyebrow sub">Sources</p>
+          <ol>
+            {#each answer.sources as cite (cite.number)}
+              <li value={cite.number}>
+                <a href={cite.url} target="_blank" rel="noopener">{cite.title}</a>
+                <span class="muted">{cite.source}</span>
+              </li>
+            {/each}
+          </ol>
+        {/if}
+      {:else}
+        <p class="muted">Ask a question to get an answer with sources.</p>
+      {/if}
+    </aside>
   {/if}
 
-  {#each groups as [source, items] (source)}
-    <section>
-      <h2>{source}</h2>
-      <ul>
-        {#each items as hit (hit.id)}
-          <li>
-            <a href={hit.url} target="_blank" rel="noopener">{hit.title}</a>
-            <span class="meta">{hit.kind} · {when(hit)}</span>
-            {#if keptKeys.has(`${hit.source}:${hit.id}`)}
-              <button class="keep" onclick={() => openKept(kept.find((p) => p.key === `${hit.source}:${hit.id}`)!)}>
-                open offline copy
-              </button>
-            {:else if !usingOffline && pinnable.includes(hit.source)}
-              <button class="keep" disabled={pinning !== null} onclick={() => keep(hit)}>
-                {pinning === `${hit.source}:${hit.id}` ? "saving…" : "keep offline"}
-              </button>
-            {/if}
-            <!-- highlight() escapes everything except <mark> -->
-            <p>{@html highlight(hit.snippet)}</p>
+  <section class="results" aria-label="Results" aria-busy={loading}>
+    {#if slow}
+      <ul class="list">
+        {#each [0, 1, 2, 3] as row (row)}
+          <li class="hit skeleton-row">
+            <Skeleton width="55%" height="16px" />
+            <Skeleton width="30%" height="11px" />
+            <Skeleton width="92%" height="12px" />
+            <Skeleton width="70%" height="12px" />
           </li>
         {/each}
       </ul>
-    </section>
-  {/each}
-
-  <footer>
-    {#if kept.length > 0}
-      <details>
-        <summary>Kept offline ({kept.length})</summary>
-        <ul class="kept">
-          {#each kept as pin (pin.key)}
-            <li>
-              <button class="keep" onclick={() => openKept(pin)}>{pin.title}</button>
-              <span class="meta">{pin.filename}</span>
-              <button class="keep" onclick={() => drop(pin.key)}>remove</button>
-            </li>
-          {/each}
-        </ul>
-      </details>
-    {/if}
-    {#if !secure}
-      <p>Offline use needs HTTPS. It turns on once Recallo is behind HTTPS.</p>
     {:else}
-      <p>
-        {#if stored > 0}
-          Offline copy on this device: {stored} items{synced
-            ? `, updated ${new Date(synced).toLocaleString()}`
-            : ""}.
-        {:else}
-          Nothing to keep offline yet: connect a service first.
-        {/if}
-      </p>
-      {#if stored > 0}
-        <label class="option">
-          <input type="checkbox" checked={semantic} onchange={toggleSemantic} />
-          <span>
-            Also search by meaning when offline (downloads a 240 MB model once)
-            <span class="state">
-              {modelState === "loading"
-                ? "Downloading the model…"
-                : modelState === "ready"
-                  ? "Ready."
-                  : modelState === "failed"
-                    ? "The model could not be loaded."
-                    : ""}
-            </span>
-          </span>
-        </label>
-      {/if}
+      <ul class="list" class:stale={loading}>
+        {#each hits as hit (`${hit.source}:${hit.id}`)}
+          {@const pin = offlineCopy.pinFor(hit)}
+          {@const key = `${hit.source}:${hit.id}`}
+          <li class="hit">
+            <div class="head">
+              <a class="title" href={hit.url} target="_blank" rel="noopener">{hit.title}</a>
+              {#if pin}
+                <Button variant="quiet" size="sm" onclick={() => offlineCopy.open(pin)}>
+                  <Icon name="external" size={14} /> Open offline copy
+                </Button>
+              {:else if !usingOffline && app.pinnable.includes(hit.source)}
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  busy={offlineCopy.pinning === key}
+                  disabled={offlineCopy.pinning !== null}
+                  onclick={() => keep(hit)}
+                >
+                  <Icon name="download" size={14} /> Keep offline
+                </Button>
+              {/if}
+            </div>
+            <p class="meta">
+              <span class="dot" style:background={sourceColor(hit.source)}></span>
+              {hit.source} · {hit.kind} · <span class="num">{when(hit)}</span>
+            </p>
+            <!-- highlight() escapes everything except <mark> -->
+            <p class="snippet">{@html highlight(hit.snippet)}</p>
+          </li>
+        {/each}
+      </ul>
     {/if}
-  </footer>
-</main>
+  </section>
+</div>
 
 <style>
-  :global(body) {
-    margin: 0;
-    font-family: system-ui, sans-serif;
-    background: Canvas;
-    color: CanvasText;
-  }
-  main {
-    max-width: 44rem;
+  .search-page {
+    display: grid;
+    grid-template-areas:
+      "top"
+      "answer"
+      "results";
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 48rem;
     margin: 0 auto;
-    padding: 1.5rem 1rem 4rem;
   }
-  header {
+  .top {
+    grid-area: top;
+    display: grid;
+    gap: var(--sp-3);
+  }
+  .results {
+    grid-area: results;
+  }
+
+  /* Search field */
+  .field {
+    position: relative;
     display: flex;
-    justify-content: space-between;
-    align-items: baseline;
+    align-items: center;
+    min-height: 52px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    transition: border-color var(--ease);
   }
-  h1 {
-    font-size: 1.25rem;
-    margin: 0 0 1rem;
+  .field:focus-within {
+    border-color: var(--accent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+    outline-offset: 0;
   }
-  nav.top {
-    display: flex;
-    gap: 0.8rem;
+  .lead {
+    padding: 0 var(--sp-2) 0 var(--sp-4);
+    color: var(--muted);
   }
-  a.setup {
-    font-size: 0.85rem;
-    font-weight: 400;
-    opacity: 0.8;
-  }
-  input[type="search"] {
-    width: 100%;
-    box-sizing: border-box;
-    font-size: 1.15rem;
-    padding: 0.7rem 0.9rem;
-    border: 1px solid color-mix(in srgb, CanvasText 30%, transparent);
-    border-radius: 0.6rem;
-    background: Field;
-    color: FieldText;
-  }
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin-top: 0.8rem;
-  }
-  nav button {
-    font: inherit;
-    font-size: 0.85rem;
-    padding: 0.2rem 0.7rem;
-    border-radius: 1rem;
-    border: 1px solid color-mix(in srgb, CanvasText 25%, transparent);
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-  }
-  nav button.active {
-    background: #4f46e5;
-    border-color: #4f46e5;
-    color: white;
-  }
-  .note,
-  .meta {
-    font-size: 0.85rem;
-    opacity: 0.7;
-  }
-  h2 {
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    opacity: 0.7;
-    margin: 1.5rem 0 0.4rem;
-  }
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  li {
-    padding: 0.6rem 0;
-    border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
-  }
-  a {
-    font-weight: 600;
-    color: #4f46e5;
-    text-decoration: none;
-    margin-right: 0.5rem;
-  }
-  @media (prefers-color-scheme: dark) {
-    a {
-      color: #a5b4fc;
-    }
-  }
-  li p {
-    margin: 0.25rem 0 0;
-    font-size: 0.92rem;
-    line-height: 1.4;
-  }
-  button.ask {
-    margin-top: 0.7rem;
-    font: inherit;
-    padding: 0.4rem 1rem;
-    border-radius: 0.5rem;
+  input {
+    flex: 1;
+    min-width: 0;
+    height: 50px;
     border: none;
-    background: #4f46e5;
-    color: white;
+    background: transparent;
+    color: var(--fg);
+    font-size: var(--t-lg);
+    outline: none;
+  }
+  input::placeholder {
+    color: var(--muted);
+  }
+  input::-webkit-search-cancel-button {
     cursor: pointer;
   }
+  .trail {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: 0 var(--sp-2) 0 var(--sp-2);
+  }
+  .kbd-hint {
+    display: none;
+    color: var(--muted);
+    font-size: var(--t-xs);
+    white-space: nowrap;
+  }
+
+  /* Filter row: fixed height, scrolls sideways on its own on small screens. */
+  .filters {
+    display: flex;
+    gap: var(--sp-2);
+    min-height: 30px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 calc(-1 * var(--sp-4));
+    padding: 0 var(--sp-4);
+  }
+  .filters::-webkit-scrollbar {
+    display: none;
+  }
+  .status {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: 22px;
+    color: var(--muted);
+    font-size: var(--t-sm);
+  }
+  .bad {
+    color: var(--bad);
+  }
+
+  /* Results */
+  .list {
+    list-style: none;
+    margin: var(--sp-2) 0 0;
+    padding: 0;
+    transition: opacity var(--ease);
+  }
+  .stale {
+    opacity: 0.55;
+  }
+  .hit {
+    display: grid;
+    gap: 3px;
+    padding: var(--sp-4) 0;
+    border-top: 1px solid var(--line);
+  }
+  .skeleton-row {
+    gap: var(--sp-2);
+  }
+  .head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--sp-3);
+  }
+  .head :global(.btn) {
+    flex: none;
+    margin: -4px -8px 0 0;
+  }
+  .title {
+    font-size: var(--t-base);
+    font-weight: 600;
+    color: var(--fg);
+    overflow-wrap: anywhere;
+  }
+  .title:hover {
+    color: var(--accent);
+  }
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: var(--t-sm);
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .snippet {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: var(--t-md);
+    color: color-mix(in srgb, var(--fg) 82%, var(--muted));
+    overflow-wrap: anywhere;
+  }
+
+  /* Answer: a panel above the results, or a column beside them on desktop. */
   .answer {
-    margin-top: 1rem;
-    padding: 0.9rem 1rem;
-    border-radius: 0.6rem;
-    background: color-mix(in srgb, #4f46e5 8%, transparent);
+    grid-area: answer;
+    margin-top: var(--sp-4);
+    padding: var(--sp-4) var(--sp-5);
+    border-radius: var(--r);
+    background: var(--accent-soft);
     white-space: pre-wrap;
   }
-  .answer p {
-    margin: 0;
-    line-height: 1.5;
+  .answer.empty {
+    display: none;
+  }
+  .eyebrow {
+    margin-bottom: var(--sp-2);
+    color: var(--accent);
+    font-size: var(--t-xs);
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .eyebrow.sub {
+    margin: var(--sp-4) 0 var(--sp-1);
+    color: var(--muted);
+  }
+  .answer-text {
+    line-height: 1.6;
+  }
+  sup {
+    line-height: 0;
+    font-size: 0.7em;
+    font-weight: 600;
+    padding: 0 1px;
   }
   .answer ol {
-    margin: 0.7rem 0 0;
-    padding-left: 1.4rem;
-    font-size: 0.85rem;
+    margin: 0;
+    padding-left: 1.3rem;
     white-space: normal;
+    font-size: var(--t-sm);
+    display: grid;
+    gap: var(--sp-1);
   }
-  .answer li {
-    border: none;
-    padding: 0.1rem 0;
+  .answer li span {
+    margin-left: var(--sp-1);
   }
   .cursor {
     opacity: 0.6;
   }
-  button.keep {
-    font: inherit;
-    font-size: 0.78rem;
-    background: none;
-    border: none;
-    padding: 0;
-    color: #4f46e5;
-    cursor: pointer;
-    text-decoration: underline;
+
+  @media (min-width: 700px) {
+    .kbd-hint {
+      display: inline;
+    }
+    .filters {
+      margin: 0;
+      padding: 0;
+    }
   }
-  ul.kept li {
-    border: none;
-    padding: 0.2rem 0;
-    display: flex;
-    gap: 0.6rem;
-  }
-  .badge {
-    background: #b45309;
-    color: white;
-    border-radius: 0.3rem;
-    padding: 0 0.35rem;
-    margin-right: 0.3rem;
-  }
-  footer {
-    margin-top: 3rem;
-    font-size: 0.8rem;
-    opacity: 0.75;
-    display: grid;
-    gap: 0.4rem;
-  }
-  footer p {
-    margin: 0;
-  }
-  footer label.option {
-    display: flex;
-    gap: 0.5rem;
-    align-items: flex-start;
-  }
-  footer label.option input {
-    margin: 0.15rem 0 0;
-  }
-  footer .state {
-    display: block;
-    min-height: 1.2em; /* the line is always there, so nothing jumps when it fills */
-  }
-  li p :global(mark) {
-    background: color-mix(in srgb, #facc15 45%, transparent);
-    color: inherit;
-    border-radius: 0.15rem;
+
+  @media (min-width: 1100px) {
+    .search-page.with-answer {
+      max-width: 72rem;
+      grid-template-areas:
+        "top top"
+        "results answer";
+      grid-template-columns: minmax(0, 1fr) 320px;
+      column-gap: var(--sp-6);
+    }
+    .with-answer .answer,
+    .with-answer .answer.empty {
+      display: block;
+      align-self: start;
+      position: sticky;
+      top: var(--sp-6);
+      margin-top: var(--sp-2);
+      min-height: 12rem;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r);
+    }
   }
 </style>

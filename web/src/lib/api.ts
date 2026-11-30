@@ -31,17 +31,6 @@ export async function search(
   return (await response.json()) as SearchResult;
 }
 
-/** Hits grouped by source, groups ordered by their best hit. */
-export function groupBySource(hits: Hit[]): [string, Hit[]][] {
-  const groups = new Map<string, Hit[]>();
-  for (const hit of hits) {
-    const group = groups.get(hit.source);
-    if (group) group.push(hit);
-    else groups.set(hit.source, [hit]);
-  }
-  return [...groups.entries()];
-}
-
 const ESCAPES: Record<string, string> = {
   "&": "&amp;",
   "<": "&lt;",
