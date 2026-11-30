@@ -85,3 +85,33 @@ def test_only_admins_save_sources(client: TestClient, notes_dir: Path) -> None:
     with TestClient(client.app, headers={"X-Recallo-CSRF": "1"}) as kim:
         kim.post("/api/v1/auth/login", json={"username": "kim", "password": "kim's long password"})
         assert kim.post("/api/v1/sources", json=body(notes_dir)).status_code == 403
+        assert kim.get("/api/v1/sources/runbooks/settings").status_code == 403
+
+
+def test_editing_shows_the_settings_but_never_the_secrets(
+    client: TestClient, notes_dir: Path
+) -> None:
+    client.post("/api/v1/sources", json=body(notes_dir))
+    response = client.get("/api/v1/sources/runbooks/settings")
+    assert response.status_code == 200
+    assert SECRET not in response.text
+    edit = response.json()
+    assert edit["type"] == "markdown"
+    assert edit["settings"]["path"] == str(notes_dir)
+    assert "webhook_secret" not in edit["settings"]
+    assert edit["secrets_set"] == ["webhook_secret"]
+    assert client.get("/api/v1/sources/unknown/settings").status_code == 404
+
+
+def test_saving_an_edit_with_an_empty_secret_keeps_the_stored_one(
+    client: TestClient, runtime: Runtime, notes_dir: Path
+) -> None:
+    client.post("/api/v1/sources", json=body(notes_dir))
+    edited = body(notes_dir, webhook_secret="", link_template="http://git.example/rb/{path}")
+    assert client.post("/api/v1/sources", json=edited).status_code == 200
+    settings = runtime.saved.load()["runbooks"]["settings"]
+    assert settings["webhook_secret"] == SECRET
+    assert settings["link_template"] == "http://git.example/rb/{path}"
+    renewed = body(notes_dir, webhook_secret="a-new-secret")
+    client.post("/api/v1/sources", json=renewed)
+    assert runtime.saved.load()["runbooks"]["settings"]["webhook_secret"] == "a-new-secret"

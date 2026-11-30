@@ -76,6 +76,14 @@ class SaveSourceIn(BaseModel):
     settings: dict[str, Any]
 
 
+class SourceSettingsOut(BaseModel):
+    type: str
+    settings: dict[str, Any] = Field(description="The saved settings, without secrets.")
+    secrets_set: list[str] = Field(
+        description="Secret settings with a stored value. Sent back empty, they keep it."
+    )
+
+
 class SourceSwitchIn(BaseModel):
     enabled: bool
 
@@ -231,6 +239,21 @@ def _hit(h: SearchHit, url: str, app: tuple[str, str | None] | None = None) -> H
         score=h.score,
         app=AppLinkOut(url=app[0], android_package=app[1]) if app else None,
     )
+
+
+def _keep_secrets(
+    runtime: Runtime, type_name: str, source: str, settings: dict[str, Any]
+) -> dict[str, Any]:
+    """Editing a saved source: an empty secret field keeps the stored secret."""
+    saved = runtime.saved.load().get(source)
+    cls = runtime.registry.types.get(type_name)
+    if saved is None or saved.get("type") != type_name or cls is None:
+        return settings
+    merged = dict(settings)
+    for key in setup.secret_fields(cls):
+        if merged.get(key) in (None, "") and saved.get("settings", {}).get(key):
+            merged[key] = saved["settings"][key]
+    return merged
 
 
 def _progress(progress: Progress | None) -> ProgressOut | None:
@@ -574,15 +597,32 @@ def create_app(
         runtime = runtime_of(request)
         if body.source in runtime.settings.connectors:
             raise HTTPException(409, f"{body.source!r} is already defined in recallo.toml")
+        settings = _keep_secrets(runtime, body.type, body.source, body.settings)
         result = setup.check_connection(
-            body.type, body.source, body.settings, types=runtime.registry.types
+            body.type, body.source, settings, types=runtime.registry.types
         )
         if not result.ok:
             raise HTTPException(400, result.detail)
-        runtime.saved.save(body.source, body.type, body.settings)
+        runtime.saved.save(body.source, body.type, settings)
         runtime.reload_connectors()
         runtime.state.set_meta(RELOAD_KEY, str(time.time()))  # the scheduler syncs it now
         return status(request)
+
+    @app.get("/api/v1/sources/{name}/settings")
+    def source_settings(request: Request, name: str) -> SourceSettingsOut:
+        """A saved source's settings for editing (admins). Secrets are never returned."""
+        runtime = runtime_of(request)
+        saved = runtime.saved.load().get(name)
+        cls = runtime.registry.types.get(saved["type"]) if saved else None
+        if saved is None or cls is None:
+            raise HTTPException(404, f"no saved source {name!r} with a loaded connector")
+        secrets = setup.secret_fields(cls)
+        settings: dict[str, Any] = saved.get("settings", {})
+        return SourceSettingsOut(
+            type=saved["type"],
+            settings={k: v for k, v in settings.items() if k not in secrets},
+            secrets_set=sorted(k for k in secrets if settings.get(k)),
+        )
 
     @app.delete("/api/v1/sources/{name}")
     def remove_source(request: Request, name: str) -> StatusOut:
@@ -622,8 +662,10 @@ def create_app(
     def check_connector(request: Request, type_name: str, body: CheckIn) -> CheckOut:
         """Validate settings and run the connector's health check. Writes no configuration."""
         setup_allowed(request)
+        runtime = runtime_of(request)
+        settings = _keep_secrets(runtime, type_name, body.source, body.settings)
         result = setup.check_connection(
-            type_name, body.source, body.settings, types=runtime_of(request).registry.types
+            type_name, body.source, settings, types=runtime.registry.types
         )
         return CheckOut(
             ok=result.ok, detail=result.detail, toml=result.toml, public_url=result.public_url

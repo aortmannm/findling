@@ -309,6 +309,17 @@ class CheckResult:
     public_url: str | None = None  # the service's own public address, if it tells
 
 
+def secret_fields(cls: AnyConnector) -> set[str]:
+    """Settings holding secrets (``SecretStr``): never sent back to a browser."""
+    properties = cls.Config.model_json_schema().get("properties", {})
+    return {
+        name
+        for name, prop in properties.items()
+        if prop.get("format") == "password"
+        or any(p.get("format") == "password" for p in prop.get("anyOf", []))
+    }
+
+
 def check_connection(
     type_name: str,
     source: str,
