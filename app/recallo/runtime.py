@@ -108,7 +108,9 @@ def build_runtime(settings: Settings) -> Runtime:
         answerer_cls = plugins.load("recallo.answerers", settings.answerer.backend)
         answerer = plugins.instantiate(answerer_cls, settings.answerer.options, section="answerer")
     offline = _offline(settings, state, embedder)
-    pipeline = Pipeline(index, embedder, state, offline=offline)
+    pipeline = Pipeline(
+        index, embedder, state, offline=offline, max_text_chars=settings.ingest.max_text_chars
+    )
     return Runtime(
         settings=settings,
         state=state,
