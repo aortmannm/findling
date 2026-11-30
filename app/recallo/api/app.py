@@ -90,6 +90,11 @@ class StatusOut(BaseModel):
     load_errors: list[LoadErrorOut] = []
 
 
+class AppLinkOut(BaseModel):
+    url: str = Field(description="Opens the item in the service's own app.")
+    android_package: str = Field(description="The app's Android package name.")
+
+
 class HitOut(BaseModel):
     source: str
     id: str
@@ -105,6 +110,11 @@ class HitOut(BaseModel):
     url: str
     updated: datetime
     score: float | None
+    app: AppLinkOut | None = Field(
+        None,
+        description="The item in the service's own app, if it has one; `url` stays the "
+        "link to fall back to.",
+    )
 
 
 class SearchOut(BaseModel):
@@ -202,7 +212,7 @@ class HookOut(BaseModel):
     failed: int
 
 
-def _hit(h: SearchHit, url: str) -> HitOut:
+def _hit(h: SearchHit, url: str, app: tuple[str, str] | None = None) -> HitOut:
     shown = display_type(h.kind, h.title, h.extra)
     return HitOut(
         source=h.source,
@@ -216,6 +226,7 @@ def _hit(h: SearchHit, url: str) -> HitOut:
         url=url,
         updated=h.updated,
         score=h.score,
+        app=AppLinkOut(url=app[0], android_package=app[1]) if app else None,
     )
 
 
@@ -395,7 +406,10 @@ def create_app(
         return SearchOut(
             query=q,
             took_ms=round((done - started) * 1000, 1),
-            hits=[_hit(h, runtime.public_link(h.source, h.url)) for h in hits],
+            hits=[
+                _hit(h, runtime.public_link(h.source, h.url), runtime.app_link(h.source, h.url))
+                for h in hits
+            ],
         )
 
     @app.post("/api/v1/hooks/{source}")

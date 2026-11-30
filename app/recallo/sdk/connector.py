@@ -128,6 +128,15 @@ class Connector[C: ConnectorConfig](ABC):
         the setup page offers it as ``public_url``."""
         return None
 
+    #: The Android package of the service's own app, if it has one; with :meth:`app_url`,
+    #: phones open results in that app instead of the browser.
+    android_package: ClassVar[str | None] = None
+
+    def app_url(self, url: str) -> str | None:
+        """The address that opens the item ``url`` (as indexed) in the service's app,
+        e.g. ``myapp://open/<path>``; ``None`` if the app can't open it. Optional."""
+        return None
+
     #: Whether :meth:`original` is implemented (the web app offers "keep offline").
     has_originals: ClassVar[bool] = False
 

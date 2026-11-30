@@ -18,6 +18,7 @@ class FakeHomeAssistant(FakeService):
         super().__init__()
         self.states: dict[str, dict[str, Any]] = {}
         self.areas: dict[str, str] = {}
+        self.devices: dict[str, str] = {}  # entity id -> device id
         self.automations: dict[str, dict[str, Any]] = {}
         self.todo: dict[str, list[dict[str, Any]]] = {}
         self.add(
@@ -105,8 +106,10 @@ class FakeHomeAssistant(FakeService):
 
     @route("POST", r"/api/template")
     def template(self, request: httpx.Request) -> httpx.Response:
-        assert "area_name" in json.loads(request.content)["template"]
-        lines = [f"{e}\t{self.areas.get(e, '')}" for e in self.states]
+        template = json.loads(request.content)["template"]
+        assert "area_name" in template
+        assert "device_id" in template
+        lines = [f"{e}\t{self.areas.get(e, '')}\t{self.devices.get(e, '')}" for e in self.states]
         return httpx.Response(200, text="\n".join(lines))
 
     @route("POST", r"/api/services/todo/get_items")
@@ -122,6 +125,12 @@ class FakeHomeAssistant(FakeService):
     def automation_page(self, request: httpx.Request, automation_id: str) -> httpx.Response:
         return httpx.Response(200 if automation_id in self.automations else 404)
 
-    @route("GET", r"/(history|todo)")
-    def entity_page(self, request: httpx.Request) -> httpx.Response:
+    @route("GET", r"/todo")
+    def todo_page(self, request: httpx.Request) -> httpx.Response:
         return httpx.Response(200 if request.url.params.get("entity_id") in self.states else 404)
+
+    @route("GET", r"/config/(entities|devices/device/(?P<device_id>\w+))")
+    def more_info(self, request: httpx.Request, device_id: str | None = None) -> httpx.Response:
+        entity_id = request.url.params.get("more-info-entity-id")
+        known = entity_id in self.states and device_id in (None, self.devices.get(entity_id))
+        return httpx.Response(200 if known else 404)

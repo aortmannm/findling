@@ -1,0 +1,65 @@
+/**
+ * How a result opens: never inside Recallo. On Android an installed web app would show
+ * outside links in Chrome's in-app tab, so links go through intent URLs instead: to
+ * the service's own app when it has one (with the web page as fallback), else to
+ * Chrome. Elsewhere a new tab does the job. What a web page can't do: pick the
+ * user's default browser without naming one, or do any of this on iOS.
+ */
+
+export interface AppLink {
+  url: string;
+  android_package: string;
+}
+
+export interface Linkable {
+  url: string;
+  app?: AppLink | null;
+}
+
+export interface Platform {
+  android: boolean;
+  /** Running as the installed app, not in a browser tab. */
+  standalone: boolean;
+}
+
+export interface LinkAttributes {
+  href: string;
+  target?: "_blank";
+  rel?: "noopener";
+}
+
+const CHROME = "com.android.chrome";
+
+export function linkAttributes(item: Linkable, platform: Platform): LinkAttributes {
+  const newTab: LinkAttributes = { href: item.url, target: "_blank", rel: "noopener" };
+  if (!platform.android) return newTab;
+  if (item.app) return { href: intent(item.app.url, item.app.android_package, item.url) };
+  if (platform.standalone && /^https?:\/\//.test(item.url)) {
+    return { href: intent(item.url, CHROME, item.url) };
+  }
+  return newTab;
+}
+
+/** An Android intent URL that opens `url` with `pkg`, or `fallback` without that app. */
+function intent(url: string, pkg: string, fallback: string): string {
+  const [scheme, rest] = url.split("://", 2) as [string, string];
+  return (
+    `intent://${rest}#Intent;scheme=${scheme};package=${pkg};` +
+    `S.browser_fallback_url=${encodeURIComponent(fallback)};end`
+  );
+}
+
+export function currentPlatform(): Platform {
+  if (typeof navigator === "undefined") return { android: false, standalone: false };
+  return {
+    android: /Android/i.test(navigator.userAgent),
+    standalone: matchMedia("(display-mode: standalone)").matches,
+  };
+}
+
+/** Open `item` from script (e.g. the Enter key), the same way its link would. */
+export function openItem(item: Linkable, platform: Platform = currentPlatform()): void {
+  const { href, target } = linkAttributes(item, platform);
+  if (target) window.open(href, target, "noopener");
+  else location.href = href;
+}
