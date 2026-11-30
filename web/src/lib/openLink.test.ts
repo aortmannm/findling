@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { linkAttributes } from "./openLink.ts";
+
+const desktop = { android: false, standalone: false };
+const androidTab = { android: true, standalone: false };
+const androidApp = { android: true, standalone: true };
+const web = { url: "https://notes.example.com/a?b=1" };
+const withApp = {
+  url: "https://home.example.com/config/entities?more-info-entity-id=light.x",
+  app: {
+    url: "homeassistant://navigate/config/entities?more-info-entity-id=light.x",
+    android_package: "io.example.home",
+  },
+};
+
+test("desktop and iOS open a new tab", () => {
+  assert.deepEqual(linkAttributes(withApp, desktop), {
+    href: withApp.url,
+    target: "_blank",
+    rel: "noopener",
+  });
+});
+
+test("on Android, an item with an app opens in that app, else in the browser", () => {
+  for (const platform of [androidTab, androidApp]) {
+    const { href, target } = linkAttributes(withApp, platform);
+    assert.equal(target, undefined);
+    assert.equal(
+      href,
+      "intent://navigate/config/entities?more-info-entity-id=light.x#Intent;" +
+        "scheme=homeassistant;package=io.example.home;" +
+        `S.browser_fallback_url=${encodeURIComponent(withApp.url)};end`,
+    );
+  }
+});
+
+test("the installed app hands other links to Chrome instead of an in-app tab", () => {
+  assert.equal(
+    linkAttributes(web, androidApp).href,
+    "intent://notes.example.com/a?b=1#Intent;scheme=https;package=com.android.chrome;" +
+      `S.browser_fallback_url=${encodeURIComponent(web.url)};end`,
+  );
+});
+
+test("a Chrome tab on Android already opens links in a new tab", () => {
+  assert.deepEqual(linkAttributes(web, androidTab), {
+    href: web.url,
+    target: "_blank",
+    rel: "noopener",
+  });
+});
+
+test("only web links are handed on; anything else is left as it is", () => {
+  const blob = { url: "blob:https://recallo.example/1234" };
+  assert.equal(linkAttributes(blob, androidApp).href, blob.url);
+});

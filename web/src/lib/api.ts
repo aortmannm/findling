@@ -1,6 +1,7 @@
 /** Client for the Recallo API (/api/v1). Types mirror the OpenAPI schema. */
 
 import { apiFetch } from "./http.ts";
+import type { AppLink } from "./openLink.ts";
 
 export interface Hit {
   source: string;
@@ -18,6 +19,8 @@ export interface Hit {
   url: string;
   updated: string;
   score: number | null;
+  /** The item in its service's own app, if it has one (older servers omit it). */
+  app?: AppLink | null;
 }
 
 export interface SearchResult {

@@ -142,6 +142,25 @@ def test_links_point_to_the_public_url_without_reindexing(
     )
     [hit] = client.get("/api/v1/search", params={"q": "federgabel"}).json()["hits"]
     assert hit["url"] == "https://list.example.com/a"
+    assert hit["app"] is None  # no app for this source
+
+
+def test_hits_carry_the_app_link_of_sources_with_an_app(
+    client: TestClient, runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    connector = runtime.connectors["notes"]
+    assert isinstance(connector, ListConnector)
+    connector.put("a", "Federgabel Einstellungen")
+    runtime.engine.pipeline.prepare()
+    runtime.engine.sync("notes", connector)
+    monkeypatch.setattr(type(connector), "android_package", "org.example.notes")
+    monkeypatch.setattr(connector, "app_url", lambda url: url.replace("http://", "notes://"))
+    [hit] = client.get("/api/v1/search", params={"q": "federgabel"}).json()["hits"]
+    assert hit["url"].startswith("http")  # the web address stays the link
+    assert hit["app"] == {
+        "url": hit["url"].replace("http://", "notes://"),
+        "android_package": "org.example.notes",
+    }
 
 
 def test_scan_jobs_report_progress_and_can_be_cancelled(

@@ -6,6 +6,7 @@ import { type Cited, ask, parts } from "#lib/ask.ts";
 import { displayType } from "#lib/displayType.ts";
 import { formatDate } from "#lib/format.ts";
 import { offlineCopy } from "#lib/offlineCopy.svelte.ts";
+import { currentPlatform, linkAttributes, openItem } from "#lib/openLink.ts";
 import { SERVER_TIMEOUT_MS, type Sources, searchAnywhere } from "#lib/searchFlow.ts";
 import Badge from "#lib/ui/Badge.svelte";
 import Button from "#lib/ui/Button.svelte";
@@ -59,6 +60,7 @@ async function keep(hit: Hit): Promise<void> {
 let timer: ReturnType<typeof setTimeout> | undefined;
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
 let inflight: AbortController | undefined;
+const platform = currentPlatform();
 const searchSources: Sources = {
   server: (text, signal) => search(text, { signal }),
   local: (text) => offlineCopy.search(text),
@@ -123,7 +125,7 @@ function clear(): void {
 
 function openFirst(event: KeyboardEvent): void {
   const first = hits[0];
-  if (event.key === "Enter" && first) window.open(first.url, "_blank", "noopener");
+  if (event.key === "Enter" && first) openItem(first, platform);
 }
 
 /** "Paperless · PDF · Invoice", without the parts that are missing; the date follows. */
@@ -227,9 +229,7 @@ const askable = $derived(app.canAsk && !usingOffline);
         <p class="answer-text">
           {#each parts(answer.text, answer.sources) as part, i (i)}
             {#if "text" in part}{part.text}{:else if part.cite}<sup><a
-                  href={part.cite.url}
-                  target="_blank"
-                  rel="noopener"
+                  {...linkAttributes(part.cite, platform)}
                   title={part.cite.title}>{part.number}</a
                 ></sup>{:else}<sup>{part.number}</sup>{/if}
           {/each}
@@ -240,7 +240,7 @@ const askable = $derived(app.canAsk && !usingOffline);
           <ol>
             {#each answer.sources as cite (cite.number)}
               <li value={cite.number}>
-                <a href={cite.url} target="_blank" rel="noopener">{cite.title}</a>
+                <a {...linkAttributes(cite, platform)}>{cite.title}</a>
                 <span class="muted">{app.label(cite.source)}</span>
               </li>
             {/each}
@@ -272,7 +272,7 @@ const askable = $derived(app.canAsk && !usingOffline);
           {@const date = formatDate(hit.updated)}
           <li class="hit">
             <div class="head">
-              <a class="title" href={hit.url} target="_blank" rel="noopener">{hit.title}</a>
+              <a class="title" {...linkAttributes(hit, platform)}>{hit.title}</a>
               {#if pin}
                 <Button variant="quiet" size="sm" onclick={() => offlineCopy.open(pin)}>
                   <Icon name="external" size={14} /> Open offline copy

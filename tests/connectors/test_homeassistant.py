@@ -71,3 +71,14 @@ def test_a_state_change_is_not_a_change() -> None:
     assert isinstance(checkpoint, Checkpoint)
     fake.flip("light.kitchen_ceiling")
     assert [c for c in connector.changes(checkpoint.cursor) if not isinstance(c, Checkpoint)] == []
+
+
+def test_links_open_in_the_companion_app_too() -> None:
+    fake = FakeHomeAssistant()
+    connector = make(fake)
+    page = f"{fake.base_url}/config/entities?more-info-entity-id=light.kitchen_ceiling"
+    assert connector.android_package == "io.homeassistant.companion.android"
+    assert connector.app_url(page) == (
+        "homeassistant://navigate/config/entities?more-info-entity-id=light.kitchen_ceiling"
+    )
+    assert connector.app_url("https://elsewhere.example/x") is None

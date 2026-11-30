@@ -60,6 +60,14 @@ class Runtime:
             return str(public) + url[len(str(internal)) :]
         return url
 
+    def app_link(self, source: str, url: str) -> tuple[str, str] | None:
+        """``(app address, Android package)`` that opens the item in its service's app."""
+        connector = self.connectors.get(source)
+        if connector is None or connector.android_package is None:
+            return None
+        app_url = connector.app_url(url)
+        return None if app_url is None else (app_url, connector.android_package)
+
     def enabled(self, source: str) -> bool:
         return source not in self.state.disabled_sources()
 

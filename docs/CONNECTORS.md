@@ -59,6 +59,7 @@ class NotesConnector(Connector[NotesConfig]):
 | `original(item_id, extra)` + `has_originals = True` | no | Downloads the item's file, so the PWA can keep it offline |
 | `estimated_total()` | no | How many items a full sync will yield, for the progress display |
 | `public_url_hint()` | no | The service's own public address, offered as `public_url` on the setup page |
+| `app_url(url)` + `android_package` | no | Opens results in the service's Android app (e.g. `homeassistant://navigate/<path>`); the web link stays the fallback |
 | `detect(http)` + `default_ports` | no | Recognises the service without credentials, for discovery on the setup page |
 | `auth()` | no | Default: `Authorization: Bearer <token>`. Return `HeaderAuth(token, "Token")` and the like for other schemes |
 

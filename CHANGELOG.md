@@ -58,6 +58,11 @@ All notable changes to this project are documented here. The format follows
   the items it used; the web app links each citation.
 - At most 200,000 characters per item are indexed (`[ingest] max_text_chars`), so a
   huge file can't stall a sync for hours.
+- Results never open inside Recallo. On Android, results of a service with an app
+  (Home Assistant) open in that app, with the web page as fallback; in the installed
+  app, other links go to Chrome instead of its in-app tab. Elsewhere: a new tab.
+  Search hits carry an optional `app` (`url`, `android_package`); connectors opt in
+  with `android_package` and `app_url()`.
 - Home Assistant entities link to their more-info dialog on the device page instead
   of the history page (picked up by the next sync; no re-index).
 - Offline: search no longer hangs without a connection. Offline, the server is

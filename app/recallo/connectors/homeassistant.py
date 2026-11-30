@@ -45,6 +45,7 @@ class HomeAssistantConnector(SnapshotConnector[HomeAssistantConfig]):
     title = "Home Assistant"
     Config = HomeAssistantConfig
     default_ports = (8123,)
+    android_package = "io.homeassistant.companion.android"
 
     @classmethod
     def detect(cls, http: HttpClient) -> bool:
@@ -60,6 +61,13 @@ class HomeAssistantConnector(SnapshotConnector[HomeAssistantConfig]):
                 continue
             area, device = places.get(entity_id, ("", ""))
             yield self._item(entity, domain, area, device)
+
+    def app_url(self, url: str) -> str | None:
+        """The companion app opens any frontend path via ``homeassistant://navigate``."""
+        base = str(self.config.url).rstrip("/")
+        if not url.startswith(f"{base}/"):
+            return None
+        return f"homeassistant://navigate{url[len(base) :]}"
 
     def health(self) -> Health:
         try:
