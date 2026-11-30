@@ -15,6 +15,8 @@ const PATHS = {
   copy: "M9 9h10v10H9zM5 15V5h10",
   refresh: "M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4",
   more: "M12 6h.01M12 12h.01M12 18h.01",
+  lock: "M6 11h12v9H6zM8 11V7a4 4 0 0 1 8 0v4",
+  unlock: "M6 11h12v9H6zM8 11V7a4 4 0 0 1 7.6-1.8",
 } as const;
 
 export type IconName = keyof typeof PATHS;

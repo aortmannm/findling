@@ -12,6 +12,7 @@ import Icon from "#lib/ui/Icon.svelte";
 import Input from "#lib/ui/Input.svelte";
 import Notice from "#lib/ui/Notice.svelte";
 import Page from "#lib/ui/Page.svelte";
+import AccessCard, { type AccessState } from "./AccessCard.svelte";
 import ProgressBar from "#lib/ui/ProgressBar.svelte";
 import Select from "#lib/ui/Select.svelte";
 import StatusDot from "#lib/ui/StatusDot.svelte";
@@ -53,9 +54,7 @@ interface Check {
 
 let types = $state<ConnectorInfo[]>([]);
 let discovered = $state<Discovered[]>([]);
-let access = $state<{ mode: "accounts" | "open" | null; mode_fixed: boolean } | null>(null);
-let accessForm = $state({ mode: "accounts", code: "", current_password: "", totp_code: "", username: "", password: "" });
-let accessMessage = $state("");
+let access = $state<AccessState | null>(null);
 const sources = $derived(app.status?.sources ?? []);
 const loadErrors = $derived(app.status?.load_errors ?? []);
 let reloading = $state(false);
@@ -120,7 +119,6 @@ async function load(): Promise<void> {
   if (suggestion.ok) hosts = ((await suggestion.json()) as { network: string | null }).network ?? "";
   await loadDiscovered();
   access = await (await fetch("/api/v1/auth/state")).json();
-  if (access) accessForm.mode = access.mode === "open" ? "accounts" : "open";
 }
 
 /** Services earlier scans found that aren't connected yet; kept on the server. */
@@ -238,20 +236,6 @@ async function removeSource(name: string): Promise<void> {
   if (response.ok) useStatus(await response.json());
 }
 
-async function changeAccess(event: SubmitEvent): Promise<void> {
-  event.preventDefault();
-  const response = await apiFetch("/api/v1/auth/configure", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(accessForm),
-  });
-  if (!response.ok) {
-    accessMessage = ((await response.json()) as { detail: string }).detail;
-    return;
-  }
-  location.assign(accessForm.mode === "accounts" ? "/account/" : "/");
-}
-
 async function copy(text: string): Promise<void> {
   await navigator.clipboard.writeText(text);
   copied = true;
@@ -354,47 +338,8 @@ function health(s: Source): { tone: Tone; text: string } {
     </Notice>
   {/if}
 
-  {#if access}
-    <Card
-      title="Access"
-      description={access.mode === "open"
-        ? "Recallo runs without login: anyone who can reach it sees everything."
-        : "Signing in needs an account."}
-    >
-      {#if access.mode_fixed}
-        <p class="muted small">The access mode is fixed in the configuration (auth.mode).</p>
-      {:else}
-        <form class="form" onsubmit={changeAccess}>
-          <p class="muted small">
-            Switch to {accessForm.mode === "open" ? "no login" : "accounts"}. This needs a setup code
-            from the server (<code>recallo auth setup-code</code>){access.mode === "accounts"
-              ? " or your password"
-              : ""}.
-          </p>
-          <FieldBox label="Setup code"><Input bind:value={accessForm.code} autocomplete="off" /></FieldBox>
-          {#if access.mode === "accounts"}
-            <FieldBox label="Or your password">
-              <Input type="password" bind:value={accessForm.current_password} autocomplete="current-password" />
-            </FieldBox>
-            <FieldBox label="And the two-factor code, if on">
-              <Input bind:value={accessForm.totp_code} autocomplete="one-time-code" inputmode="numeric" />
-            </FieldBox>
-          {:else}
-            <FieldBox label="Admin user name" hint="Only if no account exists yet.">
-              <Input bind:value={accessForm.username} autocomplete="username" />
-            </FieldBox>
-            <FieldBox label="Admin password">
-              <Input type="password" bind:value={accessForm.password} autocomplete="new-password" />
-            </FieldBox>
-          {/if}
-          {#if accessForm.mode === "open"}
-            <Notice tone="warn">Anyone who can reach this address will see everything Recallo indexes.</Notice>
-          {/if}
-          {#if accessMessage}<Notice tone="bad">{accessMessage}</Notice>{/if}
-          <div><Button type="submit" variant="secondary">Switch</Button></div>
-        </form>
-      {/if}
-    </Card>
+  {#if access?.mode}
+    <AccessCard bind:access />
   {/if}
 
   <Card
