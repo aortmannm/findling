@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from recallo.api.app import create_app
+from recallo.connectors.registry import discover
 from recallo.index.meilisearch import MeilisearchError
 from recallo.offline import OfflineStore
 from recallo.runtime import Runtime
@@ -155,3 +156,52 @@ def test_scan_jobs_report_progress_and_can_be_cancelled(
     assert (done["status"], done["checked"], done["found"]) == ("done", 2, [])
     assert client.delete(f"/api/v1/discover/jobs/{job_id}").status_code == 200
     assert client.get("/api/v1/discover/jobs/unknown").status_code == 404
+
+
+def test_found_services_stay_listed_until_connected_or_dismissed(
+    client: TestClient, runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from recallo import setup
+    from tests.fakes.immich import FakeImmich
+
+    monkeypatch.setattr(
+        setup,
+        "SCANNER",
+        setup.Scanner(
+            transport=FakeImmich().transport,
+            port_open=lambda host, port, timeout: (host, port) == ("192.0.2.2", 2283),
+        ),
+    )
+    runtime.registry = discover()
+
+    def scan() -> None:
+        job = client.post("/api/v1/discover/jobs", json={"hosts": ["192.0.2.0/30"]}).json()
+        setup.SCANNER.wait(setup.SCANNER.get(job["id"]))  # type: ignore[arg-type]
+
+    scan()
+    [found] = client.get("/api/v1/discover/found").json()
+    assert (found["type"], found["url"], found["seen_in_last_scan"]) == (
+        "immich",
+        "http://192.0.2.2:2283",
+        True,
+    )
+
+    monkeypatch.setattr(setup.SCANNER, "_port_open", lambda host, port, timeout: False)
+    scan()
+    [stale] = client.get("/api/v1/discover/found").json()
+    assert stale["seen_in_last_scan"] is False, "kept, but marked as not seen recently"
+
+    dismissed = client.post(
+        "/api/v1/discover/found/dismiss", json={"type": "immich", "url": stale["url"]}
+    )
+    assert dismissed.status_code == 200
+    assert client.get("/api/v1/discover/found").json() == []
+
+
+def test_found_services_hide_connected_ones(client: TestClient, runtime: Runtime) -> None:
+    from recallo.connectors.homepage import HomepageConfig, HomepageConnector
+
+    runtime.state.record_scan([("homepage", "http://192.0.2.9:3000")], 1.0)
+    assert len(client.get("/api/v1/discover/found").json()) == 1
+    runtime.connectors["home"] = HomepageConnector(HomepageConfig(url="http://192.0.2.9:3000/"))
+    assert client.get("/api/v1/discover/found").json() == []

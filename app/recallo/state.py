@@ -33,6 +33,14 @@ CREATE TABLE IF NOT EXISTS offline (
     vector   BLOB,
     UNIQUE (source, item_id)
 );
+CREATE TABLE IF NOT EXISTS discovered (
+    type        TEXT NOT NULL,
+    url         TEXT NOT NULL,
+    first_seen  REAL NOT NULL,
+    last_seen   REAL NOT NULL,
+    dismissed   INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (type, url)
+);
 CREATE TABLE IF NOT EXISTS vectors (
     hash    TEXT PRIMARY KEY,
     vector  BLOB NOT NULL
@@ -178,6 +186,37 @@ class StateStore:
             epoch = uuid.uuid4().hex
             self.set_meta("offline_epoch", epoch)
         return epoch
+
+    # -- services found by scans ------------------------------------------------------------
+
+    def record_scan(self, found: Iterable[tuple[str, str]], when: float) -> None:
+        """Remember what a finished scan found; earlier finds stay (``last_seen`` tells)."""
+        with self._lock, self._db:
+            for type_name, url in found:
+                self._db.execute(
+                    "INSERT INTO discovered (type, url, first_seen, last_seen) VALUES (?, ?, ?, ?)"
+                    " ON CONFLICT(type, url) DO UPDATE SET last_seen = excluded.last_seen",
+                    (type_name, url, when, when),
+                )
+            self._db.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES ('last_scan', ?)", (str(when),)
+            )
+
+    def discovered(self) -> list[tuple[str, str, float, float]]:
+        """``(type, url, first_seen, last_seen)`` of every find not dismissed."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT type, url, first_seen, last_seen FROM discovered WHERE dismissed = 0"
+                " ORDER BY type, url"
+            ).fetchall()
+        return [(str(r[0]), str(r[1]), float(r[2]), float(r[3])) for r in rows]
+
+    def dismiss_discovered(self, type_name: str, url: str) -> bool:
+        with self._lock, self._db:
+            cursor = self._db.execute(
+                "UPDATE discovered SET dismissed = 1 WHERE type = ? AND url = ?", (type_name, url)
+            )
+            return cursor.rowcount > 0
 
     # -- embedding cache -----------------------------------------------------------------
 

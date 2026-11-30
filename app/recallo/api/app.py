@@ -6,7 +6,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
@@ -137,6 +137,14 @@ class FoundOut(BaseModel):
     url: str
 
 
+class DiscoveredOut(BaseModel):
+    type: str
+    url: str
+    first_seen: datetime
+    last_seen: datetime
+    seen_in_last_scan: bool = Field(description="False: not found by the latest scan.")
+
+
 class ScanJobOut(BaseModel):
     id: str
     status: Literal["running", "done", "timed_out", "cancelled", "failed"]
@@ -197,6 +205,16 @@ def _progress(progress: Progress | None) -> ProgressOut | None:
         rate_per_minute=round(progress.rate_per_minute(), 1),
         eta_seconds=None if eta is None else round(eta),
     )
+
+
+def _connected(runtime: Runtime) -> set[tuple[str, str]]:
+    """``(type, url)`` of every configured source, to hide found services already set up."""
+    pairs = set()
+    for connector in runtime.connectors.values():
+        url = getattr(connector.config, "url", None)
+        if isinstance(url, str):
+            pairs.add((connector.name, url.rstrip("/")))
+    return pairs
 
 
 def _line(data: dict[str, Any]) -> bytes:
@@ -615,7 +633,14 @@ def create_app(
         setup_allowed(request)
         hosts = [*runtime_of(request).settings.discovery_hosts, *body.hosts]
         try:
-            job = setup.SCANNER.start(hosts, runtime_of(request).registry.types)
+            state = runtime_of(request).state
+            job = setup.SCANNER.start(
+                hosts,
+                runtime_of(request).registry.types,
+                on_done=lambda j: state.record_scan(
+                    ((f.type, f.url) for f in j.found), time.time()
+                ),
+            )
         except setup.ScanError as exc:
             raise HTTPException(429 if "already running" in str(exc) else 400, str(exc)) from None
         return scan_out(job)
@@ -627,6 +652,33 @@ def create_app(
         if job is None:
             raise HTTPException(404, "no such scan (finished scans are kept for ten minutes)")
         return scan_out(job)
+
+    @app.get("/api/v1/discover/found")
+    def found_services(request: Request) -> list[DiscoveredOut]:
+        """Services earlier scans found that aren't connected yet (and weren't dismissed)."""
+        setup_allowed(request)
+        runtime = runtime_of(request)
+        connected = _connected(runtime)
+        last_scan = float(runtime.state.meta("last_scan") or 0)
+        return [
+            DiscoveredOut(
+                type=type_name,
+                url=url,
+                first_seen=datetime.fromtimestamp(first, UTC),
+                last_seen=datetime.fromtimestamp(last, UTC),
+                seen_in_last_scan=last >= last_scan,
+            )
+            for type_name, url, first, last in runtime.state.discovered()
+            if (type_name, url.rstrip("/")) not in connected
+        ]
+
+    @app.post("/api/v1/discover/found/dismiss")
+    def dismiss_found(request: Request, body: FoundOut) -> dict[str, bool]:
+        """Hide a found service from the list for good (a new scan won't bring it back)."""
+        setup_allowed(request)
+        if not runtime_of(request).state.dismiss_discovered(body.type, body.url):
+            raise HTTPException(404, "no such found service")
+        return {"ok": True}
 
     @app.delete("/api/v1/discover/jobs/{job_id}")
     def cancel_scan(request: Request, job_id: str) -> ScanJobOut:

@@ -157,6 +157,8 @@ setup page does the rest:
    background (`POST /api/v1/discover/jobs`, then poll `GET …/jobs/<id>` for
    progress, `DELETE` to cancel), and it has hard limits: 60 s in total, 3 s per
    host, 64 KB per answer, so a device that streams forever can't hold it up.
-2. Found services get a **Set up** button with the URL filled in.
+2. Found services are remembered on the server and listed as **Found, not
+   connected** with a **Set up** button (URL filled in) until they are connected
+   or dismissed; a later scan marks ones it no longer sees as "not seen recently".
 3. A token is **tested** with the connector's `health()`, and the page shows the
    `recallo.toml` section to paste.
