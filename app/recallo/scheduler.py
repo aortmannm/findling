@@ -1,5 +1,7 @@
-"""Runs every connector on its own interval in one background thread.
+"""Runs every connector on its own interval in the background.
 
+Sources sync in parallel (``ingest.parallel_sources`` at a time), so one long
+first sync doesn't hold up the others; one source never runs twice at once.
 A connector that fails is retried with exponential backoff (capped at an hour);
 the others keep running. Once a day each connector gets a full sync, which also
 removes items that were deleted at the source without notice (reconcile).
@@ -9,9 +11,12 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
+from typing import Any
 
 from recallo.runtime import Runtime
+from recallo.sdk.connector import Connector
 
 log = logging.getLogger("recallo.scheduler")
 
@@ -63,18 +68,38 @@ class Schedule:
             else:
                 self._slots[name] = _Slot(interval)
 
-    def next_due(self) -> float | None:
-        return min((s.due for s in self._slots.values()), default=None)
+    @property
+    def names(self) -> set[str]:
+        return set(self._slots)
+
+    def next_due(self, skip: AbstractSet[str] = frozenset()) -> float | None:
+        return min((s.due for n, s in self._slots.items() if n not in skip), default=None)
 
 
 class Scheduler:
-    def __init__(self, runtime: Runtime, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        runtime: Runtime,
+        clock: Callable[[], float] = time.monotonic,
+        *,
+        workers: int | None = None,
+    ) -> None:
         self._runtime = runtime
         self._clock = clock
+        self._workers = workers or runtime.settings.ingest.parallel_sources
         self._stop = threading.Event()
+        self._wake = threading.Event()  # a sync finished or stop() was called
+        self._lock = threading.Lock()  # guards schedule and _running
+        self._running: set[str] = set()
         self._thread = threading.Thread(target=self._run, name="recallo-sync", daemon=True)
         self.schedule = Schedule(self._intervals())
         self._reload_seen = runtime.state.meta(RELOAD_KEY)
+
+    @property
+    def idle(self) -> bool:
+        """No sync is running."""
+        with self._lock:
+            return not self._running
 
     def _intervals(self) -> dict[str, float]:
         return {n: float(c.config.poll_interval) for n, c in self._runtime.connectors.items()}
@@ -85,29 +110,55 @@ class Scheduler:
         if requested != self._reload_seen:
             self._reload_seen = requested
             self._runtime.reload_connectors()
-            self.schedule.sync(self._intervals())
+            with self._lock:
+                self.schedule.sync(self._intervals())
             log.info("connectors reloaded", extra={"sources": sorted(self._runtime.connectors)})
 
     def start(self) -> None:
         self._thread.start()
 
     def stop(self, timeout: float = 10.0) -> None:
+        """Stop starting syncs; running ones end with the process (daemon threads)."""
         self._stop.set()
+        self._wake.set()
         self._thread.join(timeout)
 
     def run_due(self) -> None:
-        """Sync every source that is due now (one pass)."""
+        """Start a sync for each source that is due, up to the worker limit."""
         runtime = self._runtime
         disabled = runtime.state.disabled_sources()
-        for name in self.schedule.due(self._clock()):
-            if self._stop.is_set():
-                return
-            if name in disabled or name not in runtime.connectors:
-                continue
-            full = self.schedule.wants_full(name, self._clock())
-            report = runtime.engine.sync(name, runtime.connectors[name], full=full)
-            runtime.last_reports[name] = report
-            self.schedule.done(name, ok=report.ok, full=report.mode == "full", now=self._clock())
+        with self._lock:
+            now = self._clock()
+            for name in self.schedule.due(now):
+                if self._stop.is_set() or len(self._running) >= self._workers:
+                    return
+                if name in self._running or name in disabled:
+                    continue
+                connector = runtime.connectors.get(name)
+                if connector is None:
+                    continue
+                full = self.schedule.wants_full(name, now)
+                self._running.add(name)
+                threading.Thread(
+                    target=self._sync,
+                    args=(name, connector, full),
+                    name=f"recallo-sync-{name}",
+                    daemon=True,
+                ).start()
+
+    def _sync(self, name: str, connector: Connector[Any], full: bool) -> None:
+        try:
+            report = self._runtime.engine.sync(name, connector, full=full)
+            self._runtime.last_reports[name] = report
+            with self._lock:
+                if name in self.schedule.names:  # not removed by a reload meanwhile
+                    self.schedule.done(
+                        name, ok=report.ok, full=report.mode == "full", now=self._clock()
+                    )
+        finally:
+            with self._lock:
+                self._running.discard(name)
+            self._wake.set()
 
     def _run(self) -> None:
         try:
@@ -118,6 +169,9 @@ class Scheduler:
         while not self._stop.is_set():
             self.check_reload()
             self.run_due()
-            next_due = self.schedule.next_due()
+            skip = self._runtime.state.disabled_sources()
+            with self._lock:
+                next_due = self.schedule.next_due(skip | self._running)
             wait = 60.0 if next_due is None else max(0.5, next_due - self._clock())
-            self._stop.wait(min(wait, 10.0))  # also notices reload requests soon
+            self._wake.wait(min(wait, 10.0))  # also notices reload requests soon
+            self._wake.clear()

@@ -37,7 +37,9 @@ answerer plugin (Ollama by default) and streams the answer, which cites them as
 | Full reconcile | Nightly, to catch deletions and missed events | — |
 
 Each connector stores a cursor (last timestamp, ETag, sync token) in the state
-database, so a restart continues where it stopped.
+database, so a restart continues where it stopped. Sources sync in parallel
+(`ingest.parallel_sources`, default 3), so a long first sync doesn't hold up the
+others; embedding runs one batch at a time, and search queries never wait for it.
 
 ## Offline on the phone
 

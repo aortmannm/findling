@@ -92,6 +92,12 @@ class IngestSettings(BaseModel):
         description="Index at most this much text per item (about 60 pages); the rest is "
         "not searchable. 0: no limit. Huge files would otherwise stall a sync for hours.",
     )
+    parallel_sources: int = Field(
+        3,
+        ge=1,
+        description="How many sources sync at the same time, so one long sync doesn't "
+        "hold up the others. Embedding still runs one batch at a time.",
+    )
 
 
 class Settings(BaseSettings):
