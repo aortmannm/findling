@@ -39,7 +39,9 @@ def index() -> Iterator[MeilisearchIndex]:
     index.close()
 
 
-def chunk(item_id: str, no: int, title: str, text: str, vector: list[float]) -> IndexChunk:
+def chunk(
+    item_id: str, no: int, title: str, text: str, vector: list[float], **extra: str
+) -> IndexChunk:
     return IndexChunk(
         source="notes",
         item_id=item_id,
@@ -50,6 +52,7 @@ def chunk(item_id: str, no: int, title: str, text: str, vector: list[float]) -> 
         url=f"http://notes.example/notes/{item_id}",
         updated=WHEN,
         vector=vector,
+        extra=extra,
     )
 
 
@@ -58,7 +61,7 @@ def test_keyword_search_groups_chunks_per_item(index: MeilisearchIndex) -> None:
         "notes",
         "1",
         [
-            chunk("1", 0, "Federgabel", "Luftdruck 80 psi", [1, 0, 0]),
+            chunk("1", 0, "Federgabel", "Luftdruck 80 psi", [1, 0, 0], path="/Bike/fork.pdf"),
             chunk("1", 1, "Federgabel", "Rebound und Luftdruck", [1, 0, 0]),
         ],
     )
@@ -67,6 +70,7 @@ def test_keyword_search_groups_chunks_per_item(index: MeilisearchIndex) -> None:
     hits = index.search(SearchQuery("Luftdruk"))  # typo on purpose
     assert [(h.item_id, h.url) for h in hits] == [("1", "http://notes.example/notes/1")]
     assert "<mark>" in hits[0].snippet
+    assert hits[0].extra == {"path": "/Bike/fork.pdf"}  # for the hit's type label
 
 
 def test_vector_search_finds_by_meaning(index: MeilisearchIndex) -> None:
