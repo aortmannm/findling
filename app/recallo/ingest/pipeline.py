@@ -26,8 +26,12 @@ class Pipeline:
         chunk_size: int = 1000,
         chunk_overlap: int = 150,
         offline: OfflineStore | None = None,
+        max_text_chars: int = 200_000,
     ) -> None:
         self.offline = offline
+        #: Text beyond this is not embedded: a 20 MB log would otherwise keep the
+        #: embedder busy for an hour and stall the whole sync.
+        self.max_text_chars = max_text_chars
         self.index = index
         self.embedder = embedder
         self.state = state
@@ -49,7 +53,8 @@ class Pipeline:
     def upsert(self, source: str, item: Item) -> bool:
         """Index ``item``. Returns False if it was unchanged and nothing was done."""
         size, overlap = self._chunking
-        chunks = chunk_text(item.text, size=size, overlap=overlap)
+        text = item.text[: self.max_text_chars] if self.max_text_chars else item.text
+        chunks = chunk_text(text, size=size, overlap=overlap)
         if not chunks:  # no body text: the title alone is still worth finding
             chunks = chunk_text(item.title, size=size, overlap=overlap)
         inputs = [f"{item.title}\n\n{c.text}" for c in chunks]

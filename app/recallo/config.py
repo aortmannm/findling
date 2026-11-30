@@ -83,6 +83,17 @@ class SearchSettings(BaseModel):
     )
 
 
+class IngestSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_text_chars: int = Field(
+        200_000,
+        ge=0,
+        description="Index at most this much text per item (about 60 pages); the rest is "
+        "not searchable. 0: no limit. Huge files would otherwise stall a sync for hours.",
+    )
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="RECALLO_", env_nested_delimiter="__", extra="forbid"
@@ -112,6 +123,7 @@ class Settings(BaseSettings):
     extractors: dict[str, dict[str, Any]] = {}
     offline: OfflineSettings = OfflineSettings()
     search: SearchSettings = SearchSettings()
+    ingest: IngestSettings = IngestSettings()
     auth: AuthSettings = AuthSettings()
     connectors: dict[str, ConnectorSection] = {}
 

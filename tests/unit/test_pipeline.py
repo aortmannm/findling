@@ -97,3 +97,13 @@ def test_a_new_embedder_rebuilds_the_index() -> None:
     assert state.cursor("notes") is None, "the next sync must be a full one"
     assert second.upsert("notes", note())
     assert second_embedder.embedded, "cached vectors of the old model must not be reused"
+
+
+def test_huge_texts_are_cut_before_embedding() -> None:
+    index, embedder = MemoryIndex(), CountingEmbedder()
+    pipeline = Pipeline(
+        index, embedder, StateStore(":memory:"), chunk_size=500, max_text_chars=2000
+    )
+    pipeline.prepare()
+    pipeline.upsert("notes", note("Zeile mit Text. " * 100_000))
+    assert len(embedder.embedded) <= 6, "about 2000 characters, not 1.6 million"
