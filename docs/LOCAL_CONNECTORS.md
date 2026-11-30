@@ -60,14 +60,14 @@ Then load it without restarting:
 docker compose exec recallo recallo connector reload
 ```
 
-or use **Reload connectors** on the setup page. A connector that fails to load
+or use **Reload connectors** on the Sources page. A connector that fails to load
 shows its file, line and error there and in `recallo connector list`; Recallo
 and the other sources keep running. (A new `[connectors.*]` section in
 `recallo.toml` needs a restart: `docker compose restart recallo`.)
 
 ## Switching sources on and off
 
-Every source, built-in or yours, has a switch on the setup page (admins only when
+Every source, built-in or yours, has a switch on the Sources page (admins only when
 login is on), or:
 
 ```sh

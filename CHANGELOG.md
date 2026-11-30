@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- New web UI: design tokens with light and dark themes, a small component kit, and a
+  responsive shell (sidebar on desktop, icon rail on tablets, bottom tabs on phones).
+  Search shows one result list with source filters and the answer beside it on
+  desktop. The setup page is now called Sources; kept originals and the offline copy
+  moved to their own page, **Kept offline** (`/offline/`). New logo and app icons.
+
 ### Removed
 
 - The shared `RECALLO_ACCESS_TOKEN` from development builds: sign in with an account and
