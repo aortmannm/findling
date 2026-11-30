@@ -11,7 +11,7 @@ index only changes when the configuration does.
 | script | `/config/script/edit/<object_id>` |
 | scene | `/config/scene/edit/<id>` |
 | todo | `/todo?entity_id=<entity>` |
-| entity | `/history?entity_id=<entity>` |
+| entity | `/config/devices/device/<device>?more-info-entity-id=<entity>`, or `/config/entities?more-info-entity-id=<entity>` without a device (needs an HA admin to open) |
 
 ## Setup
 

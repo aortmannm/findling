@@ -1,12 +1,14 @@
 """Home Assistant: what your smart home is made of, not its state history.
 
 Indexes entities (name, entity id, area, device class, unit), automations with
-their descriptions, scripts, scenes, and to-do lists with their items. Values
+their descriptions, scripts, scenes, and to-do lists with their items. An entity's
+link opens its more-info dialog on its device page (or the entities list); the
+settings pages need an admin user in Home Assistant. Values
 that change all the time (an entity's state, ``last_triggered``) are left out, so
 the index only changes when the configuration does.
 
 Use a long-lived access token (Profile → Security). Reads go through ``GET`` plus
-two read-only ``POST`` calls: rendering a template (for area names) and
+two read-only ``POST`` calls: rendering a template (for areas and devices) and
 ``todo.get_items`` with ``return_response``, which only returns items.
 """
 
@@ -21,7 +23,11 @@ from pydantic import Field
 from recallo.health import Health
 from recallo.sdk import HttpClient, HttpConnectorConfig, Item, SnapshotConnector
 
-_AREAS = "{% for s in states %}{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}\n{% endfor %}"
+# One line per entity: entity id, area name, device id (either may be empty).
+_PLACES = (
+    "{% for s in states %}{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}"
+    "\t{{ device_id(s.entity_id) or '' }}\n{% endfor %}"
+)
 _SKIP_ATTRIBUTES = {"friendly_name", "id", "last_triggered", "current", "icon", "entity_picture"}
 
 
@@ -46,13 +52,14 @@ class HomeAssistantConnector(SnapshotConnector[HomeAssistantConfig]):
 
     def snapshot(self) -> Iterator[Item]:
         states = self.http.get_json("/api/states")
-        areas = self._areas()
+        places = self._places()
         for entity in states:
             entity_id: str = entity["entity_id"]
             domain = entity_id.split(".", 1)[0]
             if domain in self.config.exclude_domains:
                 continue
-            yield self._item(entity, domain, areas.get(entity_id, ""))
+            area, device = places.get(entity_id, ("", ""))
+            yield self._item(entity, domain, area, device)
 
     def health(self) -> Health:
         try:
@@ -67,16 +74,21 @@ class HomeAssistantConnector(SnapshotConnector[HomeAssistantConfig]):
 
     # -- helpers ---------------------------------------------------------------------------
 
-    def _areas(self) -> dict[str, str]:
+    def _places(self) -> dict[str, tuple[str, str]]:
+        """Entity id -> (area name, device id)."""
         try:
-            text = self.http.post_readonly("/api/template", json={"template": _AREAS}).text
+            text = self.http.post_readonly("/api/template", json={"template": _PLACES}).text
         except httpx.HTTPStatusError:
-            self.log.warning("could not read areas; indexing without them")
+            self.log.warning("could not read areas and devices; indexing without them")
             return {}
-        pairs = (line.split("\t", 1) for line in text.splitlines() if "\t" in line)
-        return {entity_id: area for entity_id, area in pairs if area}
+        places: dict[str, tuple[str, str]] = {}
+        for line in text.splitlines():
+            entity_id, area, device = ([*line.split("\t", 2), "", ""])[:3]
+            if area or device:
+                places[entity_id] = (area, device)
+        return places
 
-    def _item(self, entity: dict[str, Any], domain: str, area: str) -> Item:
+    def _item(self, entity: dict[str, Any], domain: str, area: str, device: str) -> Item:
         entity_id: str = entity["entity_id"]
         attributes: dict[str, Any] = entity.get("attributes") or {}
         name = str(attributes.get("friendly_name") or entity_id)
@@ -94,8 +106,9 @@ class HomeAssistantConnector(SnapshotConnector[HomeAssistantConfig]):
             if self.config.include_todo_items:
                 lines.extend(self._todo_items(entity_id))
             url = f"{self.config.url}/todo?entity_id={quote(entity_id)}"
-        else:
-            url = f"{self.config.url}/history?entity_id={quote(entity_id)}"
+        else:  # the entity's more-info dialog, over its device page if it has one
+            page = f"devices/device/{quote(device)}" if device else "entities"
+            url = f"{self.config.url}/config/{page}?more-info-entity-id={quote(entity_id)}"
         for key in ("device_class", "unit_of_measurement"):
             if value := attributes.get(key):
                 lines.append(f"{key.replace('_', ' ')}: {value}")

@@ -58,6 +58,8 @@ All notable changes to this project are documented here. The format follows
   the items it used; the web app links each citation.
 - At most 200,000 characters per item are indexed (`[ingest] max_text_chars`), so a
   huge file can't stall a sync for hours.
+- Home Assistant entities link to their more-info dialog on the device page instead
+  of the history page (picked up by the next sync; no re-index).
 - Offline: search no longer hangs without a connection. Offline, the server is
   skipped; a server that doesn't answer within 3 s (or a proxy error) falls back to
   the offline copy, and the copy's search by meaning falls back to keywords if the

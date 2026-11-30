@@ -45,6 +45,19 @@ def test_indexes_config_with_areas_and_descriptions() -> None:
     assert "update.core" not in items
 
 
+def test_entities_open_their_more_info_dialog_on_the_device_page() -> None:
+    fake = FakeHomeAssistant()
+    fake.devices["light.kitchen_ceiling"] = "a1b2c3"
+    items = snapshot(fake)
+    assert items["light.kitchen_ceiling"].url == (
+        f"{fake.base_url}/config/devices/device/a1b2c3?more-info-entity-id=light.kitchen_ceiling"
+    )
+    assert items["sensor.balcony_temperature"].url == (  # no device: the entities list
+        f"{fake.base_url}/config/entities?more-info-entity-id=sensor.balcony_temperature"
+    )
+    assert items["todo.shopping"].url == f"{fake.base_url}/todo?entity_id=todo.shopping"
+
+
 def test_todo_lists_carry_their_items() -> None:
     todo = snapshot(FakeHomeAssistant())["todo.shopping"]
     assert "• Milch" in todo.text
