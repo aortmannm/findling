@@ -36,6 +36,7 @@ class HomeAssistantConfig(HttpConnectorConfig):
 
 class HomeAssistantConnector(SnapshotConnector[HomeAssistantConfig]):
     name = "homeassistant"
+    title = "Home Assistant"
     Config = HomeAssistantConfig
     default_ports = (8123,)
 

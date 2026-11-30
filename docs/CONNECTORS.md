@@ -51,6 +51,7 @@ class NotesConnector(Connector[NotesConfig]):
 | Part | Required | What it does |
 |---|---|---|
 | `name`, `Config` | yes | Connector type and its settings model. Each field becomes a key under `[connectors.<source>]` |
+| `title` | no | The service's name as people write it (`"Home Assistant"`). Default: `name` in words. Shown wherever a source kept the type's name |
 | `full_sync()` | yes | Yields every item, then a `Checkpoint` for `changes()`. Items the full sync no longer yields are removed from the index (reconcile) |
 | `changes(cursor)` | yes | Yields what changed since `cursor` (`Item` for new or edited, `Delete(id)` for removed), then a `Checkpoint` with the new cursor. A service that can't report deletions yields none; the daily full sync catches them |
 | `health()` | no | Default: `GET /` on `config.url` must succeed |
@@ -76,6 +77,20 @@ configured), `self.log`, cursor storage, scheduling, chunking, embedding and ind
 already extracted), `url` (deep link), `updated` (timezone-aware), `tags`,
 `extra` (small filterable metadata). The source name comes from the config
 section, so one connector type can run twice (two Nextcloud accounts).
+
+How a result shows its type is derived when results leave the API, never stored,
+so it improves without a re-sync. A file's format wins ("PDF", "Spreadsheet",
+"Markdown note"), otherwise `kind` in words ("Recipe", "To-do list"). Help it with
+these generic `extra` keys where the service knows them:
+
+| `extra` key | Example | Shown as |
+|---|---|---|
+| `mime` or `mime_type` | `application/pdf` | the format (wins over the name) |
+| `filename` or `path` | `/Docs/Lease.pdf` | the format, from the extension (the title is tried last) |
+| `document_type` | `Invoice` | after the format: "PDF · Invoice" |
+
+The table lives in `app/recallo/display.py` (the web app mirrors it for the
+offline copy); `tests/display_types.json` holds the cases both must agree on.
 
 Rules:
 

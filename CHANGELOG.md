@@ -24,6 +24,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Search hits carry `type_label`, `file_type` and `doc_type` (e.g. "PDF" and
+  "Invoice"), derived from what the index already stores, so no re-sync is needed;
+  `kind` stays as it was. Sources in `/api/v1/status` carry a display `label`, and
+  connectors may set a `title` ("Home Assistant").
 - Connector SDK (`recallo.sdk`): `Connector` base class, `Item`/`Delete`/`Checkpoint`,
   read-only HTTP client with retries, backoff, rate limit and pagination helpers.
 - `recallo connector new <name>` scaffold and the `ConnectorConformance` test suite.

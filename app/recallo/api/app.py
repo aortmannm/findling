@@ -21,9 +21,10 @@ from recallo import __version__, setup
 from recallo.answer.base import Passage
 from recallo.api import account
 from recallo.api.auth import Client, guard, inline_script_hashes, security_headers
+from recallo.display import display_type, source_label
 from recallo.embed.builtin import BuiltinEmbedder
 from recallo.errors import RecalloError
-from recallo.index.base import SearchQuery
+from recallo.index.base import SearchHit, SearchQuery
 from recallo.offline import model_file
 from recallo.runtime import Runtime
 from recallo.scheduler import RELOAD_KEY, Scheduler
@@ -54,6 +55,7 @@ class ProgressOut(BaseModel):
 class SourceOut(BaseModel):
     name: str
     type: str
+    label: str = Field(description='The name to show, e.g. "Paperless" or "Paperless work".')
     saved: bool = Field(False, description="Saved from the setup page (not in recallo.toml).")
     enabled: bool = True
     error: str | None = Field(None, description="Why the source could not start.")
@@ -91,7 +93,13 @@ class StatusOut(BaseModel):
 class HitOut(BaseModel):
     source: str
     id: str
-    kind: str
+    kind: str = Field(description="The connector's own kind, e.g. file, document, recipe.")
+    type_label: str = Field(
+        description="What to show as the type: the file format if known (PDF, "
+        "Spreadsheet, ...), else the kind in words (Recipe)."
+    )
+    file_type: str | None = Field(description="The file format, if the item is a known file.")
+    doc_type: str | None = Field(description="The owner's category, e.g. Invoice, if any.")
     title: str
     snippet: str
     url: str
@@ -194,6 +202,23 @@ class HookOut(BaseModel):
     failed: int
 
 
+def _hit(h: SearchHit, url: str) -> HitOut:
+    shown = display_type(h.kind, h.title, h.extra)
+    return HitOut(
+        source=h.source,
+        id=h.item_id,
+        kind=h.kind,
+        type_label=shown.label,
+        file_type=shown.file_type,
+        doc_type=shown.doc_type,
+        title=h.title,
+        snippet=h.snippet,
+        url=url,
+        updated=h.updated,
+        score=h.score,
+    )
+
+
 def _progress(progress: Progress | None) -> ProgressOut | None:
     if progress is None:
         return None
@@ -294,6 +319,7 @@ def create_app(
                 SourceOut(
                     name=name,
                     type=connector.name,
+                    label=source_label(name, connector.name, connector.title),
                     enabled=name not in disabled,
                     has_originals=connector.has_originals,
                     progress=_progress(runtime.engine.progress.get(name)),
@@ -307,10 +333,12 @@ def create_app(
         for name, problem in runtime.source_errors.items():
             section = runtime.settings.connectors.get(name)
             type_name = (section.type if section else saved.get(name, {}).get("type")) or name
+            cls = runtime.registry.types.get(type_name)
             sources.append(
                 SourceOut(
                     name=name,
                     type=type_name,
+                    label=source_label(name, type_name, cls.title if cls else ""),
                     enabled=False,
                     error=problem,
                     saved=name in saved and name not in runtime.settings.connectors,
@@ -367,19 +395,7 @@ def create_app(
         return SearchOut(
             query=q,
             took_ms=round((done - started) * 1000, 1),
-            hits=[
-                HitOut(
-                    source=h.source,
-                    id=h.item_id,
-                    kind=h.kind,
-                    title=h.title,
-                    snippet=h.snippet,
-                    url=runtime.public_link(h.source, h.url),
-                    updated=h.updated,
-                    score=h.score,
-                )
-                for h in hits
-            ],
+            hits=[_hit(h, runtime.public_link(h.source, h.url)) for h in hits],
         )
 
     @app.post("/api/v1/hooks/{source}")

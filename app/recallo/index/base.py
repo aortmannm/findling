@@ -54,6 +54,7 @@ class SearchHit:
     score: float | None
     text: str = ""  # the matching chunk in full, for answers that quote it
     keyword_match: bool = True  # False: found only by meaning
+    extra: Mapping[str, Scalar] = field(default_factory=dict)
 
 
 class Index(Protocol):

@@ -1,0 +1,19 @@
+[
+  {"why": "a Nextcloud PDF: the extension in the path", "kind": "file", "title": "Mietvertrag.pdf", "extra": {"path": "/Docs/Mietvertrag.pdf"}, "label": "PDF", "file_type": "PDF", "doc_type": null},
+  {"why": "extensions are case-insensitive", "kind": "file", "title": "SCAN_0042.PDF", "extra": {}, "label": "PDF", "file_type": "PDF", "doc_type": null},
+  {"why": "Word and OpenDocument text", "kind": "file", "title": "Brief.odt", "extra": {"path": "/Brief.odt"}, "label": "Word document", "file_type": "Word document", "doc_type": null},
+  {"why": "spreadsheets", "kind": "file", "title": "Budget 2026.xlsx", "extra": {}, "label": "Spreadsheet", "file_type": "Spreadsheet", "doc_type": null},
+  {"why": "presentations", "kind": "file", "title": "Talk.pptx", "extra": {}, "label": "Presentation", "file_type": "Presentation", "doc_type": null},
+  {"why": "plain text", "kind": "file", "title": "todo.txt", "extra": {}, "label": "Text", "file_type": "Text", "doc_type": null},
+  {"why": "a Markdown note from a folder", "kind": "note", "title": "Werkstatt", "extra": {"path": "garage/werkstatt.md"}, "label": "Markdown note", "file_type": "Markdown note", "doc_type": null},
+  {"why": "an unknown extension falls back to the kind", "kind": "file", "title": "backup.qcow2", "extra": {"path": "/backup.qcow2"}, "label": "File", "file_type": null, "doc_type": null},
+  {"why": "a dot in a title is not an extension", "kind": "recipe", "title": "Pancakes v2.1", "extra": {}, "label": "Recipe", "file_type": null, "doc_type": null},
+  {"why": "the media type wins over the name", "kind": "document", "title": "Rechnung Stadtwerke", "extra": {"mime": "application/pdf"}, "label": "PDF", "file_type": "PDF", "doc_type": null},
+  {"why": "media type parameters are ignored", "kind": "document", "title": "Notiz", "extra": {"mime_type": "text/markdown; charset=utf-8"}, "label": "Markdown note", "file_type": "Markdown note", "doc_type": null},
+  {"why": "a media type family", "kind": "document", "title": "Quittung", "extra": {"mime_type": "image/jpeg"}, "label": "Image", "file_type": "Image", "doc_type": null},
+  {"why": "a Paperless document with a type but no format yet", "kind": "document", "title": "Rechnung Stadtwerke", "extra": {"document_type": "Invoice", "correspondent": "Stadtwerke"}, "label": "Document", "file_type": null, "doc_type": "Invoice"},
+  {"why": "an empty document type is no type", "kind": "document", "title": "Brief", "extra": {"document_type": "  "}, "label": "Document", "file_type": null, "doc_type": null},
+  {"why": "kinds read as words", "kind": "smart_list", "title": "Einkauf", "extra": {}, "label": "Smart list", "file_type": null, "doc_type": null},
+  {"why": "a kind that needs its own words", "kind": "todo", "title": "Einkaufsliste", "extra": {}, "label": "To-do list", "file_type": null, "doc_type": null},
+  {"why": "no kind at all", "kind": "", "title": "Something", "extra": {}, "label": "Item", "file_type": null, "doc_type": null}
+]

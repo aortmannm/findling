@@ -42,6 +42,7 @@ class MarkdownConfig(ConnectorConfig):
 
 class MarkdownConnector(SnapshotConnector[MarkdownConfig]):
     name = "markdown"
+    title = "Markdown notes"
     Config = MarkdownConfig
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:

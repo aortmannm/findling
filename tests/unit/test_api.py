@@ -27,6 +27,7 @@ def test_status_reports_each_source(client: TestClient, runtime: Runtime) -> Non
         {
             "name": "notes",
             "type": "list",
+            "label": "Notes",
             "saved": False,
             "enabled": True,
             "error": None,
@@ -45,13 +46,14 @@ def test_status_reports_each_source(client: TestClient, runtime: Runtime) -> Non
 def test_search_returns_hits_with_deep_links(client: TestClient, runtime: Runtime) -> None:
     connector = runtime.connectors["notes"]
     assert isinstance(connector, ListConnector)
-    connector.put("a", "Federgabel Einstellungen")
+    connector.put("a", "Federgabel Einstellungen.pdf")
     runtime.engine.pipeline.prepare()
     runtime.engine.sync("notes", connector)
     response = client.get("/api/v1/search", params={"q": "federgabel"})
     assert response.status_code == 200
     [hit] = response.json()["hits"]
     assert (hit["source"], hit["id"], hit["url"]) == ("notes", "a", "http://list.example/a")
+    assert (hit["type_label"], hit["file_type"], hit["doc_type"]) == ("PDF", "PDF", None)
     assert "embed;dur=" in response.headers["Server-Timing"]
 
 

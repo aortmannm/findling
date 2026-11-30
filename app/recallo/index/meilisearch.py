@@ -121,6 +121,7 @@ class MeilisearchIndex:
                 "url",
                 "updated",
                 "text",
+                "extra",
             ],
             "attributesToCrop": ["text"],
             "cropLength": 40,
@@ -161,6 +162,7 @@ class MeilisearchIndex:
                     score=h.get("_rankingScore"),
                     text=h.get("text", ""),
                     keyword_match=keyword,
+                    extra=h.get("extra") or {},
                 )
             )
         return hits

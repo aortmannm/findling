@@ -71,6 +71,9 @@ class Connector[C: ConnectorConfig](ABC):
     """
 
     name: ClassVar[str]
+    #: The service's name as people write it ("Home Assistant"); default: ``name``
+    #: in words. Shown for a source that kept the type's name.
+    title: ClassVar[str] = ""
     Config: ClassVar[type[ConnectorConfig]] = ConnectorConfig
     #: Ports the service usually listens on; the setup page probes them.
     default_ports: ClassVar[tuple[int, ...]] = ()
