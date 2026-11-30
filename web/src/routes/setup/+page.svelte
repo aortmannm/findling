@@ -24,6 +24,13 @@ interface ConnectorInfo {
   docs: string;
   settings_schema: Schema;
 }
+interface Discovered {
+  type: string;
+  url: string;
+  first_seen: string;
+  last_seen: string;
+  seen_in_last_scan: boolean;
+}
 interface Found {
   type: string;
   url: string;
@@ -45,6 +52,7 @@ interface Check {
 }
 
 let types = $state<ConnectorInfo[]>([]);
+let discovered = $state<Discovered[]>([]);
 let access = $state<{ mode: "accounts" | "open" | null; mode_fixed: boolean } | null>(null);
 let accessForm = $state({ mode: "accounts", code: "", current_password: "", totp_code: "", username: "", password: "" });
 let accessMessage = $state("");
@@ -110,8 +118,24 @@ async function load(): Promise<void> {
   if (typesResponse.ok) types = await typesResponse.json();
   const suggestion = await apiFetch("/api/v1/discover/suggestion");
   if (suggestion.ok) hosts = ((await suggestion.json()) as { network: string | null }).network ?? "";
+  await loadDiscovered();
   access = await (await fetch("/api/v1/auth/state")).json();
   if (access) accessForm.mode = access.mode === "open" ? "accounts" : "open";
+}
+
+/** Services earlier scans found that aren't connected yet; kept on the server. */
+async function loadDiscovered(): Promise<void> {
+  const response = await apiFetch("/api/v1/discover/found");
+  if (response.ok) discovered = await response.json();
+}
+
+async function dismiss(entry: Discovered): Promise<void> {
+  discovered = discovered.filter((d) => d !== entry);
+  await apiFetch("/api/v1/discover/found/dismiss", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type: entry.type, url: entry.url }),
+  });
 }
 
 function choose(type: string, url = ""): void {
@@ -154,6 +178,7 @@ function follow(): void {
     if (scan?.id !== id || scan.status !== "running") return; // cancelled meanwhile
     if (response.ok) {
       scan = await response.json();
+      if (scan?.status !== "running") void loadDiscovered();
       follow();
     } else {
       scanError = await problem(response);
@@ -378,7 +403,9 @@ function health(s: Source): { tone: Tone; text: string } {
   >
     <div class="row">
       <Input bind:value={hosts} placeholder="192.0.2.0/24, nas.example" aria-label="Hosts or networks" />
-      <Button variant="secondary" onclick={discover} busy={scanning}>Scan</Button>
+      <Button variant="secondary" onclick={discover} busy={scanning}>
+        {discovered.length > 0 ? "Scan again" : "Scan"}
+      </Button>
     </div>
     {#if scan}
       <div class="scan">
@@ -404,12 +431,21 @@ function health(s: Source): { tone: Tone; text: string } {
       {/if}
     {/if}
     {#if scanError}<Notice tone="bad">{scanError}</Notice>{/if}
-    {#if scan && scan.found.length > 0}
+    {#if discovered.length > 0}
+      <h3 class="found-title">Found, not connected</h3>
       <ul class="found">
-        {#each scan.found as f (f.url)}
+        {#each discovered as f (`${f.type} ${f.url}`)}
           <li>
-            <span><strong>{f.type}</strong> <span class="muted">at {f.url}</span></span>
-            <Button size="sm" variant="secondary" onclick={() => choose(f.type, f.url)}>Set up</Button>
+            <span>
+              <strong>{f.type}</strong> <span class="muted">at {f.url}</span>
+              {#if !f.seen_in_last_scan}
+                <span class="muted small">· not seen recently</span>
+              {/if}
+            </span>
+            <span class="actions">
+              <Button size="sm" variant="secondary" onclick={() => choose(f.type, f.url)}>Set up</Button>
+              <Button size="sm" variant="quiet" onclick={() => dismiss(f)}>Dismiss</Button>
+            </span>
           </li>
         {/each}
       </ul>
@@ -615,5 +651,13 @@ function health(s: Source): { tone: Tone; text: string } {
     border-radius: var(--r-sm);
     font-size: var(--t-sm);
     overflow-x: auto;
+  }
+  .found-title {
+    margin: var(--sp-4) 0 var(--sp-2);
+    font-size: 0.95rem;
+  }
+  .actions {
+    display: inline-flex;
+    gap: var(--sp-2);
   }
 </style>

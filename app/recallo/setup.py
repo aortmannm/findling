@@ -160,7 +160,12 @@ class Scanner:
         self._jobs: dict[str, ScanJob] = {}
         self._lock = threading.Lock()
 
-    def start(self, hosts: Iterable[str], types: Mapping[str, AnyConnector]) -> ScanJob:
+    def start(
+        self,
+        hosts: Iterable[str],
+        types: Mapping[str, AnyConnector],
+        on_done: Callable[[ScanJob], None] | None = None,
+    ) -> ScanJob:
         targets = expand_hosts(hosts)
         with self._lock:
             self._forget_old()
@@ -168,7 +173,7 @@ class Scanner:
                 raise ScanError("a scan is already running; wait for it to finish")
             job = ScanJob(id=secrets.token_hex(8), hosts=targets, started=time.monotonic())
             self._jobs[job.id] = job
-        threading.Thread(target=self._run, args=(job, dict(types)), daemon=True).start()
+        threading.Thread(target=self._run, args=(job, dict(types), on_done), daemon=True).start()
         return job
 
     def get(self, job_id: str) -> ScanJob | None:
@@ -187,7 +192,12 @@ class Scanner:
             if job.finished is not None and now - job.finished > self.keep:
                 del self._jobs[job_id]
 
-    def _run(self, job: ScanJob, types: dict[str, AnyConnector]) -> None:
+    def _run(
+        self,
+        job: ScanJob,
+        types: dict[str, AnyConnector],
+        on_done: Callable[[ScanJob], None] | None = None,
+    ) -> None:
         pool = ThreadPoolExecutor(max_workers=self._workers)
         try:
             futures = {pool.submit(self._probe_host, host, types, job): host for host in job.hosts}
@@ -211,6 +221,11 @@ class Scanner:
             job.status, job.error = "failed", f"{type(exc).__name__}: {exc}"
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
+            if on_done is not None and job.status in ("done", "timed_out"):
+                try:
+                    on_done(job)
+                except Exception:
+                    log.warning("storing scan results failed", exc_info=True)
             job.finished = time.monotonic()
 
     def _probe_host(self, host: str, types: dict[str, AnyConnector], job: ScanJob) -> list[Found]:
