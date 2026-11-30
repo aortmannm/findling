@@ -1,6 +1,7 @@
 /** "Ask": a cited answer from the local LLM, streamed as it is written. */
 
 import { apiFetch } from "./http.ts";
+import { SERVER_TIMEOUT_MS } from "./searchFlow.ts";
 
 export interface Cited {
   number: number;
@@ -17,12 +18,25 @@ export async function ask(
   onUpdate: (sources: Cited[], text: string) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await apiFetch("/api/v1/ask", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question }),
-    signal,
-  });
+  if (!navigator.onLine) throw new Error("ask needs the server");
+  // The answer may take long to write, but the server must start answering soon.
+  const started = new AbortController();
+  const timer = setTimeout(() => started.abort(), SERVER_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await apiFetch("/api/v1/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+      signal: signal ? AbortSignal.any([signal, started.signal]) : started.signal,
+    });
+  } catch (error) {
+    if (started.signal.aborted && !signal?.aborted) throw new Error("ask: no answer in time");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (signal?.aborted) throw new DOMException("replaced", "AbortError");
   if (!response.ok || !response.body) throw new Error(`ask failed: ${response.status}`);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";

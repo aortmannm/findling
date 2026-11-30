@@ -26,6 +26,16 @@ export interface SearchResult {
   hits: Hit[];
 }
 
+/** The server answered, but not with results. */
+export class ServerError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`search failed: ${status}`);
+    this.name = "ServerError";
+    this.status = status;
+  }
+}
+
 export async function search(
   query: string,
   options: { sources?: string[]; signal?: AbortSignal } = {},
@@ -33,7 +43,7 @@ export async function search(
   const params = new URLSearchParams({ q: query });
   for (const source of options.sources ?? []) params.append("source", source);
   const response = await apiFetch(`/api/v1/search?${params}`, { signal: options.signal });
-  if (!response.ok) throw new Error(`search failed: ${response.status}`);
+  if (!response.ok) throw new ServerError(response.status);
   return (await response.json()) as SearchResult;
 }
 
