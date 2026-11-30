@@ -13,6 +13,9 @@ All notable changes to this project are documented here. The format follows
   Search shows one result list with source filters and the answer beside it on
   desktop. The setup page is now called Sources; kept originals and the offline copy
   moved to their own page, **Kept offline** (`/offline/`). New logo and app icons.
+- Sources page: finding services runs as a background scan with a progress bar, results
+  as they come in and a Cancel button; each syncing source shows a progress bar with
+  rate and time left, and the desktop sidebar shows a short "Syncing …" line.
 
 ### Removed
 

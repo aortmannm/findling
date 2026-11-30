@@ -3,6 +3,7 @@ import type { Snippet } from "svelte";
 import { page } from "$app/state";
 import { app } from "../app.svelte.ts";
 import { offlineCopy } from "../offlineCopy.svelte.ts";
+import { percentDone } from "../progress.ts";
 import Icon, { type IconName } from "./Icon.svelte";
 import Logo from "./Logo.svelte";
 import OfflineStatus from "./OfflineStatus.svelte";
@@ -41,6 +42,18 @@ const items = $derived<NavItem[]>([
   { href: "/account/", label: "Account", short: "Account", icon: "user" },
 ]);
 
+/** One short line for the sidebar: the running sync and how far it got, or how many run. */
+const syncLine = $derived.by(() => {
+  const running = app.syncing;
+  if (running.length > 1) return `Syncing ${running.length} sources…`;
+  const [first] = running;
+  if (!first?.progress) return "";
+  const { progress } = first;
+  const percent = percentDone(progress);
+  const amount = percent === null ? `${progress.done.toLocaleString()} done` : `${percent}%`;
+  return `Syncing ${first.name}… ${amount}`;
+});
+
 const initials = $derived((app.account?.username ?? "").slice(0, 2).toUpperCase());
 
 function current(href: string): boolean {
@@ -70,6 +83,11 @@ function current(href: string): boolean {
       {/each}
     </nav>
     <div class="foot">
+      {#if syncLine}
+        <a class="syncing num" href={app.isAdmin ? "/setup/" : undefined}>
+          <span class="pulse" aria-hidden="true"></span><span class="sync-text">{syncLine}</span>
+        </a>
+      {/if}
       <OfflineStatus compact />
     </div>
   </aside>
@@ -272,6 +290,42 @@ function current(href: string): boolean {
     }
     .content {
       padding: var(--sp-8) var(--sp-8) var(--sp-12);
+    }
+    .syncing {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      margin-bottom: var(--sp-3);
+      color: var(--muted);
+      font-size: var(--t-sm);
+    }
+    .sync-text {
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .syncing:hover {
+      text-decoration: none;
+      color: var(--fg);
+    }
+    .pulse {
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 1.6s ease-in-out infinite;
+    }
+  }
+  @keyframes pulse {
+    50% {
+      opacity: 0.35;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse {
+      animation: none;
     }
   }
 </style>

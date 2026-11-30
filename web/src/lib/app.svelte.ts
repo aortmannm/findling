@@ -4,11 +4,30 @@
  */
 
 import { apiFetch, type Me, me } from "./http.ts";
+import type { SyncProgress } from "./progress.ts";
 
-interface StatusSource {
+export interface StatusSource {
   name: string;
+  type: string;
+  saved: boolean;
+  enabled: boolean;
+  error: string | null;
   has_originals: boolean;
+  /** Set while a sync runs. */
+  progress: SyncProgress | null;
+  last_sync: string | null;
+  last_error: string | null;
 }
+
+export interface Status {
+  ask: boolean;
+  sources: StatusSource[];
+  load_errors: { origin: string; message: string }[];
+}
+
+/** Poll this often while a sync runs, and this often when idle on a page that watches. */
+const BUSY_MS = 2_000;
+const IDLE_MS = 15_000;
 
 const SOURCES = "recallo.sources";
 const PINNABLE = "recallo.pinnable";
@@ -36,8 +55,14 @@ class AppState {
   /** Sources whose originals can be kept on the device. */
   pinnable = $state<string[]>(remembered(PINNABLE));
   canAsk = $state(false);
+  /** The last full /api/v1/status answer, or null before the first one. */
+  status = $state<Status | null>(null);
+  /** Sources with a sync running right now. */
+  syncing = $derived(this.status?.sources.filter((s) => s.progress !== null) ?? []);
   isAdmin = $derived(this.account?.role === "admin");
   #started = false;
+  #watchers = 0;
+  #timer: ReturnType<typeof setTimeout> | undefined;
 
   /** Load once per page load; later calls do nothing. */
   start(): void {
@@ -47,22 +72,60 @@ class AppState {
       this.account = m;
       if (m?.must_enroll && location.pathname !== "/account/") location.assign("/account/");
     });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") void this.refreshStatus();
+      else clearTimeout(this.#timer);
+    });
     void this.refreshStatus();
   }
 
+  /**
+   * Keep the status fresh while the caller is shown (the Sources page): polls
+   * slowly when idle, so a sync that starts on its own shows up. Returns the stop.
+   */
+  watch(): () => void {
+    this.#watchers += 1;
+    void this.refreshStatus();
+    return () => {
+      this.#watchers -= 1;
+      this.#schedule();
+    };
+  }
+
   async refreshStatus(): Promise<void> {
+    clearTimeout(this.#timer);
     try {
       const response = await apiFetch("/api/v1/status");
-      if (!response.ok) return;
-      const status = (await response.json()) as { ask: boolean; sources: StatusSource[] };
-      this.canAsk = status.ask;
-      this.sources = status.sources.map((s) => s.name);
-      this.pinnable = status.sources.filter((s) => s.has_originals).map((s) => s.name);
-      remember(SOURCES, this.sources);
-      remember(PINNABLE, this.pinnable);
+      if (response.ok) this.useStatus((await response.json()) as Status);
     } catch {
       // offline: keep what we knew
     }
+    this.#schedule();
+  }
+
+  /** Take a status answer (from /status or an endpoint that returns one). */
+  useStatus(status: Status): void {
+    this.status = status;
+    this.canAsk = status.ask;
+    this.sources = status.sources.map((s) => s.name);
+    this.pinnable = status.sources.filter((s) => s.has_originals).map((s) => s.name);
+    remember(SOURCES, this.sources);
+    remember(PINNABLE, this.pinnable);
+    this.#schedule();
+  }
+
+  /** Check again shortly, e.g. after starting a sync that may not have begun yet. */
+  pollSoon(): void {
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => void this.refreshStatus(), 1_500);
+  }
+
+  /** Fast while a sync runs, slow while watched, otherwise not at all; never when hidden. */
+  #schedule(): void {
+    clearTimeout(this.#timer);
+    if (document.visibilityState === "hidden") return;
+    const wait = this.syncing.length > 0 ? BUSY_MS : this.#watchers > 0 ? IDLE_MS : null;
+    if (wait !== null) this.#timer = setTimeout(() => void this.refreshStatus(), wait);
   }
 }
 

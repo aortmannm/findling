@@ -1,8 +1,9 @@
 <script lang="ts">
 import { onMount } from "svelte";
 import { type Field, fields, type Schema, settingsFrom } from "#lib/schema.ts";
-import { app } from "#lib/app.svelte.ts";
-import { apiFetch } from "#lib/http.ts";
+import { app, type Status, type StatusSource as Source } from "#lib/app.svelte.ts";
+import { apiFetch, problem } from "#lib/http.ts";
+import { progressLine } from "#lib/progress.ts";
 import Button from "#lib/ui/Button.svelte";
 import Card from "#lib/ui/Card.svelte";
 import Checkbox from "#lib/ui/Checkbox.svelte";
@@ -11,6 +12,7 @@ import Icon from "#lib/ui/Icon.svelte";
 import Input from "#lib/ui/Input.svelte";
 import Notice from "#lib/ui/Notice.svelte";
 import Page from "#lib/ui/Page.svelte";
+import ProgressBar from "#lib/ui/ProgressBar.svelte";
 import Select from "#lib/ui/Select.svelte";
 import StatusDot from "#lib/ui/StatusDot.svelte";
 import Switch from "#lib/ui/Switch.svelte";
@@ -22,18 +24,18 @@ interface ConnectorInfo {
   docs: string;
   settings_schema: Schema;
 }
-interface Source {
-  name: string;
-  type: string;
-  saved: boolean;
-  enabled: boolean;
-  error: string | null;
-  last_sync: string | null;
-  last_error: string | null;
-}
 interface Found {
   type: string;
   url: string;
+}
+interface ScanJob {
+  id: string;
+  status: "running" | "done" | "timed_out" | "cancelled" | "failed";
+  checked: number;
+  total: number;
+  seconds: number;
+  found: Found[];
+  error: string | null;
 }
 interface Check {
   ok: boolean;
@@ -46,16 +48,16 @@ let types = $state<ConnectorInfo[]>([]);
 let access = $state<{ mode: "accounts" | "open" | null; mode_fixed: boolean } | null>(null);
 let accessForm = $state({ mode: "accounts", code: "", current_password: "", totp_code: "", username: "", password: "" });
 let accessMessage = $state("");
-let sources = $state<Source[]>([]);
-let loadErrors = $state<{ origin: string; message: string }[]>([]);
+const sources = $derived(app.status?.sources ?? []);
+const loadErrors = $derived(app.status?.load_errors ?? []);
 let reloading = $state(false);
 let saving = $state(false);
 let saveMessage = $state("");
 
-function useStatus(status: { sources: Source[]; load_errors: { origin: string; message: string }[] }): void {
-  sources = status.sources;
-  loadErrors = status.load_errors;
-  void app.refreshStatus();
+/** Endpoints that change sources answer with the new status; a sync may start soon after. */
+function useStatus(status: Status): void {
+  app.useStatus(status);
+  app.pollSoon();
 }
 
 async function switchSource(source: Source): Promise<void> {
@@ -74,9 +76,16 @@ async function reload(): Promise<void> {
   reloading = false;
 }
 let hosts = $state("");
-let found = $state<Found[] | null>(null);
+let scan = $state<ScanJob | null>(null);
 let scanError = $state("");
-let searching = $state(false);
+let scanTimer: ReturnType<typeof setTimeout> | undefined;
+const scanning = $derived(scan?.status === "running");
+const scanEnd: Record<Exclude<ScanJob["status"], "running">, string> = {
+  done: "",
+  timed_out: "The scan hit its time limit; these are the services found until then.",
+  cancelled: "Scan cancelled.",
+  failed: "The scan failed.",
+};
 let chosen = $state("");
 let source = $state("");
 let values = $state<Record<string, string | boolean>>({});
@@ -87,18 +96,23 @@ let copied = $state(false);
 const current = $derived(types.find((t) => t.type === chosen));
 const form = $derived<Field[]>(current ? fields(current.settings_schema) : []);
 
-onMount(async () => {
-  const [typesResponse, statusResponse] = await Promise.all([
-    apiFetch("/api/v1/connectors"),
-    apiFetch("/api/v1/status"),
-  ]);
+onMount(() => {
+  const unwatch = app.watch();
+  void load();
+  return () => {
+    unwatch();
+    clearTimeout(scanTimer);
+  };
+});
+
+async function load(): Promise<void> {
+  const typesResponse = await apiFetch("/api/v1/connectors");
   if (typesResponse.ok) types = await typesResponse.json();
-  if (statusResponse.ok) useStatus(await statusResponse.json());
   const suggestion = await apiFetch("/api/v1/discover/suggestion");
   if (suggestion.ok) hosts = ((await suggestion.json()) as { network: string | null }).network ?? "";
   access = await (await fetch("/api/v1/auth/state")).json();
   if (access) accessForm.mode = access.mode === "open" ? "accounts" : "open";
-});
+}
 
 function choose(type: string, url = ""): void {
   chosen = type;
@@ -113,21 +127,48 @@ function choose(type: string, url = ""): void {
   values = next;
 }
 
+/** Start a scan job, then follow it about once a second until it ends. */
 async function discover(): Promise<void> {
-  searching = true;
+  clearTimeout(scanTimer);
+  scanError = "";
   const list = hosts.split(/[\s,]+/).filter(Boolean);
-  const response = await apiFetch("/api/v1/discover", {
+  const response = await apiFetch("/api/v1/discover/jobs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ hosts: list }),
   });
-  scanError = "";
-  if (response.ok) found = await response.json();
-  else {
-    found = null;
-    scanError = ((await response.json()) as { detail: string }).detail;
+  if (!response.ok) {
+    scan = null;
+    scanError = await problem(response);
+    return;
   }
-  searching = false;
+  scan = await response.json();
+  follow();
+}
+
+function follow(): void {
+  if (scan?.status !== "running") return;
+  const id = scan.id;
+  scanTimer = setTimeout(async () => {
+    const response = await apiFetch(`/api/v1/discover/jobs/${id}`);
+    if (scan?.id !== id || scan.status !== "running") return; // cancelled meanwhile
+    if (response.ok) {
+      scan = await response.json();
+      follow();
+    } else {
+      scanError = await problem(response);
+      scan = { ...scan, status: "failed" };
+    }
+  }, 1_000);
+}
+
+async function cancelScan(): Promise<void> {
+  if (!scan) return;
+  clearTimeout(scanTimer);
+  const id = scan.id;
+  scan = { ...scan, status: "cancelled" };
+  const response = await apiFetch(`/api/v1/discover/jobs/${id}`, { method: "DELETE" });
+  if (response.ok && scan?.id === id) scan = await response.json();
 }
 
 async function runCheck(event: SubmitEvent): Promise<void> {
@@ -246,11 +287,21 @@ function health(s: Source): { tone: Tone; text: string } {
             <span class="tile" style:background={sourceColor(s.name)}>{s.name.slice(0, 1).toUpperCase()}</span>
             <div class="info">
               <p class="name">{s.name} <span class="muted type">{s.type}</span></p>
-              <p class="state" class:bad={h.tone === "bad"}>
-                <StatusDot tone={h.tone} />
-                <span>{h.text}</span>
-              </p>
+              {#if !s.progress}
+                <p class="state" class:bad={h.tone === "bad"}>
+                  <StatusDot tone={h.tone} />
+                  <span>{h.text}</span>
+                </p>
+              {/if}
             </div>
+            {#if s.progress}
+              <div class="sync">
+                <ProgressBar value={s.progress.done} max={s.progress.total} label="Syncing {s.name}" />
+                <p class="state num">
+                  {s.progress.mode === "full" ? "Syncing" : "Updating"} · {progressLine(s.progress)}
+                </p>
+              </div>
+            {/if}
             <div class="controls">
               {#if s.saved}
                 <Button variant="danger" size="sm" onclick={() => removeSource(s.name)}>Remove</Button>
@@ -327,22 +378,41 @@ function health(s: Source): { tone: Tone; text: string } {
   >
     <div class="row">
       <Input bind:value={hosts} placeholder="192.0.2.0/24, nas.example" aria-label="Hosts or networks" />
-      <Button variant="secondary" onclick={discover} busy={searching}>Scan</Button>
+      <Button variant="secondary" onclick={discover} busy={scanning}>Scan</Button>
     </div>
-    {#if scanError}<Notice tone="bad">{scanError}</Notice>{/if}
-    {#if found}
-      {#if found.length === 0}
-        <p class="muted small">Nothing found.</p>
-      {:else}
-        <ul class="found">
-          {#each found as f (f.url)}
-            <li>
-              <span><strong>{f.type}</strong> <span class="muted">at {f.url}</span></span>
-              <Button size="sm" variant="secondary" onclick={() => choose(f.type, f.url)}>Set up</Button>
-            </li>
-          {/each}
-        </ul>
+    {#if scan}
+      <div class="scan">
+        <ProgressBar value={scan.checked} max={scan.total} label="Scan progress" />
+        <div class="scan-line">
+          <p class="muted small num" aria-live="polite">
+            {#if scanning}
+              Checked {scan.checked.toLocaleString()} of {scan.total.toLocaleString()} · {scan.found.length} found
+            {:else}
+              Checked {scan.checked.toLocaleString()} of {scan.total.toLocaleString()} in {Math.round(scan.seconds)} s ·
+              {scan.found.length === 0 ? "nothing found" : `${scan.found.length} found`}
+            {/if}
+          </p>
+          {#if scanning}
+            <Button size="sm" variant="secondary" onclick={cancelScan}>Cancel</Button>
+          {/if}
+        </div>
+      </div>
+      {#if scan.status !== "running" && scanEnd[scan.status] && !scanError}
+        <Notice tone={scan.status === "failed" ? "bad" : "info"}>
+          {scanEnd[scan.status]}{scan.error ? ` ${scan.error}` : ""}
+        </Notice>
       {/if}
+    {/if}
+    {#if scanError}<Notice tone="bad">{scanError}</Notice>{/if}
+    {#if scan && scan.found.length > 0}
+      <ul class="found">
+        {#each scan.found as f (f.url)}
+          <li>
+            <span><strong>{f.type}</strong> <span class="muted">at {f.url}</span></span>
+            <Button size="sm" variant="secondary" onclick={() => choose(f.type, f.url)}>Set up</Button>
+          </li>
+        {/each}
+      </ul>
     {/if}
   </Card>
 
@@ -417,10 +487,16 @@ function health(s: Source): { tone: Tone; text: string } {
     margin: 0;
     padding: 0;
   }
+  /* A running sync gets its own row under the name: full width on a phone,
+     between the tile and the controls on wider screens. */
   .sources li {
-    display: flex;
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "tile info controls"
+      ". sync sync";
     align-items: center;
-    gap: var(--sp-3);
+    column-gap: var(--sp-3);
     padding: var(--sp-3) var(--sp-5);
     border-bottom: 1px solid var(--line);
   }
@@ -428,6 +504,7 @@ function health(s: Source): { tone: Tone; text: string } {
     border-bottom: none;
   }
   .tile {
+    grid-area: tile;
     display: grid;
     place-items: center;
     flex: none;
@@ -438,7 +515,7 @@ function health(s: Source): { tone: Tone; text: string } {
     font-weight: 700;
   }
   .info {
-    flex: 1;
+    grid-area: info;
     min-width: 0;
   }
   .name {
@@ -459,7 +536,35 @@ function health(s: Source): { tone: Tone; text: string } {
   .state.bad {
     color: var(--bad);
   }
+  .sync {
+    grid-area: sync;
+    display: grid;
+    gap: 6px;
+    padding-top: 6px;
+  }
+  @media (min-width: 700px) {
+    .sources li {
+      grid-template-areas:
+        "tile info controls"
+        "tile sync controls";
+    }
+    .sync {
+      padding-top: 4px;
+    }
+  }
+  .scan {
+    display: grid;
+    gap: var(--sp-2);
+  }
+  .scan-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    min-height: 30px;
+  }
   .controls {
+    grid-area: controls;
     display: flex;
     align-items: center;
     gap: var(--sp-3);
