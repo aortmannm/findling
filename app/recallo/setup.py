@@ -214,33 +214,51 @@ class Scanner:
             job.finished = time.monotonic()
 
     def _probe_host(self, host: str, types: dict[str, AnyConnector], job: ScanJob) -> list[Found]:
+        """All of a host's ports at once, then recognition on the open ones, also at once,
+        so the per-host budget is spent waiting once, not once per port."""
         ends = time.monotonic() + self.per_host
-        found: list[Found] = []
-        for name, cls in types.items():
-            for port in cls.default_ports:
-                left = ends - time.monotonic()
-                if left <= 0 or job.cancel.is_set():
-                    return found
-                if not self._port_open(host, port, min(0.5, left)):
-                    continue
-                url = f"{'https' if port == 443 else 'http'}://{host}:{port}"
-                client = HttpClient(
-                    url,
-                    timeout=max(0.1, min(2.0, ends - time.monotonic())),
-                    retry=RetryPolicy(attempts=1),
-                    transport=self._transport,
-                    verify=False,
-                    max_bytes=self.max_bytes,
-                    deadline=max(0.1, ends - time.monotonic()),
+        ports = sorted({p for cls in types.values() for p in cls.default_ports})
+        with ThreadPoolExecutor(max_workers=len(ports) or 1) as pool:
+            reachable = dict(
+                zip(
+                    ports,
+                    pool.map(lambda p: self._port_open(host, p, min(0.5, self.per_host)), ports),
+                    strict=True,
                 )
-                try:
-                    if cls.detect(client):
-                        found.append(Found(name, url))
-                except (httpx.HTTPError, ValueError, AttributeError, KeyError, TypeError):
-                    pass
-                finally:
-                    client.close()
-        return found
+            )
+            candidates = [
+                (name, cls, port)
+                for name, cls in types.items()
+                for port in cls.default_ports
+                if reachable.get(port)
+            ]
+            if job.cancel.is_set() or time.monotonic() >= ends:
+                return []
+            results = pool.map(lambda c: self._recognise(host, c[0], c[1], c[2], ends), candidates)
+            return [found for found in results if found is not None]
+
+    def _recognise(
+        self, host: str, name: str, cls: AnyConnector, port: int, ends: float
+    ) -> Found | None:
+        left = ends - time.monotonic()
+        if left <= 0:
+            return None
+        url = f"{'https' if port == 443 else 'http'}://{host}:{port}"
+        client = HttpClient(
+            url,
+            timeout=max(0.1, min(2.0, left)),
+            retry=RetryPolicy(attempts=1),
+            transport=self._transport,
+            verify=False,
+            max_bytes=self.max_bytes,
+            deadline=max(0.1, left),
+        )
+        try:
+            return Found(name, url) if cls.detect(client) else None
+        except (httpx.HTTPError, ValueError, AttributeError, KeyError, TypeError):
+            return None
+        finally:
+            client.close()
 
 
 #: The server's scanner; one scan at a time across all requests.

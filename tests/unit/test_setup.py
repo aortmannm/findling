@@ -187,7 +187,7 @@ def test_a_trickling_device_meets_the_per_host_deadline() -> None:
 
 def test_the_whole_scan_has_a_deadline_and_reports_progress() -> None:
     def slow_port(host: str, port: int, timeout: float) -> bool:
-        time.sleep(0.1)  # three ports per host: 0.3 s, so a 1 s scan gets through a few
+        time.sleep(0.4)  # ports are checked in parallel: 0.4 s per host, 2 at a time
         return False
 
     scanner = Scanner(
@@ -211,3 +211,21 @@ def test_a_scan_can_be_cancelled() -> None:
     job = scanner.start(["192.0.2.0/28"], TYPES)
     job.cancel.set()
     assert scanner.wait(job).status == "cancelled"
+
+
+def test_closed_ports_dont_eat_the_per_host_budget() -> None:
+    """Each closed port waits for its timeout; checked one after another, a host with
+    many known ports ran out of time before reaching the open one."""
+
+    def port_open(host: str, port: int, timeout: float) -> bool:
+        if port == 2283:
+            return True
+        time.sleep(0.4)  # a closed port that answers slowly
+        return False
+
+    many = {name: cls for name, cls in TYPES.items()}
+    scanner = Scanner(
+        transport=FakeImmich().transport, port_open=port_open, per_host=1.0, deadline=10.0
+    )
+    job = scanner.wait(scanner.start(["192.0.2.1"], many))
+    assert [f.type for f in job.found] == ["immich"]
