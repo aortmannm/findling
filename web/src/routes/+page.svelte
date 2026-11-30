@@ -6,6 +6,7 @@ import { type Cited, ask, parts } from "#lib/ask.ts";
 import { displayType } from "#lib/displayType.ts";
 import { formatDate } from "#lib/format.ts";
 import { offlineCopy } from "#lib/offlineCopy.svelte.ts";
+import { SERVER_TIMEOUT_MS, type Sources, searchAnywhere } from "#lib/searchFlow.ts";
 import Badge from "#lib/ui/Badge.svelte";
 import Button from "#lib/ui/Button.svelte";
 import Icon from "#lib/ui/Icon.svelte";
@@ -58,6 +59,13 @@ async function keep(hit: Hit): Promise<void> {
 let timer: ReturnType<typeof setTimeout> | undefined;
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
 let inflight: AbortController | undefined;
+const searchSources: Sources = {
+  server: (text, signal) => search(text, { signal }),
+  local: (text) => offlineCopy.search(text),
+  hasLocal: () => offlineCopy.stored > 0,
+  online: () => navigator.onLine,
+  timeoutMs: SERVER_TIMEOUT_MS,
+};
 
 const hits = $derived(result?.hits.filter((h) => only === null || h.source === only) ?? []);
 const counts = $derived.by(() => {
@@ -94,20 +102,16 @@ function run(text: string): void {
       if (loading) slow = true;
     }, SKELETON_AFTER_MS);
     try {
-      result = await search(text, { signal });
-      usingOffline = false;
+      const answer = await searchAnywhere(text, searchSources, signal);
+      result = answer.result;
+      usingOffline = answer.mode === "offline";
       error = "";
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return;
-      if (offlineCopy.stored > 0) {
-        result = await offlineCopy.search(text);
-        usingOffline = true;
-        error = "";
-      } else {
-        error = "Search is not available right now.";
-      }
+      error = "Search is not available right now.";
+    } finally {
+      if (!signal.aborted) settle();
     }
-    if (!signal.aborted) settle();
   }, DEBOUNCE_MS);
 }
 
@@ -202,7 +206,7 @@ const askable = $derived(app.canAsk && !usingOffline);
     </div>
 
     <p class="status num" aria-live="polite">
-      {#if usingOffline}<Badge tone="warn">Offline</Badge>{/if}
+      {#if usingOffline}<Badge tone="warn">Results from your offline copy</Badge>{/if}
       {#if error}
         <span class="bad">{error}</span>
       {:else if loading}

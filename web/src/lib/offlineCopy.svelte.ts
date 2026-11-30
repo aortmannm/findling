@@ -7,8 +7,11 @@
 import type { Hit, SearchResult } from "./api.ts";
 import * as embedder from "./embed.ts";
 import * as offline from "./offline.ts";
+import { withTimeout } from "./searchFlow.ts";
 
 const SYNC_EVERY_MS = 10 * 60 * 1000;
+/** Longer than a query embedding ever takes once the model is loaded. */
+const EMBED_TIMEOUT_MS = 1_500;
 
 export type ModelState = "off" | "loading" | "ready" | "failed";
 
@@ -22,6 +25,8 @@ class OfflineCopy {
   pinning = $state<string | null>(null);
   keptKeys = $derived(new Set(this.kept.map((p) => p.key)));
   /** Service workers and the browser's model cache exist only on HTTPS or localhost. */
+  /** Whether the browser keeps this site's data under storage pressure; null: unknown. */
+  persistent = $state<boolean | null>(null);
   readonly secure = typeof window !== "undefined" && window.isSecureContext;
   #started = false;
 
@@ -29,9 +34,7 @@ class OfflineCopy {
   start(): void {
     if (this.#started) return;
     this.#started = true;
-    // Without this, Android may evict the copy, the model and kept originals when
-    // space runs low. Chrome decides on its own (installed apps are usually granted).
-    if (this.secure) void navigator.storage?.persist?.().catch(() => false);
+    void this.keepStorage();
     void (async () => {
       this.stored = await offline.load();
       this.kept = await offline.pins();
@@ -41,6 +44,21 @@ class OfflineCopy {
       await this.refresh();
     })();
     setInterval(() => void this.refresh(), SYNC_EVERY_MS);
+  }
+
+  /**
+   * Ask the browser not to evict the copy, the model and kept originals when space
+   * runs low. Chrome decides on its own (an installed app is usually granted), so
+   * this is asked again whenever the user stores something on purpose.
+   */
+  async keepStorage(): Promise<void> {
+    if (!this.secure || !navigator.storage?.persist) return;
+    try {
+      this.persistent =
+        (await navigator.storage.persisted()) || (await navigator.storage.persist());
+    } catch {
+      this.persistent = false;
+    }
   }
 
   async refresh(): Promise<void> {
@@ -65,7 +83,10 @@ class OfflineCopy {
   setSemantic(on: boolean): void {
     this.semantic = on;
     embedder.setWanted(on);
-    if (on) void this.loadModel();
+    if (on) {
+      void this.keepStorage();
+      void this.loadModel();
+    }
   }
 
   /** One line about the model, empty when it is off. */
@@ -84,6 +105,7 @@ class OfflineCopy {
 
   async keep(hit: Hit): Promise<boolean> {
     this.pinning = `${hit.source}:${hit.id}`;
+    void this.keepStorage();
     try {
       await offline.pin(hit.source, hit.id, hit.title);
       this.kept = await offline.pins();
@@ -110,7 +132,14 @@ class OfflineCopy {
 
   async search(text: string): Promise<SearchResult> {
     const started = performance.now();
-    const vector = this.modelState === "ready" ? await embedder.embed(text) : undefined;
+    // Meaning needs the model; if it stalls, the keyword search still answers.
+    const vector =
+      this.modelState === "ready"
+        ? await withTimeout(
+            embedder.embed(text).catch(() => undefined),
+            EMBED_TIMEOUT_MS,
+          )
+        : undefined;
     const hits = offline.search(text, vector);
     return { query: text, took_ms: performance.now() - started, hits };
   }

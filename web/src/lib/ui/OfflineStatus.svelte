@@ -28,6 +28,13 @@ const line = $derived.by(() => {
     <StatusDot {tone} />
     <span class="num">{line}</span>
   </p>
+  {#if !compact && offlineCopy.secure && offlineCopy.persistent !== null}
+    <p class="storage muted">
+      {offlineCopy.persistent
+        ? "Kept on this device even when space runs low."
+        : "The browser may clear it when space runs low; installing Recallo usually prevents that."}
+    </p>
+  {/if}
   {#if offlineCopy.secure && offlineCopy.stored > 0}
     <div class="option">
       <Switch
@@ -73,6 +80,10 @@ const line = $derived.by(() => {
   .text {
     padding-top: 1px;
     cursor: default;
+  }
+  .storage {
+    margin: var(--sp-2) 0 0;
+    font-size: var(--t-sm);
   }
   .state {
     min-height: calc(2 * 1.5em);
