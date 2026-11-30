@@ -115,6 +115,11 @@ class Connector[C: ConnectorConfig](ABC):
         catches them.
         """
 
+    def estimated_total(self) -> int | None:
+        """How many items a full sync will yield, if the service can say cheaply.
+        Optional; only used to show progress."""
+        return None
+
     def public_url_hint(self) -> str | None:
         """The service's own idea of its public address, if it publishes one. Optional;
         the setup page offers it as ``public_url``."""

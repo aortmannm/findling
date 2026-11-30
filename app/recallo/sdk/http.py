@@ -64,8 +64,14 @@ class HttpClient:
         max_rate: float | None = None,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        max_bytes: int | None = None,
+        deadline: float | None = None,
     ) -> None:
-        """``max_rate`` caps requests per second, to be gentle with small home servers."""
+        """``max_rate`` caps requests per second, to be gentle with small home servers.
+
+        ``max_bytes`` and ``deadline`` (seconds per request, all of it) bound a
+        response from an unknown server: one that streams forever or trickles.
+        """
         self._client = httpx.Client(
             base_url=base_url,
             auth=auth,
@@ -77,6 +83,8 @@ class HttpClient:
         )
         self._retry = retry or RetryPolicy()
         self._interval = 1.0 / max_rate if max_rate else 0.0
+        self._max_bytes = max_bytes
+        self._deadline = deadline
         self._next_slot = 0.0
         self._lock = threading.Lock()
         self._sleep = sleep
@@ -110,7 +118,7 @@ class HttpClient:
         while True:
             self._throttle()
             try:
-                response = self._client.request(method, url, **kwargs)
+                response = self._request(method, url, **kwargs)
             except httpx.TransportError as exc:
                 if attempt + 1 >= self._retry.attempts:
                     raise
@@ -132,6 +140,32 @@ class HttpClient:
                 )
             attempt += 1
             self._sleep(wait)
+
+    def _request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        if self._max_bytes is None and self._deadline is None:
+            return self._client.request(method, url, **kwargs)
+        limit = self._max_bytes if self._max_bytes is not None else 1 << 62
+        ends = time.monotonic() + (self._deadline if self._deadline is not None else 1e9)
+        request = self._client.build_request(method, url, **kwargs)
+        response = self._client.send(request, stream=True)
+        try:
+            body = bytearray()
+            for chunk in response.iter_bytes():
+                body.extend(chunk)
+                if len(body) > limit:
+                    raise httpx.ReadError(f"response larger than {limit} bytes", request=request)
+                if time.monotonic() > ends:
+                    raise httpx.ReadTimeout("response took too long", request=request)
+        finally:
+            response.close()
+        headers = {
+            k: v
+            for k, v in response.headers.items()
+            if k.lower() not in ("content-encoding", "content-length", "transfer-encoding")
+        }
+        return httpx.Response(
+            response.status_code, headers=headers, content=bytes(body), request=request
+        )
 
     def _throttle(self) -> None:
         if not self._interval:

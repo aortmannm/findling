@@ -56,6 +56,7 @@ class NotesConnector(Connector[NotesConfig]):
 | `health()` | no | Default: `GET /` on `config.url` must succeed |
 | `handle_webhook(payload)` | no | Turns a webhook call into changes |
 | `original(item_id, extra)` + `has_originals = True` | no | Downloads the item's file, so the PWA can keep it offline |
+| `estimated_total()` | no | How many items a full sync will yield, for the progress display |
 | `public_url_hint()` | no | The service's own public address, offered as `public_url` on the setup page |
 | `detect(http)` + `default_ports` | no | Recognises the service without credentials, for discovery on the setup page |
 | `auth()` | no | Default: `Authorization: Bearer <token>`. Return `HeaderAuth(token, "Token")` and the like for other schemes |
@@ -152,7 +153,10 @@ setup page does the rest:
    own device, at most 1024 addresses). A quick TCP check per port comes first;
    on open ports each connector's optional `detect()` recognises its service
    from an anonymous request (`default_ports` says where to look). No
-   credentials are sent and nothing is changed. One scan runs at a time.
+   credentials are sent and nothing is changed. One scan runs at a time, in the
+   background (`POST /api/v1/discover/jobs`, then poll `GET …/jobs/<id>` for
+   progress, `DELETE` to cancel), and it has hard limits: 60 s in total, 3 s per
+   host, 64 KB per answer, so a device that streams forever can't hold it up.
 2. Found services get a **Set up** button with the URL filled in.
 3. A token is **tested** with the connector's `health()`, and the page shows the
    `recallo.toml` section to paste.

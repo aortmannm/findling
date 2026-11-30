@@ -9,11 +9,13 @@ import ipaddress
 import json
 import logging
 import re
+import secrets
 import socket
 import threading
+import time
 from collections.abc import Callable, Iterable, Mapping
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -60,7 +62,6 @@ def describe(types: Mapping[str, AnyConnector] | None = None) -> list[ConnectorI
 
 
 MAX_SCAN_ADDRESSES = 1024  # a /22 at most: home networks, not the internet
-_SCAN_LOCK = threading.Lock()
 
 
 class ScanError(ValueError):
@@ -113,57 +114,158 @@ def _port_open(host: str, port: int, timeout: float) -> bool:
         return False
 
 
+@dataclass
+class ScanJob:
+    """One scan, run in the background; the setup page polls it for progress."""
+
+    id: str
+    hosts: list[str]
+    started: float
+    status: str = "running"  # running, done, timed_out, cancelled, failed
+    checked: int = 0
+    found: list[Found] = field(default_factory=list)
+    error: str = ""
+    finished: float | None = None
+    cancel: threading.Event = field(default_factory=threading.Event)
+
+
+class Scanner:
+    """Runs one scan at a time with hard limits, so no device can hold it up.
+
+    - ``deadline``: the whole scan ends after this many seconds, with what it found;
+    - ``per_host``: every host gets this long, ports and recognition together;
+    - ``max_bytes``: a probe reads at most this much of an answer, so a device that
+      streams forever (a camera, say) can't keep it busy.
+    Finished jobs are forgotten after ``keep`` seconds.
+    """
+
+    def __init__(
+        self,
+        *,
+        deadline: float = 60.0,
+        per_host: float = 3.0,
+        max_bytes: int = 64 * 1024,
+        keep: float = 600.0,
+        transport: httpx.BaseTransport | None = None,
+        port_open: Callable[[str, int, float], bool] | None = None,
+        workers: int = 32,
+    ) -> None:
+        self.deadline = deadline
+        self.per_host = per_host
+        self.max_bytes = max_bytes
+        self.keep = keep
+        self._transport = transport
+        self._port_open = port_open or (_port_open if transport is None else (lambda h, p, t: True))
+        self._workers = workers
+        self._jobs: dict[str, ScanJob] = {}
+        self._lock = threading.Lock()
+
+    def start(self, hosts: Iterable[str], types: Mapping[str, AnyConnector]) -> ScanJob:
+        targets = expand_hosts(hosts)
+        with self._lock:
+            self._forget_old()
+            if any(j.status == "running" for j in self._jobs.values()):
+                raise ScanError("a scan is already running; wait for it to finish")
+            job = ScanJob(id=secrets.token_hex(8), hosts=targets, started=time.monotonic())
+            self._jobs[job.id] = job
+        threading.Thread(target=self._run, args=(job, dict(types)), daemon=True).start()
+        return job
+
+    def get(self, job_id: str) -> ScanJob | None:
+        with self._lock:
+            self._forget_old()
+            return self._jobs.get(job_id)
+
+    def wait(self, job: ScanJob) -> ScanJob:
+        while job.status == "running":
+            time.sleep(0.1)
+        return job
+
+    def _forget_old(self) -> None:
+        now = time.monotonic()
+        for job_id, job in list(self._jobs.items()):
+            if job.finished is not None and now - job.finished > self.keep:
+                del self._jobs[job_id]
+
+    def _run(self, job: ScanJob, types: dict[str, AnyConnector]) -> None:
+        pool = ThreadPoolExecutor(max_workers=self._workers)
+        try:
+            futures = {pool.submit(self._probe_host, host, types, job): host for host in job.hosts}
+            ends = job.started + self.deadline
+            pending = set(futures)
+            while pending and not job.cancel.is_set():
+                remaining = ends - time.monotonic()
+                if remaining <= 0:
+                    break
+                done, pending = wait(
+                    pending, timeout=min(remaining, 0.5), return_when=FIRST_COMPLETED
+                )
+                for future in done:
+                    job.checked += 1
+                    job.found.extend(future.result())
+            for future in pending:
+                future.cancel()
+            job.status = "cancelled" if job.cancel.is_set() else "timed_out" if pending else "done"
+        except Exception as exc:  # a scan must never take the server down
+            log.warning("scan failed", exc_info=True)
+            job.status, job.error = "failed", f"{type(exc).__name__}: {exc}"
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+            job.finished = time.monotonic()
+
+    def _probe_host(self, host: str, types: dict[str, AnyConnector], job: ScanJob) -> list[Found]:
+        ends = time.monotonic() + self.per_host
+        found: list[Found] = []
+        for name, cls in types.items():
+            for port in cls.default_ports:
+                left = ends - time.monotonic()
+                if left <= 0 or job.cancel.is_set():
+                    return found
+                if not self._port_open(host, port, min(0.5, left)):
+                    continue
+                url = f"{'https' if port == 443 else 'http'}://{host}:{port}"
+                client = HttpClient(
+                    url,
+                    timeout=max(0.1, min(2.0, ends - time.monotonic())),
+                    retry=RetryPolicy(attempts=1),
+                    transport=self._transport,
+                    verify=False,
+                    max_bytes=self.max_bytes,
+                    deadline=max(0.1, ends - time.monotonic()),
+                )
+                try:
+                    if cls.detect(client):
+                        found.append(Found(name, url))
+                except (httpx.HTTPError, ValueError, AttributeError, KeyError, TypeError):
+                    pass
+                finally:
+                    client.close()
+        return found
+
+
+#: The server's scanner; one scan at a time across all requests.
+SCANNER = Scanner()
+
+
 def discover(
     hosts: Iterable[str],
     *,
     types: Mapping[str, AnyConnector] | None = None,
     transport: httpx.BaseTransport | None = None,
-    timeout: float = 2.0,
     port_open: Callable[[str, int, float], bool] | None = None,
+    scanner: Scanner | None = None,
 ) -> list[Found]:
-    """Look for known services on hosts and private networks. Read-only and anonymous:
-    a quick TCP check per port first, then each connector's ``detect()`` without
-    credentials on the open ones. One scan runs at a time.
-    """
-    known = types or connector_types()
-    targets = expand_hosts(hosts)
-    ports = sorted({p for cls in known.values() for p in cls.default_ports})
-    check = port_open or (_port_open if transport is None else (lambda h, p, t: True))
-    if not _SCAN_LOCK.acquire(blocking=False):
-        raise ScanError("a scan is already running; wait for it to finish")
-    try:
-        with ThreadPoolExecutor(max_workers=64) as pool:
-            pairs = [(h, p) for h in targets for p in ports]
-            reachable = pool.map(lambda hp: check(hp[0], hp[1], 0.5), pairs)
-            open_pairs = {pair for pair, ok in zip(pairs, reachable, strict=True) if ok}
-        candidates = [
-            (name, cls, f"{'https' if port == 443 else 'http'}://{host}:{port}")
-            for host in targets
-            for name, cls in known.items()
-            for port in cls.default_ports
-            if (host, port) in open_pairs
-        ]
-
-        def probe(candidate: tuple[str, AnyConnector, str]) -> Found | None:
-            name, cls, url = candidate
-            client = HttpClient(
-                url,
-                timeout=timeout,
-                retry=RetryPolicy(attempts=1),
-                transport=transport,
-                verify=False,
-            )
-            try:
-                return Found(name, url) if cls.detect(client) else None
-            except (httpx.HTTPError, ValueError, AttributeError, KeyError, TypeError):
-                return None
-            finally:
-                client.close()
-
-        with ThreadPoolExecutor(max_workers=16) as pool:
-            return [found for found in pool.map(probe, candidates) if found]
-    finally:
-        _SCAN_LOCK.release()
+    """Scan and wait for the result (at most the scanner's deadline)."""
+    if scanner is None:
+        scanner = (
+            SCANNER
+            if transport is None and port_open is None
+            else Scanner(transport=transport, port_open=port_open)
+        )
+    job = scanner.wait(scanner.start(hosts, types or connector_types()))
+    if job.status == "failed":
+        raise ScanError(job.error)
+    return job.found
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,13 +319,9 @@ def _toml(type_name: str, source: str, config: Any, *, given: set[str]) -> str:
     lines = [f"[connectors.{source}]"]
     if source != type_name:
         lines.append(f'type = "{type_name}"')
-    for name, field in type(config).model_fields.items():
+    for name, info in type(config).model_fields.items():
         value = getattr(config, name)
-        if (
-            name not in given
-            or value is None
-            or (not field.is_required() and value == field.default)
-        ):
+        if name not in given or value is None or (not info.is_required() and value == info.default):
             continue
         if isinstance(value, SecretStr):
             env = re.sub(r"[^A-Z0-9]+", "_", f"{source}_{name}".upper())

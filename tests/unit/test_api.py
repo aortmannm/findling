@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from recallo.api.app import create_app
@@ -29,6 +30,7 @@ def test_status_reports_each_source(client: TestClient, runtime: Runtime) -> Non
             "enabled": True,
             "error": None,
             "has_originals": False,
+            "progress": None,
             "last_sync": None,
             "last_error": None,
         }
@@ -137,3 +139,19 @@ def test_links_point_to_the_public_url_without_reindexing(
     )
     [hit] = client.get("/api/v1/search", params={"q": "federgabel"}).json()["hits"]
     assert hit["url"] == "https://list.example.com/a"
+
+
+def test_scan_jobs_report_progress_and_can_be_cancelled(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from recallo import setup
+
+    monkeypatch.setattr(setup, "SCANNER", setup.Scanner(port_open=lambda h, p, t: False))
+    started = client.post("/api/v1/discover/jobs", json={"hosts": ["192.0.2.0/30"]}).json()
+    assert started["total"] == 2
+    job_id = started["id"]
+    setup.SCANNER.wait(setup.SCANNER.get(job_id))  # type: ignore[arg-type]
+    done = client.get(f"/api/v1/discover/jobs/{job_id}").json()
+    assert (done["status"], done["checked"], done["found"]) == ("done", 2, [])
+    assert client.delete(f"/api/v1/discover/jobs/{job_id}").status_code == 200
+    assert client.get("/api/v1/discover/jobs/unknown").status_code == 404

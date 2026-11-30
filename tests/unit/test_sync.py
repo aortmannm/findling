@@ -1,10 +1,11 @@
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 
 import pytest
 
 from recallo.ingest.pipeline import Pipeline
+from recallo.sdk import Checkpoint, Item
 from recallo.state import StateStore
-from recallo.sync import SyncEngine
+from recallo.sync import Progress, SyncEngine
 from tests.support import CountingEmbedder, ListConnector, MemoryIndex
 
 
@@ -76,3 +77,33 @@ def test_a_failing_connector_is_reported_not_raised(setup: Setup) -> None:
     assert not report.ok
     assert "service unreachable" in (report.error or "")
     assert state.cursor("notes") is None
+
+
+def test_progress_is_visible_while_a_sync_runs(setup: Setup) -> None:
+    engine, _, connector, _ = setup
+    seen: list[tuple[int, int | None]] = []
+    original = connector.full_sync
+
+    def watching() -> Iterator[Item | Checkpoint]:
+        for event in original():
+            if (progress := engine.progress.get("notes")) is not None:
+                seen.append((progress.done, progress.total))
+            yield event
+
+    connector.full_sync = watching  # type: ignore[method-assign]
+    engine.sync("notes", connector)
+    assert seen[0] == (0, None), "first sync: total unknown"
+    assert seen[-1][0] == 2
+    assert "notes" not in engine.progress, "gone when the sync ends"
+
+    connector.full_sync = watching  # type: ignore[method-assign]
+    seen.clear()
+    engine.sync("notes", connector, full=True)
+    assert seen[:1] == [(0, 2)], "later full syncs estimate from last time"
+
+
+def test_rate_and_eta() -> None:
+    progress = Progress("notes", "full", started=100.0, done=30, total=90)
+    assert progress.rate_per_minute(now=160.0) == 30.0
+    assert progress.eta_seconds(now=160.0) == 120.0
+    assert Progress("notes", "full", started=100.0, done=0).eta_seconds(now=160.0) is None
