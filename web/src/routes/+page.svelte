@@ -14,6 +14,7 @@ import Icon from "#lib/ui/Icon.svelte";
 import IconButton from "#lib/ui/IconButton.svelte";
 import Pill from "#lib/ui/Pill.svelte";
 import Skeleton from "#lib/ui/Skeleton.svelte";
+import { revealInRow, scrollFade } from "#lib/ui/scrollFade.ts";
 import { sourceColor } from "#lib/ui/sourceColor.ts";
 
 const DEBOUNCE_MS = 120;
@@ -21,6 +22,7 @@ const DEBOUNCE_MS = 120;
 const SKELETON_AFTER_MS = 150;
 
 let input = $state<HTMLInputElement>();
+let filterRow = $state<HTMLElement>();
 let query = $state("");
 let result = $state<SearchResult | null>(null);
 let error = $state("");
@@ -149,6 +151,25 @@ onMount(() => {
   return () => window.removeEventListener("keydown", focusSearch);
 });
 
+// Keep the active filter visible when the row scrolls sideways.
+$effect(() => {
+  void only;
+  revealInRow(filterRow?.querySelector('[aria-pressed="true"]') ?? null);
+});
+
+/** The long placeholder doesn't fit a phone-width field. */
+const LONG_PLACEHOLDER = "Search everything, in any language";
+let placeholder = $state(LONG_PLACEHOLDER);
+onMount(() => {
+  const wide = matchMedia("(min-width: 700px)");
+  const pick = (): void => {
+    placeholder = wide.matches ? LONG_PLACEHOLDER : "Search everything";
+  };
+  pick();
+  wide.addEventListener("change", pick);
+  return () => wide.removeEventListener("change", pick);
+});
+
 const askable = $derived(app.canAsk && !usingOffline);
 </script>
 
@@ -162,7 +183,7 @@ const askable = $derived(app.canAsk && !usingOffline);
       <input
         bind:this={input}
         type="search"
-        placeholder="Search everything, in any language"
+        {placeholder}
         aria-label="Search"
         autocomplete="off"
         enterkeyhint="search"
@@ -189,7 +210,7 @@ const askable = $derived(app.canAsk && !usingOffline);
       </span>
     </div>
 
-    <div class="filters" role="group" aria-label="Filter by source">
+    <div class="filters" role="group" aria-label="Filter by source" bind:this={filterRow} use:scrollFade>
       {#if sources.length > 0}
         <Pill active={only === null} count={result ? result.hits.length : undefined} onclick={() => (only = null)}>
           All
@@ -197,7 +218,7 @@ const askable = $derived(app.canAsk && !usingOffline);
         {#each sources as source (source)}
           <Pill
             active={only === source}
-            color={sourceColor(source)}
+            color={sourceColor(source, app.sources)}
             count={result ? (counts.get(source) ?? 0) : undefined}
             onclick={() => (only = only === source ? null : source)}
           >
@@ -290,7 +311,7 @@ const askable = $derived(app.canAsk && !usingOffline);
               {/if}
             </div>
             <p class="meta">
-              <span class="dot" style:background={sourceColor(hit.source)}></span>
+              <span class="dot" style:background={sourceColor(hit.source, app.sources)}></span>
               <span class="meta-text"
                 >{meta(hit)}{#if date}{" · "}<span class="num">{date}</span>{/if}</span
               >
@@ -378,18 +399,44 @@ const askable = $derived(app.canAsk && !usingOffline);
     white-space: nowrap;
   }
 
-  /* Filter row: fixed height, scrolls sideways on its own on small screens. */
+  /* Filter row: scrolls sideways when the pills don't fit. On phones it runs
+     to the screen edges, with the first pill aligned to the search field. The
+     edges fade while there is more to scroll to. */
   .filters {
+    --fade: 28px;
     display: flex;
     gap: var(--sp-2);
     min-height: 30px;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--sp-4);
     scrollbar-width: none;
-    margin: 0 calc(-1 * var(--sp-4));
-    padding: 0 var(--sp-4);
+    /* Room for the focus ring, which the scroller would otherwise clip. */
+    margin: -4px calc(-1 * var(--sp-4));
+    padding: 4px var(--sp-4);
   }
   .filters::-webkit-scrollbar {
     display: none;
+  }
+  .filters :global(.pill) {
+    scroll-snap-align: start;
+  }
+  .filters:global([data-fade-end]) {
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
+  }
+  .filters:global([data-fade-start]) {
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade));
+  }
+  .filters:global([data-fade-start][data-fade-end]) {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade),
+      #000 calc(100% - var(--fade)),
+      transparent
+    );
   }
   .status {
     display: flex;
@@ -521,8 +568,9 @@ const askable = $derived(app.canAsk && !usingOffline);
       display: inline;
     }
     .filters {
-      margin: 0;
-      padding: 0;
+      margin: -4px -4px;
+      padding: 4px 4px;
+      scroll-padding-inline: 4px;
     }
   }
 

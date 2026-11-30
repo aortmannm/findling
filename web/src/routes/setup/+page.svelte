@@ -334,7 +334,7 @@ function health(s: Source): { tone: Tone; text: string } {
         {#each sources as s (s.name)}
           {@const h = health(s)}
           <li>
-            <span class="tile" style:background={sourceColor(s.name)}>{s.label.slice(0, 1).toUpperCase()}</span>
+            <span class="tile" style:background={sourceColor(s.name, app.sources)}>{s.label.slice(0, 1).toUpperCase()}</span>
             <div class="info">
               <p class="name">
                 {s.label}

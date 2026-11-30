@@ -14,6 +14,22 @@ html {
   text-size-adjust: 100%;
 }
 
+/* Keep room for the scrollbar even when the page is short, so the centred layout
+   doesn't shift sideways when results grow or shrink. Not on phone widths: phones
+   use overlay scrollbars anyway, and a reserved gutter would leave a gap beside
+   the fixed tab bar in a narrow desktop window. */
+@media (min-width: 700px) {
+  html {
+    scrollbar-gutter: stable;
+  }
+
+  @supports not (scrollbar-gutter: stable) {
+    html {
+      overflow-y: scroll;
+    }
+  }
+}
+
 body {
   margin: 0;
   min-height: 100dvh;
