@@ -44,6 +44,10 @@ let {
     gap: var(--sp-3);
     margin-bottom: var(--sp-6);
   }
+  header > div:first-child {
+    flex: 1 1 20rem;
+    min-width: 0;
+  }
   .desc {
     margin-top: var(--sp-1);
     color: var(--muted);

@@ -7,6 +7,7 @@ import { offlineCopy } from "#lib/offlineCopy.svelte.ts";
 import Badge from "#lib/ui/Badge.svelte";
 import Button from "#lib/ui/Button.svelte";
 import Icon from "#lib/ui/Icon.svelte";
+import IconButton from "#lib/ui/IconButton.svelte";
 import Pill from "#lib/ui/Pill.svelte";
 import Skeleton from "#lib/ui/Skeleton.svelte";
 import { sourceColor } from "#lib/ui/sourceColor.ts";
@@ -108,6 +109,12 @@ function run(text: string): void {
   }, DEBOUNCE_MS);
 }
 
+function clear(): void {
+  query = "";
+  run("");
+  input?.focus();
+}
+
 function openFirst(event: KeyboardEvent): void {
   const first = hits[0];
   if (event.key === "Enter" && first) window.open(first.url, "_blank", "noopener");
@@ -154,6 +161,9 @@ const askable = $derived(app.canAsk && !usingOffline);
         onkeydown={openFirst}
       />
       <span class="trail">
+        <span class="clear" class:hidden={!query}>
+          <IconButton icon="x" label="Clear search" onclick={clear} />
+        </span>
         <span class="kbd-hint"><kbd>↵</kbd> open first</span>
         {#if app.canAsk}
           <Button
@@ -296,6 +306,7 @@ const askable = $derived(app.canAsk && !usingOffline);
   .top {
     grid-area: top;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-3);
   }
   .results {
@@ -336,13 +347,17 @@ const askable = $derived(app.canAsk && !usingOffline);
     color: var(--muted);
   }
   input::-webkit-search-cancel-button {
-    cursor: pointer;
+    appearance: none;
+  }
+  /* Always in place, only hidden, so the field never reflows while typing. */
+  .clear.hidden {
+    visibility: hidden;
   }
   .trail {
     display: flex;
     align-items: center;
-    gap: var(--sp-3);
-    padding: 0 var(--sp-2) 0 var(--sp-2);
+    gap: var(--sp-2);
+    padding: 0 var(--sp-2);
   }
   .kbd-hint {
     display: none;
@@ -445,7 +460,6 @@ const askable = $derived(app.canAsk && !usingOffline);
     padding: var(--sp-4) var(--sp-5);
     border-radius: var(--r);
     background: var(--accent-soft);
-    white-space: pre-wrap;
   }
   .answer.empty {
     display: none;
@@ -464,6 +478,7 @@ const askable = $derived(app.canAsk && !usingOffline);
   }
   .answer-text {
     line-height: 1.6;
+    white-space: pre-wrap;
   }
   sup {
     line-height: 0;
@@ -474,7 +489,6 @@ const askable = $derived(app.canAsk && !usingOffline);
   .answer ol {
     margin: 0;
     padding-left: 1.3rem;
-    white-space: normal;
     font-size: var(--t-sm);
     display: grid;
     gap: var(--sp-1);

@@ -150,6 +150,16 @@ textarea {
   vertical-align: middle;
 }
 
+.table td:first-child,
+.table th:first-child {
+  padding-left: var(--sp-5);
+}
+
+.table td:last-child,
+.table th:last-child {
+  padding-right: var(--sp-5);
+}
+
 .table tr:last-child td {
   border-bottom: none;
 }
