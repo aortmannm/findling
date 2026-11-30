@@ -1,0 +1,111 @@
+/* Design tokens: the only place colours, type, spacing and radii are defined. */
+
+:root {
+  color-scheme: light;
+
+  --bg: #f6f8f9;
+  --surface: #ffffff;
+  --surface-2: #eef3f4;
+  --fg: #0f1a1f;
+  --muted: #5a6a72;
+  --line: #e1e8eb;
+  --accent: #0d7480;
+  --accent-hover: #0a5f69;
+  --on-accent: #ffffff;
+  --accent-soft: #e2f1f2;
+  --mark: #c9ecef;
+  --good: #17784a;
+  --warn: #9a5b06;
+  --bad: #b42318;
+  --good-soft: color-mix(in srgb, var(--good) 10%, var(--surface));
+  --warn-soft: color-mix(in srgb, var(--warn) 10%, var(--surface));
+  --bad-soft: color-mix(in srgb, var(--bad) 10%, var(--surface));
+
+  /* Source colours, assigned per source name (see lib/ui/sourceColor.ts). */
+  --s1: #0d7480;
+  --s2: #6b5bd6;
+  --s3: #c46a1b;
+  --s4: #2f7fd1;
+  --s5: #b0407a;
+
+  --font: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", "Roboto Mono", Menlo, Consolas, monospace;
+  --t-xs: 12px;
+  --t-sm: 13px;
+  --t-md: 14px;
+  --t-base: 15px;
+  --t-lg: 17px;
+  --t-xl: 20px;
+  --t-2xl: 24px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-12: 48px;
+
+  --r: 12px;
+  --r-sm: 8px;
+  --r-pill: 999px;
+  --shadow-pop: 0 6px 24px rgb(15 26 31 / 0.12), 0 1px 3px rgb(15 26 31 / 0.08);
+
+  --sidebar: 220px;
+  --rail: 64px;
+  --tabbar: 60px;
+  --column: 40rem;
+  --ease: 160ms ease;
+}
+
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c1316;
+  --surface: #131d21;
+  --surface-2: #182429;
+  --fg: #e4edef;
+  --muted: #8ea0a7;
+  --line: #20303a;
+  --accent: #45c3cd;
+  --accent-hover: #6fd3da;
+  --on-accent: #06262a;
+  --accent-soft: #173439;
+  --mark: #1f5359;
+  --good: #5cd197;
+  --warn: #f0b35a;
+  --bad: #ff8a7a;
+  --s1: #45c3cd;
+  --s2: #a396ff;
+  --s3: #f0a25c;
+  --s4: #7ab8ff;
+  --s5: #f08cc0;
+  --shadow-pop: 0 6px 24px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0c1316;
+    --surface: #131d21;
+    --surface-2: #182429;
+    --fg: #e4edef;
+    --muted: #8ea0a7;
+    --line: #20303a;
+    --accent: #45c3cd;
+    --accent-hover: #6fd3da;
+    --on-accent: #06262a;
+    --accent-soft: #173439;
+    --mark: #1f5359;
+    --good: #5cd197;
+    --warn: #f0b35a;
+    --bad: #ff8a7a;
+    --s1: #45c3cd;
+    --s2: #a396ff;
+    --s3: #f0a25c;
+    --s4: #7ab8ff;
+    --s5: #f08cc0;
+    --shadow-pop: 0 6px 24px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.3);
+  }
+}
