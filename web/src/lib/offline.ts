@@ -6,6 +6,7 @@
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
 import MiniSearch from "minisearch";
 import type { Hit } from "./api.ts";
+import { displayType } from "./displayType.ts";
 import { apiFetch } from "./http.ts";
 
 export interface OfflineItem {
@@ -18,6 +19,8 @@ export interface OfflineItem {
   url: string;
   updated: string;
   tags: string[];
+  /** Missing in copies made before the server sent it. */
+  extra?: Record<string, unknown>;
   vector: Int8Array;
 }
 
@@ -187,11 +190,15 @@ export function search(query: string, queryVector?: Float32Array, limit = 20): H
     .flatMap(([key, score]) => {
       const item = byKey.get(key);
       if (!item) return [];
+      const shown = displayType(item.kind, item.title, item.extra);
       return [
         {
           source: item.source,
           id: item.id,
           kind: item.kind,
+          type_label: shown.label,
+          file_type: shown.fileType,
+          doc_type: shown.docType,
           title: item.title,
           snippet: snippet(item.text, terms),
           url: item.url,

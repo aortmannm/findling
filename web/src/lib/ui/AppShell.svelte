@@ -51,7 +51,7 @@ const syncLine = $derived.by(() => {
   const { progress } = first;
   const percent = percentDone(progress);
   const amount = percent === null ? `${progress.done.toLocaleString()} done` : `${percent}%`;
-  return `Syncing ${first.name}… ${amount}`;
+  return `Syncing ${first.label}… ${amount}`;
 });
 
 const initials = $derived((app.account?.username ?? "").slice(0, 2).toUpperCase());

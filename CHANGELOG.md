@@ -16,6 +16,9 @@ All notable changes to this project are documented here. The format follows
 - Sources page: finding services runs as a background scan with a progress bar, results
   as they come in and a Cancel button; each syncing source shows a progress bar with
   rate and time left, and the desktop sidebar shows a short "Syncing …" line.
+- Results read "Paperless · PDF · Invoice · 27 Aug 2026": source display names instead
+  of ids (also in filters and answer sources), the file format instead of the
+  connector's kind, and one date format in the browser's locale across the app.
 
 ### Removed
 

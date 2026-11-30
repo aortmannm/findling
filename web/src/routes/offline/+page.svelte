@@ -1,4 +1,5 @@
 <script lang="ts">
+import { formatDate } from "#lib/format.ts";
 import { offlineCopy } from "#lib/offlineCopy.svelte.ts";
 import Button from "#lib/ui/Button.svelte";
 import Card from "#lib/ui/Card.svelte";
@@ -6,10 +7,6 @@ import Icon from "#lib/ui/Icon.svelte";
 import Notice from "#lib/ui/Notice.svelte";
 import OfflineStatus from "#lib/ui/OfflineStatus.svelte";
 import Page from "#lib/ui/Page.svelte";
-
-function saved(iso: string): string {
-  return new Date(iso).toLocaleDateString();
-}
 </script>
 
 <svelte:head><title>Kept offline · Recallo</title></svelte:head>
@@ -39,7 +36,7 @@ function saved(iso: string): string {
               <button type="button" class="open" onclick={() => offlineCopy.open(pin)}>
                 {pin.title}
               </button>
-              <p class="muted meta">{pin.filename} · kept <span class="num">{saved(pin.pinned)}</span></p>
+              <p class="muted meta">{pin.filename} · kept <span class="num">{formatDate(pin.pinned)}</span></p>
             </div>
             <div class="row-actions">
               <Button variant="secondary" size="sm" onclick={() => offlineCopy.open(pin)}>

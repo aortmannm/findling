@@ -1,6 +1,7 @@
 <script lang="ts">
 import QRCode from "qrcode";
 import { onMount } from "svelte";
+import { formatDateTime } from "#lib/format.ts";
 import { apiFetch, type Me, me, postJson, problem, signOut } from "#lib/http.ts";
 import Badge from "#lib/ui/Badge.svelte";
 import Button from "#lib/ui/Button.svelte";
@@ -57,7 +58,7 @@ let newToken = $state("");
 
 let newUser = $state({ username: "", password: "", role: "user" });
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "never");
+const when = (iso: string | null) => formatDateTime(iso, "never");
 
 async function load(): Promise<void> {
   account = await me();

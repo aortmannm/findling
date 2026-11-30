@@ -3,6 +3,8 @@ import { onMount } from "svelte";
 import { type Hit, highlight, type SearchResult, search } from "#lib/api.ts";
 import { app } from "#lib/app.svelte.ts";
 import { type Cited, ask, parts } from "#lib/ask.ts";
+import { displayType } from "#lib/displayType.ts";
+import { formatDate } from "#lib/format.ts";
 import { offlineCopy } from "#lib/offlineCopy.svelte.ts";
 import Badge from "#lib/ui/Badge.svelte";
 import Button from "#lib/ui/Button.svelte";
@@ -120,8 +122,13 @@ function openFirst(event: KeyboardEvent): void {
   if (event.key === "Enter" && first) window.open(first.url, "_blank", "noopener");
 }
 
-function when(hit: Hit): string {
-  return new Date(hit.updated).toLocaleDateString();
+/** "Paperless · PDF · Invoice · 27 Aug 2026", without the parts that are missing. */
+function meta(hit: Hit): string {
+  // Servers before type labels sent only `kind`.
+  const type = hit.type_label ?? displayType(hit.kind, hit.title).label;
+  return [app.label(hit.source), type, hit.doc_type, formatDate(hit.updated)]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 onMount(() => {
@@ -190,7 +197,7 @@ const askable = $derived(app.canAsk && !usingOffline);
             count={result ? (counts.get(source) ?? 0) : undefined}
             onclick={() => (only = only === source ? null : source)}
           >
-            {source}
+            {app.label(source)}
           </Pill>
         {/each}
       {/if}
@@ -232,7 +239,7 @@ const askable = $derived(app.canAsk && !usingOffline);
             {#each answer.sources as cite (cite.number)}
               <li value={cite.number}>
                 <a href={cite.url} target="_blank" rel="noopener">{cite.title}</a>
-                <span class="muted">{cite.source}</span>
+                <span class="muted">{app.label(cite.source)}</span>
               </li>
             {/each}
           </ol>
@@ -281,7 +288,7 @@ const askable = $derived(app.canAsk && !usingOffline);
             </div>
             <p class="meta">
               <span class="dot" style:background={sourceColor(hit.source)}></span>
-              {hit.source} · {hit.kind} · <span class="num">{when(hit)}</span>
+              <span class="num">{meta(hit)}</span>
             </p>
             <!-- highlight() escapes everything except <mark> -->
             <p class="snippet">{@html highlight(hit.snippet)}</p>

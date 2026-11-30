@@ -5,7 +5,13 @@ import { apiFetch } from "./http.ts";
 export interface Hit {
   source: string;
   id: string;
+  /** The connector's own kind; show `type_label` instead. */
   kind: string;
+  /** "PDF", "Spreadsheet", "Recipe", ... */
+  type_label: string;
+  file_type: string | null;
+  /** The owner's category, e.g. "Invoice". */
+  doc_type: string | null;
   title: string;
   /** Text around the match. Only <mark> tags are markup; see `highlight`. */
   snippet: string;

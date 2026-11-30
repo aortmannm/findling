@@ -1,4 +1,5 @@
 <script lang="ts">
+import { formatDateTime } from "../format.ts";
 import { offlineCopy } from "../offlineCopy.svelte.ts";
 import { uid } from "./field.ts";
 import StatusDot from "./StatusDot.svelte";
@@ -16,7 +17,7 @@ const line = $derived.by(() => {
   if (offlineCopy.stored === 0)
     return compact ? "No offline copy yet" : "Nothing to keep offline yet: connect a service first.";
   const items = `${offlineCopy.stored.toLocaleString()} items`;
-  const when = offlineCopy.synced ? new Date(offlineCopy.synced).toLocaleString() : "";
+  const when = formatDateTime(offlineCopy.synced);
   if (compact) return `Offline copy · ${items}`;
   return `Offline copy on this device: ${items}${when ? `, updated ${when}` : ""}.`;
 });

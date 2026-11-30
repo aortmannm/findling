@@ -3,12 +3,15 @@
  * Loaded once by the app shell; pages read it instead of fetching it again.
  */
 
+import { humanize } from "./displayType.ts";
 import { apiFetch, type Me, me } from "./http.ts";
 import type { SyncProgress } from "./progress.ts";
 
 export interface StatusSource {
   name: string;
   type: string;
+  /** The name to show: "Paperless", "Home Assistant", "Paperless work". */
+  label: string;
   saved: boolean;
   enabled: boolean;
   error: string | null;
@@ -31,16 +34,17 @@ const IDLE_MS = 15_000;
 
 const SOURCES = "recallo.sources";
 const PINNABLE = "recallo.pinnable";
+const LABELS = "recallo.sourceLabels";
 
-function remembered(key: string): string[] {
+function remembered<T = string[]>(key: string, empty: string = "[]"): T {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? "[]") as string[];
+    return JSON.parse(localStorage.getItem(key) ?? empty) as T;
   } catch {
-    return [];
+    return JSON.parse(empty) as T;
   }
 }
 
-function remember(key: string, value: string[]): void {
+function remember(key: string, value: unknown): void {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -54,6 +58,8 @@ class AppState {
   sources = $state<string[]>(remembered(SOURCES));
   /** Sources whose originals can be kept on the device. */
   pinnable = $state<string[]>(remembered(PINNABLE));
+  /** Display names per source name, remembered for offline use. */
+  labels = $state<Record<string, string>>(remembered(LABELS, "{}"));
   canAsk = $state(false);
   /** The last full /api/v1/status answer, or null before the first one. */
   status = $state<Status | null>(null);
@@ -111,7 +117,14 @@ class AppState {
     this.pinnable = status.sources.filter((s) => s.has_originals).map((s) => s.name);
     remember(SOURCES, this.sources);
     remember(PINNABLE, this.pinnable);
+    this.labels = Object.fromEntries(status.sources.map((s) => [s.name, s.label]));
+    remember(LABELS, this.labels);
     this.#schedule();
+  }
+
+  /** How to show a source: its label from the server, else its name in words. */
+  label(name: string): string {
+    return this.labels[name] ?? humanize(name);
   }
 
   /** Check again shortly, e.g. after starting a sync that may not have begun yet. */

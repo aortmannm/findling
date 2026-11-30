@@ -2,6 +2,7 @@
 import { onMount } from "svelte";
 import { type Field, fields, type Schema, settingsFrom } from "#lib/schema.ts";
 import { app, type Status, type StatusSource as Source } from "#lib/app.svelte.ts";
+import { formatDateTime } from "#lib/format.ts";
 import { apiFetch, problem } from "#lib/http.ts";
 import { progressLine } from "#lib/progress.ts";
 import Button from "#lib/ui/Button.svelte";
@@ -248,7 +249,7 @@ function health(s: Source): { tone: Tone; text: string } {
   if (s.error) return { tone: "bad", text: s.error };
   if (!s.enabled) return { tone: "off", text: "Off: not synced, its items stay findable" };
   if (s.last_error) return { tone: "bad", text: s.last_error };
-  if (s.last_sync) return { tone: "good", text: `Synced ${new Date(s.last_sync).toLocaleString()}` };
+  if (s.last_sync) return { tone: "good", text: `Synced ${formatDateTime(s.last_sync)}` };
   return { tone: "warn", text: "Waiting for first sync" };
 }
 </script>
@@ -293,9 +294,12 @@ function health(s: Source): { tone: Tone; text: string } {
         {#each sources as s (s.name)}
           {@const h = health(s)}
           <li>
-            <span class="tile" style:background={sourceColor(s.name)}>{s.name.slice(0, 1).toUpperCase()}</span>
+            <span class="tile" style:background={sourceColor(s.name)}>{s.label.slice(0, 1).toUpperCase()}</span>
             <div class="info">
-              <p class="name">{s.name} <span class="muted type">{s.type}</span></p>
+              <p class="name">
+                {s.label}
+                {#if s.name !== s.type}<span class="muted type">{s.type}</span>{/if}
+              </p>
               {#if !s.progress}
                 <p class="state" class:bad={h.tone === "bad"}>
                   <StatusDot tone={h.tone} />
@@ -305,7 +309,7 @@ function health(s: Source): { tone: Tone; text: string } {
             </div>
             {#if s.progress}
               <div class="sync">
-                <ProgressBar value={s.progress.done} max={s.progress.total} label="Syncing {s.name}" />
+                <ProgressBar value={s.progress.done} max={s.progress.total} label="Syncing {s.label}" />
                 <p class="state num">
                   {s.progress.mode === "full" ? "Syncing" : "Updating"} · {progressLine(s.progress)}
                 </p>
@@ -318,7 +322,7 @@ function health(s: Source): { tone: Tone; text: string } {
               <Switch
                 checked={s.enabled}
                 disabled={s.error !== null}
-                label="Sync {s.name}"
+                label="Sync {s.label}"
                 onchange={() => switchSource(s)}
               />
             </div>
