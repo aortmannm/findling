@@ -21,12 +21,15 @@
   --warn-soft: color-mix(in srgb, var(--warn) 10%, var(--surface));
   --bad-soft: color-mix(in srgb, var(--bad) 10%, var(--surface));
 
-  /* Source colours, assigned per source name (see lib/ui/sourceColor.ts). */
+  /* Source colours, assigned by a source's place in the source list (see lib/ui/sourceColor.ts). */
   --s1: #0d7480;
   --s2: #6b5bd6;
   --s3: #c46a1b;
-  --s4: #2f7fd1;
+  --s4: #3d8a35;
   --s5: #b0407a;
+  --s6: #2f7fd1;
+  --s7: #c2473b;
+  --s8: #8c7400;
 
   --font: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Code", "Roboto Mono", Menlo, Consolas, monospace;
@@ -79,8 +82,11 @@
   --s1: #45c3cd;
   --s2: #a396ff;
   --s3: #f0a25c;
-  --s4: #7ab8ff;
+  --s4: #7fd47a;
   --s5: #f08cc0;
+  --s6: #7ab8ff;
+  --s7: #ff8f80;
+  --s8: #e0c35a;
   --shadow-pop: 0 6px 24px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.3);
 }
 
@@ -104,8 +110,11 @@
     --s1: #45c3cd;
     --s2: #a396ff;
     --s3: #f0a25c;
-    --s4: #7ab8ff;
+    --s4: #7fd47a;
     --s5: #f08cc0;
+    --s6: #7ab8ff;
+    --s7: #ff8f80;
+    --s8: #e0c35a;
     --shadow-pop: 0 6px 24px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.3);
   }
 }
