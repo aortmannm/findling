@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 import httpx
@@ -28,7 +28,7 @@ from recallo.offline import model_file
 from recallo.runtime import Runtime
 from recallo.scheduler import RELOAD_KEY, Scheduler
 from recallo.sdk.connector import WebhooksNotSupportedError
-from recallo.sync import SyncReport
+from recallo.sync import Progress, SyncReport
 
 log = logging.getLogger("recallo.api")
 
@@ -43,6 +43,14 @@ class ComponentOut(BaseModel):
     detail: str = ""
 
 
+class ProgressOut(BaseModel):
+    mode: str
+    done: int = Field(description="Items processed in this run so far.")
+    total: int | None = Field(description="Expected items; None when unknown.")
+    rate_per_minute: float
+    eta_seconds: float | None
+
+
 class SourceOut(BaseModel):
     name: str
     type: str
@@ -50,6 +58,7 @@ class SourceOut(BaseModel):
     enabled: bool = True
     error: str | None = Field(None, description="Why the source could not start.")
     has_originals: bool = False
+    progress: ProgressOut | None = Field(None, description="Set while a sync is running.")
     last_sync: datetime | None = None
     last_error: str | None = None
 
@@ -128,6 +137,16 @@ class FoundOut(BaseModel):
     url: str
 
 
+class ScanJobOut(BaseModel):
+    id: str
+    status: Literal["running", "done", "timed_out", "cancelled", "failed"]
+    checked: int = Field(description="Hosts checked so far.")
+    total: int = Field(description="Hosts in this scan.")
+    seconds: float
+    found: list[FoundOut]
+    error: str | None = None
+
+
 class OfflineItemOut(BaseModel):
     source: str
     id: str
@@ -165,6 +184,19 @@ class HookOut(BaseModel):
     indexed: int
     deleted: int
     failed: int
+
+
+def _progress(progress: Progress | None) -> ProgressOut | None:
+    if progress is None:
+        return None
+    eta = progress.eta_seconds()
+    return ProgressOut(
+        mode=progress.mode,
+        done=progress.done,
+        total=progress.total,
+        rate_per_minute=round(progress.rate_per_minute(), 1),
+        eta_seconds=None if eta is None else round(eta),
+    )
 
 
 def _line(data: dict[str, Any]) -> bytes:
@@ -246,6 +278,7 @@ def create_app(
                     type=connector.name,
                     enabled=name not in disabled,
                     has_originals=connector.has_originals,
+                    progress=_progress(runtime.engine.progress.get(name)),
                     last_sync=report.finished if report else None,
                     last_error=report.error if report else None,
                 )
@@ -563,6 +596,46 @@ def create_app(
         except setup.ScanError as exc:
             raise HTTPException(429 if "already running" in str(exc) else 400, str(exc)) from None
         return [FoundOut(type=f.type, url=f.url) for f in found]
+
+    def scan_out(job: setup.ScanJob) -> ScanJobOut:
+        end = job.finished if job.finished is not None else time.monotonic()
+        return ScanJobOut(
+            id=job.id,
+            status=job.status,
+            checked=job.checked,
+            total=len(job.hosts),
+            seconds=round(end - job.started, 1),
+            found=[FoundOut(type=f.type, url=f.url) for f in job.found],
+            error=job.error or None,
+        )
+
+    @app.post("/api/v1/discover/jobs")
+    def start_scan(request: Request, body: DiscoverIn) -> ScanJobOut:
+        """Start a scan in the background; poll it for progress (at most 60 s)."""
+        setup_allowed(request)
+        hosts = [*runtime_of(request).settings.discovery_hosts, *body.hosts]
+        try:
+            job = setup.SCANNER.start(hosts, runtime_of(request).registry.types)
+        except setup.ScanError as exc:
+            raise HTTPException(429 if "already running" in str(exc) else 400, str(exc)) from None
+        return scan_out(job)
+
+    @app.get("/api/v1/discover/jobs/{job_id}")
+    def scan_status(request: Request, job_id: str) -> ScanJobOut:
+        setup_allowed(request)
+        job = setup.SCANNER.get(job_id)
+        if job is None:
+            raise HTTPException(404, "no such scan (finished scans are kept for ten minutes)")
+        return scan_out(job)
+
+    @app.delete("/api/v1/discover/jobs/{job_id}")
+    def cancel_scan(request: Request, job_id: str) -> ScanJobOut:
+        setup_allowed(request)
+        job = setup.SCANNER.get(job_id)
+        if job is None:
+            raise HTTPException(404, "no such scan")
+        job.cancel.set()
+        return scan_out(job)
 
     if web_dir is not None and (web_dir / "index.html").is_file():
         app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")

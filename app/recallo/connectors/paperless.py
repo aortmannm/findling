@@ -91,6 +91,10 @@ class PaperlessConnector(Connector[PaperlessConfig]):
         item = self._item(doc)
         yield item if item else Delete(doc_id)
 
+    def estimated_total(self) -> int | None:
+        count = self.http.get_json("/api/documents/", params={"page_size": 1}).get("count")
+        return int(count) if isinstance(count, int) else None
+
     def health(self) -> Health:
         try:
             self.http.get_json("/api/documents/", params={"page_size": 1})

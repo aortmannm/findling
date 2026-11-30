@@ -39,16 +39,43 @@ class SyncReport:
         return self.error is None
 
 
+@dataclass
+class Progress:
+    """A sync that is running now. ``total`` is an estimate and may be unknown."""
+
+    source: str
+    mode: str
+    started: float  # time.monotonic()
+    done: int = 0
+    total: int | None = None
+
+    def rate_per_minute(self, now: float | None = None) -> float:
+        elapsed = (time.monotonic() if now is None else now) - self.started
+        return 0.0 if elapsed <= 0 else self.done / elapsed * 60
+
+    def eta_seconds(self, now: float | None = None) -> float | None:
+        rate = self.rate_per_minute(now)
+        if self.total is None or rate <= 0:
+            return None
+        return max(0.0, (self.total - self.done) / rate * 60)
+
+
 class SyncEngine:
     def __init__(self, pipeline: Pipeline, state: StateStore) -> None:
         self.pipeline = pipeline
         self.state = state
+        #: Syncs running right now, by source (for progress in /api/v1/status).
+        self.progress: dict[str, Progress] = {}
 
     def sync(self, source: str, connector: AnyConnector, *, full: bool = False) -> SyncReport:
         """Incremental if a cursor is stored, otherwise (or with ``full``) a full sync."""
         report = SyncReport(source)
         started = time.monotonic()
         cursor = None if full else self.state.cursor(source)
+        progress = Progress(source, "full" if cursor is None else "incremental", started)
+        if cursor is None:
+            progress.total = self._estimate(source, connector)
+        self.progress[source] = progress
         try:
             if cursor is None:
                 report.mode = "full"
@@ -59,6 +86,8 @@ class SyncEngine:
         except Exception as exc:
             log.exception("sync failed", extra={"source": source})
             report.error = f"{type(exc).__name__}: {exc}"
+        finally:
+            self.progress.pop(source, None)
         report.seconds = round(time.monotonic() - started, 3)
         report.finished = datetime.now(UTC)
         log.info("sync finished", extra={"source": source, **_summary(report)})
@@ -96,7 +125,18 @@ class SyncEngine:
             else:
                 self.apply(source, [event], report)
 
+    def _estimate(self, source: str, connector: AnyConnector) -> int | None:
+        """How many items a full sync will see: the connector's count, else last time's."""
+        try:
+            estimate = connector.estimated_total()
+        except Exception:
+            log.warning("estimate failed", exc_info=True, extra={"source": source})
+            estimate = None
+        return estimate if estimate is not None else (len(self.state.item_ids(source)) or None)
+
     def _upsert(self, source: str, item: Item, report: SyncReport) -> None:
+        if (progress := self.progress.get(source)) is not None:
+            progress.done += 1
         try:
             changed = self.pipeline.upsert(source, item)
         except Exception:

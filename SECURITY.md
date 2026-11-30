@@ -83,7 +83,8 @@ for headless setups; a mode fixed in the config can't be changed in the web app.
   form (`auth/configure`, which needs the setup code), and `/api/v1/hooks/<source>`, which needs the source's own `webhook_secret`.
 - **Admins only:** connecting services, scanning for services, user management
   and the OpenAPI schema. The scan only accepts private networks (at most 1024
-  addresses), sends no credentials, and runs one at a time.
+  addresses), sends no credentials, runs one at a time and ends after 60 s at the
+  latest (3 s and 64 KB per host).
 - **CSRF:** requests that change something with the session cookie, and sign-in
   itself, must carry `X-Recallo-CSRF: 1` and, if the browser sends an `Origin`,
   come from the same site. A foreign page can't set that header.

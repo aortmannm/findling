@@ -35,6 +35,8 @@ All notable changes to this project are documented here. The format follows
   on the phone and open without a connection.
 - "Ask": `/api/v1/ask` streams an answer from a local chat model (Ollama) that cites
   the items it used; the web app links each citation.
+- Sync progress in `/api/v1/status` (done, total, rate, ETA per running sync) and
+  service scans as background jobs with progress, cancel and hard time and size limits.
 - `public_url` per source: results link to the address people use (e.g. behind a
   proxy) while Recallo talks to `url`; rewritten when results leave the API, so it
   needs no re-index. Immich's external domain is offered automatically.
