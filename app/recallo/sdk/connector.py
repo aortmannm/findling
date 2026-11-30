@@ -43,6 +43,7 @@ class HttpConnectorConfig(ConnectorConfig):
     )
     web_app: bool = Field(
         False,
+        title="Installed as an app on this phone",
         description="The service's web app is installed on your phone and opens its links. "
         "Results then open there instead of the browser.",
     )

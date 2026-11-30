@@ -58,6 +58,10 @@ All notable changes to this project are documented here. The format follows
   the items it used; the web app links each citation.
 - At most 200,000 characters per item are indexed (`[ingest] max_text_chars`), so a
   huge file can't stall a sync for hours.
+- Sources: **Edit** on a saved source opens its settings in the form. Secrets are
+  never sent back to the browser; left empty, the stored one is kept
+  (`GET /api/v1/sources/{name}/settings`). The installed-web-app setting is labelled
+  "Installed as an app on this phone".
 - Results never open inside Recallo. On Android, results of a service with an app
   (Home Assistant) open in that app, with the web page as fallback; in the installed
   app, other links go to Chrome instead of its in-app tab. Elsewhere: a new tab.

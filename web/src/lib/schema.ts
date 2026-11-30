@@ -78,3 +78,19 @@ export function settingsFrom(
   }
   return out;
 }
+
+/** Saved settings to form values: the inverse of `settingsFrom`; missing fields are empty. */
+export function valuesFrom(
+  list: Field[],
+  settings: Record<string, unknown>,
+): Record<string, string | boolean> {
+  const out: Record<string, string | boolean> = {};
+  for (const field of list) {
+    const value = settings[field.name];
+    if (field.kind === "boolean")
+      out[field.name] = typeof value === "boolean" ? value : field.default === true;
+    else if (Array.isArray(value)) out[field.name] = value.join(", ");
+    else out[field.name] = value == null ? "" : String(value);
+  }
+  return out;
+}

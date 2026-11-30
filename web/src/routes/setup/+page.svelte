@@ -1,6 +1,6 @@
 <script lang="ts">
 import { onMount } from "svelte";
-import { type Field, fields, type Schema, settingsFrom } from "#lib/schema.ts";
+import { type Field, fields, type Schema, settingsFrom, valuesFrom } from "#lib/schema.ts";
 import { app, type Status, type StatusSource as Source } from "#lib/app.svelte.ts";
 import { formatDateTime } from "#lib/format.ts";
 import { apiFetch, problem } from "#lib/http.ts";
@@ -96,6 +96,11 @@ const scanEnd: Record<Exclude<ScanJob["status"], "running">, string> = {
 };
 let chosen = $state("");
 let source = $state("");
+/** The saved source being edited, or null when connecting a new one. */
+let editing = $state<string | null>(null);
+/** Secret settings the edited source has stored; left empty, they are kept. */
+let storedSecrets = $state<string[]>([]);
+let formCard = $state<HTMLElement>();
 let values = $state<Record<string, string | boolean>>({});
 let check = $state<Check | null>(null);
 let checking = $state(false);
@@ -138,6 +143,8 @@ async function dismiss(entry: Discovered): Promise<void> {
 }
 
 function choose(type: string, url = ""): void {
+  editing = null;
+  storedSecrets = [];
   chosen = type;
   source = type;
   check = null;
@@ -148,6 +155,28 @@ function choose(type: string, url = ""): void {
   }
   if (url) next.url = url;
   values = next;
+}
+
+/** Open a saved source's settings in the form; secrets are never sent, only "stored". */
+async function edit(s: Source): Promise<void> {
+  const response = await apiFetch(`/api/v1/sources/${s.name}/settings`);
+  if (!response.ok) {
+    saveMessage = `Could not load the settings of ${s.label}.`;
+    return;
+  }
+  const saved = (await response.json()) as {
+    type: string;
+    settings: Record<string, unknown>;
+    secrets_set: string[];
+  };
+  choose(saved.type);
+  const type_ = types.find((t) => t.type === saved.type);
+  values = valuesFrom(type_ ? fields(type_.settings_schema) : [], saved.settings);
+  editing = s.name;
+  source = s.name;
+  storedSecrets = saved.secrets_set;
+  saveMessage = "";
+  formCard?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 /** Start a scan job, then follow it about once a second until it ends. */
@@ -226,9 +255,13 @@ async function saveSource(): Promise<void> {
     return;
   }
   useStatus(await response.json());
-  saveMessage = `Saved. ${source} is syncing now; it appears under Sources above.`;
+  saveMessage = editing
+    ? `Saved. ${source} uses the new settings from its next sync.`
+    : `Saved. ${source} is syncing now; it appears under Sources above.`;
   check = null;
   chosen = "";
+  editing = null;
+  storedSecrets = [];
 }
 
 async function removeSource(name: string): Promise<void> {
@@ -261,16 +294,23 @@ function health(s: Source): { tone: Tone; text: string } {
       {#if field.description}<p class="hint">{field.description}</p>{/if}
     </div>
   {:else}
-    <FieldBox label={field.label} hint={field.description || undefined} required={field.required}>
+    {@const stored = storedSecrets.includes(field.name)}
+    <FieldBox
+      label={field.label}
+      hint={stored ? "Stored on the server. Leave empty to keep it." : field.description || undefined}
+      required={field.required && !stored}
+    >
       <Input
         type={field.kind === "password" ? "password" : field.kind === "number" ? "number" : "text"}
         bind:value={values[field.name] as string}
-        required={field.required}
-        placeholder={field.kind === "list"
-          ? "comma, separated"
-          : field.default != null
-            ? String(field.default)
-            : ""}
+        required={field.required && !stored}
+        placeholder={stored
+          ? "••••••••"
+          : field.kind === "list"
+            ? "comma, separated"
+            : field.default != null
+              ? String(field.default)
+              : ""}
         autocomplete="off"
       />
     </FieldBox>
@@ -317,6 +357,7 @@ function health(s: Source): { tone: Tone; text: string } {
             {/if}
             <div class="controls">
               {#if s.saved}
+                <Button variant="secondary" size="sm" onclick={() => edit(s)} disabled={s.error !== null}>Edit</Button>
                 <Button variant="danger" size="sm" onclick={() => removeSource(s.name)}>Remove</Button>
               {/if}
               <Switch
@@ -401,9 +442,10 @@ function health(s: Source): { tone: Tone; text: string } {
     {/if}
   </Card>
 
-  <Card title="Connect a service">
+  <div bind:this={formCard}>
+  <Card title={editing ? `Edit ${app.label(editing)}` : "Connect a service"}>
     <FieldBox label="Connector">
-      <Select bind:value={chosen} onchange={() => choose(chosen)}>
+      <Select bind:value={chosen} onchange={() => choose(chosen)} disabled={editing !== null}>
         <option value="" disabled>Choose a connector…</option>
         {#each types as t (t.type)}
           <option value={t.type}>{t.type}: {t.summary}</option>
@@ -414,7 +456,7 @@ function health(s: Source): { tone: Tone; text: string } {
     {#if current}
       <form class="form" onsubmit={runCheck}>
         <FieldBox label="Source name" hint="Lower case letters, digits and _." required>
-          <Input bind:value={source} required pattern="[a-z][a-z0-9_]*" />
+          <Input bind:value={source} required pattern="[a-z][a-z0-9_]*" readonly={editing !== null} />
         </FieldBox>
         {#each form.filter((f) => !f.advanced) as field (field.name)}
           {@render input(field)}
@@ -427,7 +469,10 @@ function health(s: Source): { tone: Tone; text: string } {
             {/each}
           </div>
         </details>
-        <div><Button type="submit" variant="secondary" busy={checking}>Test connection</Button></div>
+        <div class="actions">
+          <Button type="submit" variant="secondary" busy={checking}>Test connection</Button>
+          {#if editing}<Button variant="quiet" onclick={() => choose("")}>Cancel</Button>{/if}
+        </div>
       </form>
     {/if}
 
@@ -435,7 +480,7 @@ function health(s: Source): { tone: Tone; text: string } {
       <Notice tone={check.ok ? "good" : "bad"}>{check.ok ? "✓" : "✗"} {check.detail}</Notice>
       {#if check.ok}
         <div class="save">
-          <Button onclick={saveSource} busy={saving}>Save and start syncing</Button>
+          <Button onclick={saveSource} busy={saving}>{editing ? "Save changes" : "Save and start syncing"}</Button>
           <p class="muted small">The token stays on the server and is never shown again.</p>
         </div>
         {#if check.toml}
@@ -451,6 +496,7 @@ function health(s: Source): { tone: Tone; text: string } {
     {/if}
     {#if saveMessage}<p class="muted small" role="status">{saveMessage}</p>{/if}
   </Card>
+  </div>
 </Page>
 
 <style>
