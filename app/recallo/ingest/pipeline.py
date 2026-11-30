@@ -2,6 +2,7 @@
 
 import json
 import logging
+import threading
 from collections.abc import Sequence
 
 from recallo.embed.base import Embedder
@@ -36,6 +37,9 @@ class Pipeline:
         self.embedder = embedder
         self.state = state
         self._chunking = (chunk_size, chunk_overlap)
+        #: Sources sync in parallel, but embedding is CPU- or GPU-bound: one batch at a
+        #: time keeps parallel syncs from thrashing. Search queries don't take this lock.
+        self._embedding = threading.Lock()
 
     def prepare(self, *, reindex: bool = False) -> None:
         """Set up the index. A new embedder (or ``reindex``) drops all indexed content."""
@@ -103,7 +107,8 @@ class Pipeline:
         cached = self.state.cached_vectors(hashes)
         missing = {h: t for h, t in zip(hashes, inputs, strict=True) if h not in cached}
         if missing:
-            fresh = self.embedder.embed_documents(list(missing.values()))
+            with self._embedding:
+                fresh = self.embedder.embed_documents(list(missing.values()))
             new = dict(zip(missing, fresh, strict=True))
             self.state.cache_vectors(new)
             cached.update(new)

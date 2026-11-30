@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -98,7 +99,10 @@ def test_disabled_sources_are_not_synced(runtime: Runtime, client: TestClient) -
     scheduler.run_due()
     assert "notes" not in runtime.last_reports
     client.post("/api/v1/sources/notes/enabled", json={"enabled": True})
-    scheduler.run_due()
+    scheduler.run_due()  # syncs run in the background
+    deadline = time.monotonic() + 5
+    while "notes" not in runtime.last_reports and time.monotonic() < deadline:
+        time.sleep(0.01)
     assert runtime.last_reports["notes"].ok
 
 

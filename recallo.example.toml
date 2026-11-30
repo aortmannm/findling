@@ -31,8 +31,10 @@ backend = "builtin"          # CPU, in-process; or "ollama", "openai"
 # max_semantic = 3
 
 # How much text per item is indexed (about 60 pages); 0 = no limit.
+# How many sources sync at the same time.
 # [ingest]
 # max_text_chars = 200000
+# parallel_sources = 3
 
 # [extractors.tika]
 # url = "http://localhost:9998"

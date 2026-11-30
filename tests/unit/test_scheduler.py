@@ -1,4 +1,13 @@
-from recallo.scheduler import FULL_SYNC_EVERY, MAX_BACKOFF, Schedule
+import threading
+import time
+from collections.abc import Callable
+from types import SimpleNamespace
+from typing import cast
+
+from recallo.runtime import Runtime
+from recallo.scheduler import FULL_SYNC_EVERY, MAX_BACKOFF, Schedule, Scheduler
+from recallo.state import StateStore
+from recallo.sync import SyncReport
 
 
 def test_everything_is_due_at_start_then_after_its_interval() -> None:
@@ -33,3 +42,57 @@ def test_a_full_sync_runs_once_a_day() -> None:
     schedule.done("notes", ok=True, full=False, now=FULL_SYNC_EVERY - 1)
     assert not schedule.wants_full("notes", FULL_SYNC_EVERY - 1)
     assert schedule.wants_full("notes", FULL_SYNC_EVERY)
+
+
+class _Engine:
+    """Stands in for the sync engine: "slow" blocks until released."""
+
+    def __init__(self) -> None:
+        self.release = threading.Event()
+        self.synced: list[str] = []
+
+    def sync(self, source: str, connector: object, *, full: bool = False) -> SyncReport:
+        if source == "slow":
+            self.release.wait(5)
+        self.synced.append(source)
+        return SyncReport(source, mode="full")
+
+
+def _scheduler(engine: _Engine, names: list[str], workers: int) -> Scheduler:
+    runtime = SimpleNamespace(
+        connectors={n: SimpleNamespace(config=SimpleNamespace(poll_interval=60)) for n in names},
+        state=StateStore(":memory:"),
+        engine=engine,
+        last_reports={},
+    )
+    return Scheduler(cast(Runtime, runtime), workers=workers)
+
+
+def _wait_for(check: Callable[[], bool]) -> None:
+    deadline = time.monotonic() + 5
+    while not check():
+        assert time.monotonic() < deadline, "timed out"
+        time.sleep(0.01)
+
+
+def test_a_slow_source_does_not_hold_up_the_others() -> None:
+    engine = _Engine()
+    scheduler = _scheduler(engine, ["slow", "fast"], workers=2)
+    scheduler.run_due()
+    _wait_for(lambda: engine.synced == ["fast"])
+    engine.release.set()
+    _wait_for(lambda: sorted(engine.synced) == ["fast", "slow"])
+
+
+def test_parallel_syncs_stay_within_the_worker_limit_and_never_overlap() -> None:
+    engine = _Engine()
+    scheduler = _scheduler(engine, ["slow", "a", "b"], workers=1)
+    scheduler.run_due()  # only "slow" starts: one worker
+    scheduler.run_due()  # still busy: nothing new, and "slow" is not started twice
+    time.sleep(0.05)
+    assert engine.synced == []
+    engine.release.set()
+    _wait_for(lambda: engine.synced == ["slow"])
+    _wait_for(lambda: scheduler.idle)
+    scheduler.run_due()
+    _wait_for(lambda: len(engine.synced) == 2)
