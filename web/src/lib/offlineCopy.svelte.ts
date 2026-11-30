@@ -29,6 +29,9 @@ class OfflineCopy {
   start(): void {
     if (this.#started) return;
     this.#started = true;
+    // Without this, Android may evict the copy, the model and kept originals when
+    // space runs low. Chrome decides on its own (installed apps are usually granted).
+    if (this.secure) void navigator.storage?.persist?.().catch(() => false);
     void (async () => {
       this.stored = await offline.load();
       this.kept = await offline.pins();

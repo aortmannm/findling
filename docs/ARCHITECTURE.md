@@ -68,6 +68,12 @@ server can't be reached.
   deletions after a sequence number, in pages. The epoch changes when the server
   rebuilds its index; a phone that sees a new epoch starts over. The app syncs on
   start and every ten minutes; a service worker keeps the app shell available.
+- **Surviving restarts and updates:** the copy and kept originals live in
+  IndexedDB, the model in transformers.js's Cache Storage, the app shell and the
+  ONNX runtime in the service worker's caches. An app update replaces only the old
+  shell cache. The app asks for persistent storage, so the browser doesn't evict
+  it under storage pressure. A cold start offline needs no server: search works
+  from the copy, whatever the session's state; signing out erases all of it.
 - **HTTPS:** a service worker needs a trusted certificate. A self-signed LAN
   certificate is not enough. Recommended: a Tailscale `*.ts.net` certificate,
   or a certificate from your own CA installed on the phone.

@@ -4,19 +4,23 @@
 /// <reference types="@sveltejs/kit" />
 
 // Keeps the app itself available offline. Data lives in IndexedDB (see lib/offline.ts)
-// and the query model in the browser's model cache, so only the shell is cached here.
+// and the query model in transformers.js's own cache; the shell is cached here, and the
+// ONNX runtime in a cache that survives updates (see lib/caches.ts).
 
 import { version } from "$app/env";
 import { assets, immutable, prerendered } from "$app/manifest";
+import { RUNTIME_CACHE, shellCache, staleCaches } from "../lib/caches.ts";
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
-const CACHE = `recallo-${version}`;
+const CACHE = shellCache(version);
 // Paths are relative to the base path, which is "/" here.
-// The ONNX runtime (tens of MB) is left out: only offline semantic search needs it,
-// and the browser caches it when that is switched on.
+// The ONNX runtime (tens of MB) is left out: only offline search by meaning needs it,
+// and it is cached on first use (served from cache, refreshed in the background, and
+// kept across updates).
+const isRuntime = (path: string): boolean => path.startsWith("/ort/") || path.endsWith(".wasm");
 const SHELL = [...immutable, ...assets, ...prerendered]
   .map((f) => `/${f.path.replace(/^\//, "")}`)
-  .filter((path) => !path.startsWith("/ort/") && !path.endsWith(".wasm"));
+  .filter((path) => !isRuntime(path));
 
 sw.addEventListener("install", (event) => {
   event.waitUntil(
@@ -31,7 +35,7 @@ sw.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(staleCaches(keys, CACHE).map((k) => caches.delete(k))))
       .then(() => sw.clients.claim()),
   );
 });
@@ -40,6 +44,12 @@ sw.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== location.origin) return;
   if (url.pathname.startsWith("/api/")) return; // live data: never from this cache
+  if (isRuntime(url.pathname)) {
+    const fresh = refreshRuntime(event.request);
+    event.waitUntil(fresh.catch(() => undefined));
+    event.respondWith(caches.match(event.request).then((hit) => hit ?? fresh));
+    return;
+  }
   // The app shell: network first (fresh after an update), cache when offline.
   event.respondWith(
     fetch(event.request)
@@ -56,3 +66,13 @@ sw.addEventListener("fetch", (event) => {
       ),
   );
 });
+
+/** Fetch an ONNX runtime file and keep it in the cache that survives updates. */
+async function refreshRuntime(request: Request): Promise<Response> {
+  const response = await fetch(request);
+  if (response.ok) {
+    const cache = await caches.open(RUNTIME_CACHE);
+    await cache.put(request, response.clone());
+  }
+  return response;
+}
