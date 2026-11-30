@@ -55,3 +55,17 @@ test("only web links are handed on; anything else is left as it is", () => {
   const blob = { url: "blob:https://recallo.example/1234" };
   assert.equal(linkAttributes(blob, androidApp).href, blob.url);
 });
+
+test("a service whose web app is installed keeps its plain link, which that app opens", () => {
+  const recipe = {
+    url: "https://recipes.example.com/r/1",
+    app: { url: "https://recipes.example.com/r/1", android_package: null },
+  };
+  for (const platform of [androidApp, androidTab, desktop]) {
+    assert.deepEqual(linkAttributes(recipe, platform), {
+      href: recipe.url,
+      target: "_blank",
+      rel: "noopener",
+    });
+  }
+});

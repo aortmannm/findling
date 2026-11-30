@@ -92,7 +92,10 @@ class StatusOut(BaseModel):
 
 class AppLinkOut(BaseModel):
     url: str = Field(description="Opens the item in the service's own app.")
-    android_package: str = Field(description="The app's Android package name.")
+    android_package: str | None = Field(
+        description="The app's Android package name; null for an installed web app, "
+        "which opens the normal link itself."
+    )
 
 
 class HitOut(BaseModel):
@@ -212,7 +215,7 @@ class HookOut(BaseModel):
     failed: int
 
 
-def _hit(h: SearchHit, url: str, app: tuple[str, str] | None = None) -> HitOut:
+def _hit(h: SearchHit, url: str, app: tuple[str, str | None] | None = None) -> HitOut:
     shown = display_type(h.kind, h.title, h.extra)
     return HitOut(
         source=h.source,
