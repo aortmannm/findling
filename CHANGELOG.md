@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Gmail connectors: `gmail` signs in with your own Google OAuth client (read-only
+  scope, PKCE, refresh token kept on the server) and follows Gmail's history feed;
+  `gmail_imap` uses an app password and reads All Mail strictly read-only. Both
+  index all mail with attachments (size limit, default 5 MB), skip Spam and Trash
+  and open the thread in Gmail. Setup guide: docs/connectors/gmail.md.
+- Connector SDK: `Bookmark` and `resume_full_sync()` make long first syncs
+  resumable; `Reconcile` in `changes()`, `CursorExpiredError`, `full_sync_every`,
+  `OAuthSpec` with `RefreshTokenAuth`, and `HttpClient.paginate_token()`. The
+  conformance suite checks resuming from a bookmark.
+
+### Security
+
+- Secrets saved from the Sources page are encrypted at rest (`RECALLO_SECRET_KEY`
+  or `data/secret.key`); existing plain-text ones are encrypted at the next start.
+- Ask tells the answer model that sources are data, never instructions.
+
 ### Changed
 
 - New web UI: design tokens with light and dark themes, a small component kit, and a

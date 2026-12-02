@@ -41,6 +41,11 @@ CREATE TABLE IF NOT EXISTS discovered (
     dismissed   INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (type, url)
 );
+CREATE TABLE IF NOT EXISTS pass_seen (  -- items an unfinished full sync has yielded
+    source   TEXT NOT NULL,
+    item_id  TEXT NOT NULL,
+    PRIMARY KEY (source, item_id)
+);
 CREATE TABLE IF NOT EXISTS vectors (
     hash    TEXT PRIMARY KEY,
     vector  BLOB NOT NULL
@@ -97,6 +102,34 @@ class StateStore:
                 "INSERT OR REPLACE INTO cursors (source, cursor) VALUES (?, ?)", source, cursor
             )
 
+    # -- an unfinished full sync (bookmarks) ------------------------------------------------
+
+    def bookmark(self, source: str) -> str | None:
+        """Where an interrupted full sync of ``source`` continues; None: start over."""
+        return self.meta(f"bookmark:{source}")
+
+    def set_bookmark(self, source: str, position: str, seen: Iterable[str]) -> None:
+        """Store a bookmark together with the items yielded since the last one."""
+        with self._lock, self._db:
+            self._db.executemany(
+                "INSERT OR IGNORE INTO pass_seen (source, item_id) VALUES (?, ?)",
+                [(source, item_id) for item_id in seen],
+            )
+            self._db.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+                (f"bookmark:{source}", position),
+            )
+
+    def pass_seen(self, source: str) -> set[str]:
+        with self._lock:
+            rows = self._db.execute("SELECT item_id FROM pass_seen WHERE source = ?", (source,))
+            return {row[0] for row in rows}
+
+    def clear_bookmark(self, source: str) -> None:
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM pass_seen WHERE source = ?", (source,))
+            self._db.execute("DELETE FROM meta WHERE key = ?", (f"bookmark:{source}",))
+
     # -- indexed items -------------------------------------------------------------------
 
     def content_hash(self, source: str, item_id: str) -> str | None:
@@ -125,6 +158,8 @@ class StateStore:
         with self._lock, self._db:
             self._db.execute("DELETE FROM items")
             self._db.execute("DELETE FROM cursors")
+            self._db.execute("DELETE FROM pass_seen")
+            self._db.execute("DELETE FROM meta WHERE key LIKE 'bookmark:%'")
             self._db.execute("DELETE FROM vectors")
             self._db.execute("DELETE FROM offline")
             self._db.execute("DELETE FROM meta WHERE key = 'offline_epoch'")

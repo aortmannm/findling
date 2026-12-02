@@ -196,6 +196,26 @@ class HttpClient:
                 return
             page = self.get_json(next_url)
 
+    def paginate_token(
+        self,
+        url: str,
+        *,
+        params: Mapping[str, Any] | None = None,
+        results: str = "items",
+        token_param: str = "pageToken",  # noqa: S107 - a parameter name
+        next_key: str = "nextPageToken",
+    ) -> Iterator[Any]:
+        """Follow page tokens (Google APIs and many others); a page without
+        ``results`` counts as empty."""
+        query = dict(params or {})
+        while True:
+            page: Any = self.get_json(url, params=query)
+            yield from page.get(results) or []
+            token = page.get(next_key)
+            if not token:
+                return
+            query[token_param] = token
+
     def paginate_offset(
         self,
         url: str,

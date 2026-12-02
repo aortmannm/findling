@@ -12,14 +12,17 @@ from recallo.auth.settings import AuthSettings
 from recallo.auth.store import AuthStore
 from recallo.config import ConnectorSection, Settings
 from recallo.connectors.registry import Registry, discover
+from recallo.crypto import SecretBox
 from recallo.embed.base import Embedder
 from recallo.embed.builtin import BuiltinEmbedder
 from recallo.errors import ConfigError
 from recallo.index.base import Index
 from recallo.ingest.extract import Extractors
 from recallo.ingest.pipeline import Pipeline
+from recallo.oauth import OAuthFlows
 from recallo.offline import OfflineStore
 from recallo.sdk.connector import Connector
+from recallo.setup import secret_fields
 from recallo.sources import SavedSources
 from recallo.state import StateStore
 from recallo.sync import SyncEngine, SyncReport
@@ -46,6 +49,8 @@ class Runtime:
     )
     #: Sources that could not be set up (connector failed to load, bad settings).
     source_errors: dict[str, str] = field(default_factory=dict)
+    #: Sign-ins in progress on the setup page.
+    oauth: OAuthFlows = field(default_factory=OAuthFlows)
 
     def public_link(self, source: str, url: str) -> str:
         """``url`` as people open it: the source's ``public_url`` instead of its API address.
@@ -116,7 +121,10 @@ def build_runtime(settings: Settings) -> Runtime:
     extractors = Extractors.from_config(settings.extractors)
 
     registry = discover(settings.connectors_dir)
-    saved = SavedSources(settings.data_dir / "sources.json")
+    saved = SavedSources(
+        settings.data_dir / "sources.json", SecretBox.for_data_dir(settings.data_dir)
+    )
+    saved.encrypt_plain_secrets(lambda type_name: secret_fields(registry.get(type_name)))
     connectors, source_errors = _sources(settings, registry, extractors, saved.load())
 
     answerer: Answerer | None = None

@@ -19,6 +19,9 @@
 
 ## M2 – Everything else
 - [x] `mealie`, `homeassistant`, `immich`, `homepage`, `markdown`
+- [x] `gmail` (Gmail API, own OAuth client) and `gmail_imap` (app password): all mail and attachments, resumable first sync
+- [ ] Other IMAP providers on the generic read-only IMAP layer (`recallo/mail/imap.py`)
+- [ ] Per-user or per-source visibility (today every account with search sees every source, mail included)
 - [ ] `dawarich`, `bambuddy` (need access to the real service or its API docs first)
 - Deferred, not planned for v1: `keep` (Google Keep has no official API; the unofficial one needs a Google master token)
 - [x] Setup page with discovery and token test

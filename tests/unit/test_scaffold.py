@@ -38,7 +38,7 @@ def test_scaffolded_connector_passes_conformance_lint_and_types(checkout: Path) 
 
     tests = run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"], checkout)
     assert tests.returncode == 0, tests.stdout + tests.stderr
-    assert "8 passed" in tests.stdout
+    assert "9 passed" in tests.stdout
 
     config = str(REPO / "pyproject.toml")
     lint = run([sys.executable, "-m", "ruff", "check", "--config", config, *files], checkout)

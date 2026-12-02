@@ -62,6 +62,11 @@ class NotesConnector(Connector[NotesConfig]):
 | `app_url(url)` + `android_package` | no | Opens results in the service's Android app (e.g. `homeassistant://navigate/<path>`); the web link stays the fallback |
 | `detect(http)` + `default_ports` | no | Recognises the service without credentials, for discovery on the setup page |
 | `auth()` | no | Default: `Authorization: Bearer <token>`. Return `HeaderAuth(token, "Token")` and the like for other schemes |
+| `Bookmark` + `resume_full_sync(position)` | no | For huge first syncs (a mailbox): yield `Bookmark(position)` every few hundred items; after a restart Recallo calls `resume_full_sync()` with the last one instead of starting over |
+| `Reconcile(ids)` in `changes()` | no | Every id the service has now; Recallo removes the rest. For services that list ids cheaply but can't report deletions |
+| `raise CursorExpiredError` in `changes()` | no | The service refused the cursor (an expired sync token); Recallo runs a full sync |
+| `full_sync_every` | no | Seconds between routine full syncs (default a day); `None` when `changes()` reports every deletion |
+| `oauth = OAuthSpec(...)` | no | Sign-in with OAuth 2 (code + PKCE) on the setup page; the refresh token lands in a config field, encrypted. Use `RefreshTokenAuth` for the HTTP client. See `connectors/gmail.py` |
 
 **Services that can only list everything.** Subclass `SnapshotConnector` instead and
 implement one method, `snapshot()`, that yields every item. Recallo fingerprints
@@ -70,7 +75,7 @@ upserts and deletions that happened. Mealie, Home Assistant, Immich, Homepage an
 the Markdown folder connector work this way.
 
 What the SDK gives you: `self.http` (read-only `HttpClient` with `get_json`,
-`paginate`, `paginate_offset`, retries with backoff and `max_rate`),
+`paginate`, `paginate_offset`, `paginate_token`, retries with backoff and `max_rate`),
 `self.extract(data, filename=...)` (text from PDF, DOCX, text files, and Tika if
 configured), `self.log`, cursor storage, scheduling, chunking, embedding and indexing.
 
@@ -158,6 +163,8 @@ Steps:
 | `dawarich` | REST (visits, places) | Poll | |
 | `bambuddy` | REST (print archive) | Poll | |
 | `homepage` ✅ | `/api/services`, `/api/bookmarks` | Poll, diff | Makes "open Paperless" a search result. [Setup](connectors/homepage.md) |
+| `gmail` ✅ | Gmail API (`gmail.readonly`) with the owner's own OAuth client | History feed (`historyId`); full resync if it expired | All mail and attachments, resumable first sync. [Setup](connectors/gmail.md) |
+| `gmail_imap` ✅ | IMAP with an app password, read-only (`EXAMINE`, `BODY.PEEK`), Gmail's X-GM-* extensions | New UIDs + `CONDSTORE` label changes; id reconcile every few hours | Generic IMAP code in `recallo/mail/imap.py` for other providers later. [Setup](connectors/gmail.md) |
 | `markdown` ✅ | A local folder of `.md` files | Poll file times (inotify later) | For runbooks and notes on disk; `link_template` gives the deep link. [Setup](connectors/markdown.md) |
 
 ## Discovery ("auto-connect")

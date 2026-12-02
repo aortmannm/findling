@@ -52,6 +52,29 @@ class Checkpoint:
     cursor: str
 
 
+@dataclass(frozen=True, slots=True)
+class Bookmark:
+    """A position inside a long full sync, for :meth:`Connector.resume_full_sync`.
+
+    Yield one every few hundred items. If the sync stops (crash, restart), the next
+    full sync continues from the last bookmark instead of starting over, and items
+    yielded before it still count for reconcile. Opaque to Recallo, like a cursor.
+    """
+
+    position: str
+
+
+@dataclass(frozen=True, slots=True)
+class Reconcile:
+    """Every id the source has right now; ``changes()`` may yield it once per run.
+
+    Recallo removes indexed items whose id is not in ``ids``. For services that can
+    list ids cheaply but can't report deletions.
+    """
+
+    ids: frozenset[str]
+
+
 type Change = Item | Delete
 
 

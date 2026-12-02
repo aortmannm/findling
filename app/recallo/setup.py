@@ -25,6 +25,7 @@ from recallo.connectors.registry import connector_types
 from recallo.health import Health
 from recallo.sdk.connector import Connector
 from recallo.sdk.http import HttpClient, RetryPolicy
+from recallo.sdk.oauth import OAuthSpec
 
 log = logging.getLogger("recallo.setup")
 
@@ -37,6 +38,7 @@ class ConnectorInfo:
     summary: str
     docs: str
     schema: dict[str, Any]
+    oauth: OAuthSpec | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +58,7 @@ def describe(types: Mapping[str, AnyConnector] | None = None) -> list[ConnectorI
                 summary=docs.split("\n", 1)[0],
                 docs=docs,
                 schema=cls.Config.model_json_schema(),
+                oauth=cls.oauth,
             )
         )
     return out

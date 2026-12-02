@@ -12,7 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from recallo.health import Health
 from recallo.ingest.extract import Extractors
 from recallo.sdk.http import HeaderAuth, HttpClient, RetryPolicy
-from recallo.sdk.models import Checkpoint, Delete, Item, Original
+from recallo.sdk.models import Bookmark, Checkpoint, Delete, Item, Original, Reconcile
+from recallo.sdk.oauth import OAuthSpec
 
 
 class ConnectorConfig(BaseModel):
@@ -69,6 +70,11 @@ class WebhooksNotSupportedError(NotImplementedError):
     pass
 
 
+class CursorExpiredError(RuntimeError):
+    """Raised by ``changes()`` when the service no longer accepts the cursor (a sync
+    token that expired). Recallo then runs a full sync instead."""
+
+
 class Connector[C: ConnectorConfig](ABC):
     """Reads one service and yields :class:`Item` objects. Never writes to the service.
 
@@ -83,6 +89,13 @@ class Connector[C: ConnectorConfig](ABC):
     Config: ClassVar[type[ConnectorConfig]] = ConnectorConfig
     #: Ports the service usually listens on; the setup page probes them.
     default_ports: ClassVar[tuple[int, ...]] = ()
+    #: Seconds between routine full syncs (reconcile). ``None``: never, for services
+    #: whose ``changes()`` already reports every deletion; a full sync then only runs
+    #: first, or when the cursor expired.
+    full_sync_every: ClassVar[float | None] = 24 * 3600.0
+    #: Sign-in with OAuth 2 (authorization code + PKCE) on the setup page; the refresh
+    #: token lands in the config field the spec names, never in the browser.
+    oauth: ClassVar[OAuthSpec | None] = None
 
     @classmethod
     def detect(cls, http: HttpClient) -> bool:
@@ -110,19 +123,26 @@ class Connector[C: ConnectorConfig](ABC):
     # -- what a connector author writes ----------------------------------------------------
 
     @abstractmethod
-    def full_sync(self) -> Iterator[Item | Checkpoint]:
+    def full_sync(self) -> Iterator[Item | Checkpoint | Bookmark]:
         """Yield every item. Yield a :class:`Checkpoint` to set the cursor for :meth:`changes`.
 
-        Recallo removes indexed items that a full sync no longer yields.
+        Recallo removes indexed items that a full sync no longer yields. Long syncs
+        may yield :class:`Bookmark` s and implement :meth:`resume_full_sync`.
         """
 
     @abstractmethod
-    def changes(self, cursor: str) -> Iterator[Item | Delete | Checkpoint]:
+    def changes(self, cursor: str) -> Iterator[Item | Delete | Checkpoint | Reconcile]:
         """Yield what changed since ``cursor``, then a :class:`Checkpoint` with the new cursor.
 
         If the service can't report deletions, yield none; the nightly full sync
-        catches them.
+        catches them (or yield a :class:`Reconcile` with every current id now and then).
+        Raise :class:`CursorExpiredError` if the service refuses the cursor.
         """
+
+    def resume_full_sync(self, position: str) -> Iterator[Item | Checkpoint | Bookmark]:
+        """Continue a full sync from a :class:`Bookmark` it yielded. Optional; only for
+        connectors that yield bookmarks (large first syncs, such as a mailbox)."""
+        raise NotImplementedError(f"{self.name} can't resume a full sync")
 
     def estimated_total(self) -> int | None:
         """How many items a full sync will yield, if the service can say cheaply.

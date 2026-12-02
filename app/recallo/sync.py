@@ -1,5 +1,9 @@
 """Runs connectors: full sync with reconcile, incremental sync from the stored cursor.
 
+A long full sync that yields bookmarks survives a restart: the next full sync
+continues from the last bookmark, and what was yielded before it still counts for
+reconcile. A cursor the service no longer accepts leads to a full sync.
+
 Errors are contained: one failing item is logged and skipped, one failing connector
 is reported and never stops the others.
 """
@@ -12,8 +16,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from recallo.ingest.pipeline import Pipeline
-from recallo.sdk.connector import Connector
-from recallo.sdk.models import Checkpoint, Delete, Item
+from recallo.sdk.connector import Connector, CursorExpiredError
+from recallo.sdk.models import Bookmark, Checkpoint, Delete, Item, Reconcile
 from recallo.state import StateStore
 
 log = logging.getLogger("recallo.sync")
@@ -73,16 +77,23 @@ class SyncEngine:
         started = time.monotonic()
         cursor = None if full else self.state.cursor(source)
         progress = Progress(source, "full" if cursor is None else "incremental", started)
-        if cursor is None:
-            progress.total = self._estimate(source, connector)
         self.progress[source] = progress
         try:
-            if cursor is None:
-                report.mode = "full"
-                self._full(source, connector, report)
-            else:
+            if cursor is not None:
                 report.mode = "incremental"
-                self._incremental(source, connector, cursor, report)
+                try:
+                    self._incremental(source, connector, cursor, report)
+                except CursorExpiredError as exc:
+                    log.warning(
+                        "cursor expired, running a full sync",
+                        extra={"source": source, "error": str(exc)},
+                    )
+                    self.state.set_cursor(source, None)
+                    cursor = None
+            if cursor is None:
+                report.mode = progress.mode = "full"
+                progress.total = self._estimate(source, connector)
+                self._full(source, connector, report)
         except Exception as exc:
             log.exception("sync failed", extra={"source": source})
             report.error = f"{type(exc).__name__}: {exc}"
@@ -103,18 +114,42 @@ class SyncEngine:
                 self._upsert(source, change, report)
 
     def _full(self, source: str, connector: AnyConnector, report: SyncReport) -> None:
-        seen: set[str] = set()
+        seen: set[str] = set()  # since the last bookmark
         cursor: str | None = None
-        for event in connector.full_sync():
+        events = self._full_events(source, connector)
+        earlier = self.state.pass_seen(source)
+        if (progress := self.progress.get(source)) is not None:
+            progress.done = len(earlier)  # a resumed pass shows what is already done
+        for event in events:
             if isinstance(event, Checkpoint):
                 cursor = event.cursor  # only valid once the whole pass is through
-                continue
-            seen.add(event.id)
-            self._upsert(source, event, report)
-        for gone in self.state.item_ids(source) - seen:
+            elif isinstance(event, Bookmark):
+                self.state.set_bookmark(source, event.position, seen)
+                earlier |= seen
+                seen = set()
+            else:
+                seen.add(event.id)
+                self._upsert(source, event, report)
+        for gone in self.state.item_ids(source) - seen - earlier:
             self.pipeline.delete(source, gone)
             report.deleted += 1
         self.state.set_cursor(source, cursor)
+        self.state.clear_bookmark(source)
+
+    def _full_events(
+        self, source: str, connector: AnyConnector
+    ) -> Iterable[Item | Checkpoint | Bookmark]:
+        """A fresh full sync, or the rest of an interrupted one."""
+        position = self.state.bookmark(source)
+        if position is not None:
+            try:
+                events = connector.resume_full_sync(position)
+                log.info("resuming full sync", extra={"source": source})
+                return events
+            except NotImplementedError:
+                pass
+        self.state.clear_bookmark(source)
+        return connector.full_sync()
 
     def _incremental(
         self, source: str, connector: AnyConnector, cursor: str, report: SyncReport
@@ -122,6 +157,10 @@ class SyncEngine:
         for event in connector.changes(cursor):
             if isinstance(event, Checkpoint):
                 self.state.set_cursor(source, event.cursor)
+            elif isinstance(event, Reconcile):
+                for gone in self.state.item_ids(source) - event.ids:
+                    self.pipeline.delete(source, gone)
+                    report.deleted += 1
             else:
                 self.apply(source, [event], report)
 
