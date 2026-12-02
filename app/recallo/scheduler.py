@@ -4,7 +4,9 @@ Sources sync in parallel (``ingest.parallel_sources`` at a time), so one long
 first sync doesn't hold up the others; one source never runs twice at once.
 A connector that fails is retried with exponential backoff (capped at an hour);
 the others keep running. Once a day each connector gets a full sync, which also
-removes items that were deleted at the source without notice (reconcile).
+removes items that were deleted at the source without notice (reconcile); a
+connector sets ``full_sync_every`` for another rhythm, or ``None`` when its change
+feed reports every deletion.
 """
 
 import logging
@@ -28,6 +30,7 @@ FULL_SYNC_EVERY = 24 * 3600.0
 @dataclass
 class _Slot:
     interval: float
+    full_every: float | None = FULL_SYNC_EVERY
     due: float = 0.0
     failures: int = 0
     last_full: float | None = None
@@ -36,15 +39,22 @@ class _Slot:
 class Schedule:
     """When each source is due next. Pure bookkeeping, driven by the caller's clock."""
 
-    def __init__(self, intervals: dict[str, float]) -> None:
-        self._slots = {name: _Slot(interval) for name, interval in intervals.items()}
+    def __init__(
+        self, intervals: dict[str, float], full_every: dict[str, float | None] | None = None
+    ) -> None:
+        self._slots = {
+            name: _Slot(interval, (full_every or {}).get(name, FULL_SYNC_EVERY))
+            for name, interval in intervals.items()
+        }
 
     def due(self, now: float) -> list[str]:
         return [name for name, slot in self._slots.items() if slot.due <= now]
 
     def wants_full(self, name: str, now: float) -> bool:
-        last = self._slots[name].last_full
-        return last is not None and now - last >= FULL_SYNC_EVERY
+        slot = self._slots[name]
+        if slot.full_every is None or slot.last_full is None:
+            return False
+        return now - slot.last_full >= slot.full_every
 
     def done(self, name: str, *, ok: bool, full: bool, now: float) -> None:
         slot = self._slots[name]
@@ -57,16 +67,20 @@ class Schedule:
             slot.failures += 1
             slot.due = now + min(slot.interval * 2**slot.failures, MAX_BACKOFF)
 
-    def sync(self, intervals: dict[str, float]) -> None:
+    def sync(
+        self, intervals: dict[str, float], full_every: dict[str, float | None] | None = None
+    ) -> None:
         """Follow a reload: new sources are due now, removed ones are dropped."""
         for name in list(self._slots):
             if name not in intervals:
                 del self._slots[name]
         for name, interval in intervals.items():
+            every = (full_every or {}).get(name, FULL_SYNC_EVERY)
             if name in self._slots:
                 self._slots[name].interval = interval
+                self._slots[name].full_every = every
             else:
-                self._slots[name] = _Slot(interval)
+                self._slots[name] = _Slot(interval, every)
 
     @property
     def names(self) -> set[str]:
@@ -92,7 +106,7 @@ class Scheduler:
         self._lock = threading.Lock()  # guards schedule and _running
         self._running: set[str] = set()
         self._thread = threading.Thread(target=self._run, name="recallo-sync", daemon=True)
-        self.schedule = Schedule(self._intervals())
+        self.schedule = Schedule(self._intervals(), self._full_every())
         self._reload_seen = runtime.state.meta(RELOAD_KEY)
 
     @property
@@ -104,6 +118,12 @@ class Scheduler:
     def _intervals(self) -> dict[str, float]:
         return {n: float(c.config.poll_interval) for n, c in self._runtime.connectors.items()}
 
+    def _full_every(self) -> dict[str, float | None]:
+        return {
+            n: getattr(c, "full_sync_every", FULL_SYNC_EVERY)
+            for n, c in self._runtime.connectors.items()
+        }
+
     def check_reload(self) -> None:
         """Reload connectors when `recallo connector reload` (or the API) asked for it."""
         requested = self._runtime.state.meta(RELOAD_KEY)
@@ -111,7 +131,7 @@ class Scheduler:
             self._reload_seen = requested
             self._runtime.reload_connectors()
             with self._lock:
-                self.schedule.sync(self._intervals())
+                self.schedule.sync(self._intervals(), self._full_every())
             log.info("connectors reloaded", extra={"sources": sorted(self._runtime.connectors)})
 
     def start(self) -> None:

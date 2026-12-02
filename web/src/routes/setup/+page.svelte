@@ -25,6 +25,8 @@ interface ConnectorInfo {
   summary: string;
   docs: string;
   settings_schema: Schema;
+  /** Set when the source signs in with OAuth; the sign-in fills `token_field`. */
+  oauth: { provider: string; token_field: string } | null;
 }
 interface Discovered {
   type: string;
@@ -107,10 +109,92 @@ let checking = $state(false);
 let copied = $state(false);
 
 const current = $derived(types.find((t) => t.type === chosen));
-const form = $derived<Field[]>(current ? fields(current.settings_schema) : []);
+const form = $derived<Field[]>(
+  current ? fields(current.settings_schema).filter((f) => f.name !== current.oauth?.token_field) : [],
+);
+
+// Signing in with OAuth. Google accepts a redirect only to https or localhost; on a
+// plain-http LAN address the sign-in ends on http://127.0.0.1 and the admin pastes
+// that address here instead (with a "Desktop app" OAuth client).
+const CALLBACK = "/api/v1/oauth/callback";
+const redirectMode =
+  typeof location !== "undefined" &&
+  (location.protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname));
+const redirectUri = redirectMode ? `${typeof location !== "undefined" ? location.origin : ""}${CALLBACK}` : "http://127.0.0.1";
+let signingIn = $state(false);
+let pasting = $state(false);
+let pasted = $state("");
+const signedIn = $derived(
+  current?.oauth != null && storedSecrets.includes(current.oauth.token_field),
+);
+
+async function signIn(): Promise<void> {
+  signingIn = true;
+  saveMessage = "";
+  const response = await apiFetch("/api/v1/oauth/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      type: chosen,
+      source,
+      settings: settingsFrom(form, values),
+      redirect_uri: redirectUri,
+    }),
+  });
+  signingIn = false;
+  if (!response.ok) {
+    saveMessage = await problem(response);
+    return;
+  }
+  const { authorize_url } = (await response.json()) as { authorize_url: string };
+  if (redirectMode) {
+    location.href = authorize_url; // Google sends the browser back to Recallo
+    return;
+  }
+  pasting = true;
+  window.open(authorize_url, "_blank", "noopener");
+}
+
+async function finishSignIn(event: SubmitEvent): Promise<void> {
+  event.preventDefault();
+  signingIn = true;
+  const response = await apiFetch("/api/v1/oauth/finish", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url: pasted }),
+  });
+  signingIn = false;
+  if (!response.ok) {
+    saveMessage = await problem(response);
+    return;
+  }
+  const { source: name } = (await response.json()) as { source: string };
+  signedInDone(name);
+}
+
+function signedInDone(name: string): void {
+  saveMessage = `Signed in. ${name} is syncing now; it appears under Sources above.`;
+  pasting = false;
+  pasted = "";
+  chosen = "";
+  editing = null;
+  storedSecrets = [];
+  app.pollSoon();
+}
+
+/** Back from the provider: /setup?signed_in=<source> or ?sign_in_error=<why>. */
+function signInResult(): void {
+  const params = new URLSearchParams(location.search);
+  const name = params.get("signed_in");
+  const error = params.get("sign_in_error");
+  if (name) signedInDone(name);
+  if (error) saveMessage = `Sign-in failed: ${error}`;
+  if (name || error) history.replaceState(null, "", location.pathname);
+}
 
 onMount(() => {
   const unwatch = app.watch();
+  signInResult();
   void load();
   return () => {
     unwatch();
@@ -144,6 +228,7 @@ async function dismiss(entry: Discovered): Promise<void> {
 
 function choose(type: string, url = ""): void {
   editing = null;
+  pasting = false;
   storedSecrets = [];
   chosen = type;
   source = type;
@@ -469,11 +554,44 @@ function health(s: Source): { tone: Tone; text: string } {
             {/each}
           </div>
         </details>
+        {#if current.oauth}
+          <Notice tone="info">
+            {#if redirectMode}
+              Add this <strong>authorized redirect URI</strong> to your OAuth client (type
+              "Web application") in Google Cloud: <code>{redirectUri}</code>
+            {:else}
+              Recallo runs on plain HTTP here, which {current.oauth.provider} doesn't accept as
+              a redirect. Use an OAuth client of type <strong>"Desktop app"</strong>. After you
+              sign in, the browser ends on a page that doesn't load
+              (<code>http://127.0.0.1/?state=…</code>): copy that whole address and paste it below.
+            {/if}
+            See the setup guide in docs/connectors/{current.type}.md.
+          </Notice>
+        {/if}
         <div class="actions">
-          <Button type="submit" variant="secondary" busy={checking}>Test connection</Button>
+          {#if current.oauth}
+            <Button onclick={signIn} busy={signingIn}>
+              {signedIn ? "Sign in again" : `Sign in with ${current.oauth.provider}`}
+            </Button>
+            {#if signedIn}
+              <Button type="submit" variant="secondary" busy={checking}>Test connection</Button>
+            {/if}
+          {:else}
+            <Button type="submit" variant="secondary" busy={checking}>Test connection</Button>
+          {/if}
           {#if editing}<Button variant="quiet" onclick={() => choose("")}>Cancel</Button>{/if}
         </div>
       </form>
+      {#if pasting}
+        <form class="form" onsubmit={finishSignIn}>
+          <FieldBox label="Address after signing in" hint="Starts with http://127.0.0.1/?state=" required>
+            <Input bind:value={pasted} required autocomplete="off" placeholder="http://127.0.0.1/?state=…&code=…" />
+          </FieldBox>
+          <div class="actions">
+            <Button type="submit" busy={signingIn}>Finish sign-in</Button>
+          </div>
+        </form>
+      {/if}
     {/if}
 
     {#if check}

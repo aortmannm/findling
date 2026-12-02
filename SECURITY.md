@@ -101,9 +101,20 @@ for headless setups; a mode fixed in the config can't be changed in the web app.
   rights. Only someone who can write to that folder on the server can add one;
   the web app never accepts code. For extra hardening, mount the folder read-only
   (`./connectors:/connectors:ro`) once you are done writing connectors.
-- **Tokens saved from the setup page** are stored in `data/sources.json` with mode
-  600 and never returned by the API; back up and protect the data folder like
-  `.env`.
+- **Tokens saved from the setup page** (and OAuth refresh tokens) are stored in
+  `data/sources.json` with mode 600, **encrypted** with a key from
+  `RECALLO_SECRET_KEY` or, if that is unset, `data/secret.key` (created with mode
+  600). They are never returned by the API. Keep `RECALLO_SECRET_KEY` in `.env` so
+  a copy of the data folder alone doesn't reveal them; back up and protect both.
+  Losing the key only means entering those tokens again.
+- **OAuth sign-in** (Gmail): admins only; authorization code with PKCE and a
+  single-use `state` that expires after ten minutes. The code is swapped for the
+  refresh token on the server; the browser never sees a token. The callback is the
+  one endpoint reached without the session cookie (the browser comes back
+  cross-site), so the `state` is what authorizes it.
+- **Mail and documents are untrusted input:** HTML is reduced to text on the
+  server, results are escaped in the browser, and Ask tells the model to treat
+  sources as quoted data, never as instructions.
 - **Read-only connectors** refuse write requests; give each a dedicated
   read-only account. Tokens belong in `.env`, never in `recallo.toml` or the
   repository.

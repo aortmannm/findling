@@ -34,10 +34,13 @@ answerer plugin (Ollama by default) and streams the answer, which cites them as
 |---|---|---|
 | Webhook | The service can call a URL on change (Paperless workflows, Nextcloud webhook_listeners, Home Assistant automations) | seconds |
 | Incremental poll | The service has a "changed since" filter, an ETag or a modification time | interval, default 60 s |
-| Full reconcile | Nightly, to catch deletions and missed events | — |
+| Full reconcile | Daily by default (`full_sync_every`), to catch deletions and missed events; skipped by connectors whose change feed reports deletions (Gmail) | — |
 
 Each connector stores a cursor (last timestamp, ETag, sync token) in the state
-database, so a restart continues where it stopped. Sources sync in parallel
+database, so a restart continues where it stopped. A long first sync (a mailbox)
+yields bookmarks every few hundred items; after a restart it continues from the
+last one, and what it indexed before still counts for reconcile. A cursor the
+service no longer accepts (`CursorExpiredError`) leads to a full sync. Sources sync in parallel
 (`ingest.parallel_sources`, default 3), so a long first sync doesn't hold up the
 others; embedding runs one batch at a time, and search queries never wait for it.
 

@@ -48,6 +48,7 @@ service it lives in. Searching for "fork settings" finds your note
 | Immich | Albums and people; photo search stays in Immich | ready |
 | Homepage | Your services and bookmarks, as quick links | ready |
 | Markdown folder | Runbooks and notes on disk | ready |
+| Gmail | All mail with attachments, via the Gmail API or IMAP ([setup](docs/connectors/gmail.md)) | ready |
 | Dawarich | Visits and places | planned |
 | Bambuddy | Print archive, 3D models | planned |
 | Google Keep | Notes and lists | deferred, not in v1 |
@@ -90,7 +91,7 @@ lines in `.env`.
 
 As admin, open **Sources** (`/setup/`) to find services on your network, test a token and
 **save** the source: it starts syncing at once, and the token stays on the
-server (`data/sources.json`, mode 600), never shown again. Prefer files? The
+server (`data/sources.json`, mode 600, encrypted), never shown again. Prefer files? The
 page also shows the section for `config/recallo.toml`.
 
 No GPU and no model server needed: a small multilingual embedding model runs

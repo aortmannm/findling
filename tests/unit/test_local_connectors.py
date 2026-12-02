@@ -144,7 +144,7 @@ def test_scaffolded_local_connector_passes_its_tests(tmp_path: Path) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "8 passed" in result.stdout
+    assert "9 passed" in result.stdout
 
 
 def _section(type_name: str) -> ConnectorSection:

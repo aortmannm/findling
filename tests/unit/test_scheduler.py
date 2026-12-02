@@ -75,6 +75,14 @@ def _wait_for(check: Callable[[], bool]) -> None:
         time.sleep(0.01)
 
 
+def test_a_connector_with_a_complete_change_feed_skips_the_daily_full_sync() -> None:
+    schedule = Schedule({"mail": 60.0, "notes": 60.0}, {"mail": None, "notes": 3600.0})
+    schedule.done("mail", ok=True, full=True, now=0.0)
+    schedule.done("notes", ok=True, full=True, now=0.0)
+    assert not schedule.wants_full("mail", 10 * FULL_SYNC_EVERY)
+    assert schedule.wants_full("notes", 3600.0)
+
+
 def test_a_slow_source_does_not_hold_up_the_others() -> None:
     engine = _Engine()
     scheduler = _scheduler(engine, ["slow", "fast"], workers=2)

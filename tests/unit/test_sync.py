@@ -3,7 +3,7 @@ from collections.abc import Iterator, Sequence
 import pytest
 
 from recallo.ingest.pipeline import Pipeline
-from recallo.sdk import Checkpoint, Item
+from recallo.sdk import Bookmark, Checkpoint, CursorExpiredError, Delete, Item, Reconcile
 from recallo.state import StateStore
 from recallo.sync import Progress, SyncEngine
 from tests.support import CountingEmbedder, ListConnector, MemoryIndex
@@ -84,7 +84,7 @@ def test_progress_is_visible_while_a_sync_runs(setup: Setup) -> None:
     seen: list[tuple[int, int | None]] = []
     original = connector.full_sync
 
-    def watching() -> Iterator[Item | Checkpoint]:
+    def watching() -> Iterator[Item | Checkpoint | Bookmark]:
         for event in original():
             if (progress := engine.progress.get("notes")) is not None:
                 seen.append((progress.done, progress.total))
@@ -107,3 +107,87 @@ def test_rate_and_eta() -> None:
     assert progress.rate_per_minute(now=160.0) == 30.0
     assert progress.eta_seconds(now=160.0) == 120.0
     assert Progress("notes", "full", started=100.0, done=0).eta_seconds(now=160.0) is None
+
+
+class BookmarkingConnector(ListConnector):
+    """Yields a bookmark after every item; ``crash_after`` stops the first pass early."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.crash_after: int | None = None
+        self.resumed_from: list[str] = []
+
+    def full_sync(self) -> Iterator[Item | Checkpoint | Bookmark]:
+        return self._from(0)
+
+    def resume_full_sync(self, position: str) -> Iterator[Item | Checkpoint | Bookmark]:
+        self.resumed_from.append(position)
+        return self._from(int(position))
+
+    def _from(self, start: int) -> Iterator[Item | Checkpoint | Bookmark]:
+        ids = sorted(self.rows)
+        for n, item_id in enumerate(ids[start:], start + 1):
+            if self.crash_after is not None and n > self.crash_after:
+                raise ConnectionError("restart")
+            yield self._item(item_id)
+            yield Bookmark(str(n))
+        yield Checkpoint(str(self.version))
+
+
+def test_an_interrupted_full_sync_resumes_from_its_last_bookmark() -> None:
+    index, state = MemoryIndex(), StateStore(":memory:")
+    pipeline = Pipeline(index, CountingEmbedder(), state)
+    pipeline.prepare()
+    engine = SyncEngine(pipeline, state)
+    connector = BookmarkingConnector()
+    for item_id in "abc":
+        connector.put(item_id, f"Mail {item_id}")
+    connector.crash_after = 2
+    assert not engine.sync("mail", connector).ok
+    assert state.cursor("mail") is None
+    connector.crash_after = None
+    report = engine.sync("mail", connector)
+    assert report.ok
+    assert connector.resumed_from == ["2"]
+    assert report.indexed == 1, "only the rest is read again"
+    assert set(index.items) == {("mail", "a"), ("mail", "b"), ("mail", "c")}, (
+        "items from before the restart survive reconcile"
+    )
+    assert state.cursor("mail") == "3"
+    assert state.bookmark("mail") is None
+
+
+class ReconcilingConnector(ListConnector):
+    def changes(self, cursor: str) -> Iterator[Item | Delete | Checkpoint | Reconcile]:
+        yield Reconcile(frozenset(self.rows))
+        yield Checkpoint(cursor)
+
+
+def test_reconcile_in_changes_removes_what_is_gone() -> None:
+    index, state = MemoryIndex(), StateStore(":memory:")
+    pipeline = Pipeline(index, CountingEmbedder(), state)
+    pipeline.prepare()
+    engine = SyncEngine(pipeline, state)
+    connector = ReconcilingConnector()
+    connector.put("a", "Packing list")
+    connector.put("b", "Einkaufsliste")
+    engine.sync("notes", connector)
+    del connector.rows["a"]
+    report = engine.sync("notes", connector)
+    assert (report.mode, report.deleted) == ("incremental", 1)
+    assert set(index.items) == {("notes", "b")}
+
+
+class ExpiringConnector(ListConnector):
+    def changes(self, cursor: str) -> Iterator[Item | Delete | Checkpoint]:
+        raise CursorExpiredError("sync token too old")
+
+
+def test_an_expired_cursor_leads_to_a_full_sync(setup: Setup) -> None:
+    engine, _, _, state = setup
+    connector = ExpiringConnector()
+    connector.put("a", "Packing list")
+    engine.sync("notes", connector)
+    report = engine.sync("notes", connector)
+    assert (report.ok, report.mode) == (True, "full")
+    assert state.cursor("notes") == "1"

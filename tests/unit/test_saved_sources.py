@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from recallo.config import ConnectorSection
 from recallo.connectors.registry import discover
+from recallo.crypto import SecretBox
 from recallo.runtime import Runtime
 from recallo.sources import SavedSources
 
@@ -17,7 +18,7 @@ SECRET = "hook-secret-never-shown"
 @pytest.fixture
 def notes_dir(tmp_path: Path, runtime: Runtime) -> Path:
     runtime.registry = discover()
-    runtime.saved = SavedSources(tmp_path / "data" / "sources.json")
+    runtime.saved = SavedSources(tmp_path / "data" / "sources.json", SecretBox.generate())
     runtime.engine.pipeline.prepare()
     folder = tmp_path / "notes"
     folder.mkdir()
@@ -49,7 +50,8 @@ def test_a_working_source_is_saved_and_starts_at_once(
     assert SECRET not in response.text
     stored = runtime.saved.path
     assert stat.S_IMODE(stored.stat().st_mode) == 0o600
-    assert SECRET in stored.read_text(), "kept on the server for the connector"
+    assert SECRET not in stored.read_text(), "encrypted at rest"
+    assert runtime.connectors["runbooks"].config.webhook_secret.get_secret_value() == SECRET
 
 
 def test_a_failing_test_saves_nothing(
@@ -115,3 +117,29 @@ def test_saving_an_edit_with_an_empty_secret_keeps_the_stored_one(
     renewed = body(notes_dir, webhook_secret="a-new-secret")
     client.post("/api/v1/sources", json=renewed)
     assert runtime.saved.load()["runbooks"]["settings"]["webhook_secret"] == "a-new-secret"
+
+
+def test_secrets_stored_in_plain_text_by_older_versions_get_encrypted(tmp_path: Path) -> None:
+    path = tmp_path / "sources.json"
+    SavedSources(path).save("runbooks", "markdown", {"path": "/x", "webhook_secret": SECRET})
+    assert SECRET in path.read_text()
+    saved = SavedSources(path, SecretBox.generate())
+    saved.encrypt_plain_secrets(lambda type_name: {"webhook_secret"})
+    assert SECRET not in path.read_text()
+    assert saved.load()["runbooks"]["settings"] == {"path": "/x", "webhook_secret": SECRET}
+
+
+def test_a_secret_from_another_key_is_dropped_not_crashing(tmp_path: Path) -> None:
+    path = tmp_path / "sources.json"
+    SavedSources(path, SecretBox.generate()).save(
+        "runbooks", "markdown", {"path": "/x", "webhook_secret": SECRET}, {"webhook_secret"}
+    )
+    assert SavedSources(path, SecretBox.generate()).load()["runbooks"]["settings"] == {"path": "/x"}
+
+
+def test_the_key_file_is_created_once_with_mode_600(tmp_path: Path) -> None:
+    box = SecretBox.for_data_dir(tmp_path)
+    key = tmp_path / "secret.key"
+    assert stat.S_IMODE(key.stat().st_mode) == 0o600
+    token = box.encrypt("x")
+    assert SecretBox.for_data_dir(tmp_path).decrypt(token) == "x"

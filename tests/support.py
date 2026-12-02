@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from recallo.health import Health
 from recallo.index.base import IndexChunk, SearchHit, SearchQuery
-from recallo.sdk import Checkpoint, Connector, ConnectorConfig, Delete, Item
+from recallo.sdk import Bookmark, Checkpoint, Connector, ConnectorConfig, Delete, Item, Reconcile
 
 
 class MemoryIndex:
@@ -104,14 +104,14 @@ class ListConnector(Connector[ConnectorConfig]):
         del self.rows[item_id]
         self.deleted[item_id] = self.version
 
-    def full_sync(self) -> Iterator[Item | Checkpoint]:
+    def full_sync(self) -> Iterator[Item | Checkpoint | Bookmark]:
         if self.broken:
             raise ConnectionError("service unreachable")
         for item_id in self.rows:
             yield self._item(item_id)
         yield Checkpoint(str(self.version))
 
-    def changes(self, cursor: str) -> Iterator[Item | Delete | Checkpoint]:
+    def changes(self, cursor: str) -> Iterator[Item | Delete | Checkpoint | Reconcile]:
         since = int(cursor)
         for item_id, (version, _) in self.rows.items():
             if version > since:

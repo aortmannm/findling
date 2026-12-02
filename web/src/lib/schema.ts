@@ -21,6 +21,8 @@ interface Property {
   default?: unknown;
   anyOf?: Property[];
   items?: Property;
+  /** Set by a connector (`json_schema_extra={"x-advanced": True}`) for rarely changed settings. */
+  "x-advanced"?: boolean;
 }
 
 export interface Schema {
@@ -44,7 +46,7 @@ export function fields(schema: Schema): Field[] {
   const required = new Set(schema.required ?? []);
   const list = Object.entries(schema.properties ?? {}).map(([name, property]) => ({
     name,
-    advanced: ADVANCED.has(name),
+    advanced: ADVANCED.has(name) || property["x-advanced"] === true,
     label: property.title ?? name,
     kind: kindOf(property),
     required: required.has(name),

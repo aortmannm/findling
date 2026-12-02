@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from recallo import __version__, setup
 from recallo.answer.base import Passage
-from recallo.api import account
+from recallo.api import account, oauth, sources
 from recallo.api.auth import Client, guard, inline_script_hashes, security_headers
 from recallo.display import display_type, source_label
 from recallo.embed.builtin import BuiltinEmbedder
@@ -134,11 +134,17 @@ class SearchOut(BaseModel):
     hits: list[HitOut]
 
 
+class OAuthInfoOut(BaseModel):
+    provider: str = Field(description='Shown as "Sign in with <provider>".')
+    token_field: str = Field(description="The setting the sign-in fills; not a form field.")
+
+
 class ConnectorInfoOut(BaseModel):
     type: str
     summary: str
     docs: str
     settings_schema: dict[str, Any]
+    oauth: OAuthInfoOut | None = Field(None, description="Set when the source signs in.")
 
 
 class CheckIn(BaseModel):
@@ -241,21 +247,6 @@ def _hit(h: SearchHit, url: str, app: tuple[str, str | None] | None = None) -> H
     )
 
 
-def _keep_secrets(
-    runtime: Runtime, type_name: str, source: str, settings: dict[str, Any]
-) -> dict[str, Any]:
-    """Editing a saved source: an empty secret field keeps the stored secret."""
-    saved = runtime.saved.load().get(source)
-    cls = runtime.registry.types.get(type_name)
-    if saved is None or saved.get("type") != type_name or cls is None:
-        return settings
-    merged = dict(settings)
-    for key in setup.secret_fields(cls):
-        if merged.get(key) in (None, "") and saved.get("settings", {}).get(key):
-            merged[key] = saved["settings"][key]
-    return merged
-
-
 def _progress(progress: Progress | None) -> ProgressOut | None:
     if progress is None:
         return None
@@ -334,6 +325,7 @@ def create_app(
     )
     app.middleware("http")(security_headers(inline_script_hashes(web_dir)))
     app.include_router(account.router)
+    app.include_router(oauth.router)
 
     def runtime_of(request: Request) -> Runtime:
         runtime: Runtime = request.app.state.runtime
@@ -592,20 +584,11 @@ def create_app(
     def save_source(request: Request, body: SaveSourceIn) -> StatusOut:
         """Test a source and, if it works, save it and start syncing (admins).
 
-        Secrets are stored on the server only (mode 600) and never returned.
+        Secrets are stored on the server only, encrypted, and never returned.
         """
         runtime = runtime_of(request)
-        if body.source in runtime.settings.connectors:
-            raise HTTPException(409, f"{body.source!r} is already defined in recallo.toml")
-        settings = _keep_secrets(runtime, body.type, body.source, body.settings)
-        result = setup.check_connection(
-            body.type, body.source, settings, types=runtime.registry.types
-        )
-        if not result.ok:
-            raise HTTPException(400, result.detail)
-        runtime.saved.save(body.source, body.type, settings)
-        runtime.reload_connectors()
-        runtime.state.set_meta(RELOAD_KEY, str(time.time()))  # the scheduler syncs it now
+        settings = sources.keep_secrets(runtime, body.type, body.source, body.settings)
+        sources.store(runtime, body.type, body.source, settings)
         return status(request)
 
     @app.get("/api/v1/sources/{name}/settings")
@@ -633,6 +616,7 @@ def create_app(
         for item_id in runtime.state.item_ids(name):
             runtime.engine.pipeline.delete(name, item_id)
         runtime.state.set_cursor(name, None)
+        runtime.state.clear_bookmark(name)
         runtime.reload_connectors()
         runtime.state.set_meta(RELOAD_KEY, str(time.time()))
         return status(request)
@@ -654,7 +638,15 @@ def create_app(
         """Installed connector types with their docs and settings schema (for the setup page)."""
         setup_allowed(request)
         return [
-            ConnectorInfoOut(type=i.type, summary=i.summary, docs=i.docs, settings_schema=i.schema)
+            ConnectorInfoOut(
+                type=i.type,
+                summary=i.summary,
+                docs=i.docs,
+                settings_schema=i.schema,
+                oauth=OAuthInfoOut(provider=i.oauth.provider, token_field=i.oauth.token_field)
+                if i.oauth
+                else None,
+            )
             for i in setup.describe(runtime_of(request).registry.types)
         ]
 
@@ -663,7 +655,7 @@ def create_app(
         """Validate settings and run the connector's health check. Writes no configuration."""
         setup_allowed(request)
         runtime = runtime_of(request)
-        settings = _keep_secrets(runtime, type_name, body.source, body.settings)
+        settings = sources.keep_secrets(runtime, type_name, body.source, body.settings)
         result = setup.check_connection(
             type_name, body.source, settings, types=runtime.registry.types
         )

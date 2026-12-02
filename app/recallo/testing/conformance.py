@@ -17,7 +17,7 @@ from typing import Any, ClassVar
 
 from recallo.sdk.connector import Connector
 from recallo.sdk.http import SAFE_METHODS
-from recallo.sdk.models import Checkpoint, Delete, Item
+from recallo.sdk.models import Bookmark, Checkpoint, Delete, Item, Reconcile
 from recallo.testing.fake import FakeService
 
 AnyConnector = Connector[Any]
@@ -60,21 +60,29 @@ class ConnectorConformance:
         items: list[Item] = []
         cursor = None
         for event in connector.full_sync():
-            assert isinstance(event, Item | Checkpoint), f"full_sync() yielded {event!r}"
+            assert isinstance(event, Item | Checkpoint | Bookmark), f"full_sync() yielded {event!r}"
             if isinstance(event, Checkpoint):
                 cursor = event.cursor
-            else:
+            elif isinstance(event, Item):
                 items.append(event)
         return items, cursor
 
     @staticmethod
-    def _changes(connector: AnyConnector, cursor: str) -> tuple[list[Item | Delete], str]:
+    def _changes(
+        connector: AnyConnector, cursor: str, known: set[str] | None = None
+    ) -> tuple[list[Item | Delete], str]:
+        """Changes since ``cursor``; a :class:`Reconcile` counts as a Delete of every id in
+        ``known`` that it leaves out."""
         changes: list[Item | Delete] = []
         new_cursor = None
         for event in connector.changes(cursor):
-            assert isinstance(event, Item | Delete | Checkpoint), f"changes() yielded {event!r}"
+            assert isinstance(event, Item | Delete | Checkpoint | Reconcile), (
+                f"changes() yielded {event!r}"
+            )
             if isinstance(event, Checkpoint):
                 new_cursor = event.cursor
+            elif isinstance(event, Reconcile):
+                changes.extend(Delete(gone) for gone in sorted((known or set()) - event.ids))
             else:
                 changes.append(event)
         assert new_cursor is not None, "changes() must end with a Checkpoint"
@@ -145,7 +153,7 @@ class ConnectorConformance:
         self.change_item(fake, existing[0])
         self.delete_item(fake, existing[1])
 
-        changes, new_cursor = self._changes(connector, cursor)
+        changes, new_cursor = self._changes(connector, cursor, known={i.id for i in items})
         upserted = {c.id for c in changes if isinstance(c, Item)}
         deleted = {c.id for c in changes if isinstance(c, Delete)}
         assert added in upserted, f"added item {added!r} not reported; got {changes}"
@@ -155,8 +163,24 @@ class ConnectorConformance:
                 f"deleted item {existing[1]!r} not reported; got {changes}"
             )
 
-        again, _ = self._changes(connector, new_cursor)
+        known = ({i.id for i in items} | upserted) - deleted
+        again, _ = self._changes(connector, new_cursor, known=known)
         assert again == [], f"the new cursor must not report the same changes again: {again}"
+
+    def test_a_bookmark_resumes_the_full_sync(self) -> None:
+        """Connectors that bookmark a long first sync: the rest follows from a bookmark."""
+        _, connector = self._setup()
+        events = list(connector.full_sync())
+        bookmarks = [e for e in events if isinstance(e, Bookmark)]
+        if not bookmarks:
+            return  # bookmarks are optional
+        rest = list(connector.resume_full_sync(bookmarks[0].position))
+        assert rest, "a resumed sync yields at least a Checkpoint"
+        assert isinstance(rest[-1], Checkpoint), "a resumed sync ends with a Checkpoint"
+        before = {e.id for e in events[: events.index(bookmarks[0])] if isinstance(e, Item)}
+        after = {e.id for e in rest if isinstance(e, Item)}
+        every = {e.id for e in events if isinstance(e, Item)}
+        assert before | after == every, "items between the bookmark and the end went missing"
 
     def test_health_is_ok(self) -> None:
         _, connector = self._setup()

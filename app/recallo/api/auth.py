@@ -32,6 +32,10 @@ _PUBLIC = {
     ("GET", "/api/v1/auth/state"),
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/configure"),
+    # The provider sends the browser back here cross-site, so the SameSite=Strict
+    # session cookie is missing; the single-use, ten-minute `state` an admin started
+    # the flow with is what authorizes it (see api/oauth.py).
+    ("GET", "/api/v1/oauth/callback"),
 }
 _PUBLIC_PREFIXES = ("/api/v1/hooks/",)  # webhooks carry their own per-source secret
 _SCOPES: list[tuple[str, Scope | None]] = [
