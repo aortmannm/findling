@@ -6,11 +6,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from recallo.config import ConnectorSection
-from recallo.connectors.registry import discover
-from recallo.crypto import SecretBox
-from recallo.runtime import Runtime
-from recallo.sources import SavedSources
+from findling.config import ConnectorSection
+from findling.connectors.registry import discover
+from findling.crypto import SecretBox
+from findling.runtime import Runtime
+from findling.sources import SavedSources
 
 SECRET = "hook-secret-never-shown"
 
@@ -63,7 +63,7 @@ def test_a_failing_test_saves_nothing(
     assert runtime.saved.load() == {}
 
 
-def test_names_from_recallo_toml_cannot_be_overwritten(
+def test_names_from_findling_toml_cannot_be_overwritten(
     client: TestClient, runtime: Runtime, notes_dir: Path
 ) -> None:
     runtime.settings.connectors = {"runbooks": ConnectorSection(type="markdown")}
@@ -84,7 +84,7 @@ def test_removing_a_saved_source_also_removes_its_items(
 
 def test_only_admins_save_sources(client: TestClient, notes_dir: Path) -> None:
     client.post("/api/v1/admin/users", json={"username": "kim", "password": "kim's long password"})
-    with TestClient(client.app, headers={"X-Recallo-CSRF": "1"}) as kim:
+    with TestClient(client.app, headers={"X-Findling-CSRF": "1"}) as kim:
         kim.post("/api/v1/auth/login", json={"username": "kim", "password": "kim's long password"})
         assert kim.post("/api/v1/sources", json=body(notes_dir)).status_code == 403
         assert kim.get("/api/v1/sources/runbooks/settings").status_code == 403

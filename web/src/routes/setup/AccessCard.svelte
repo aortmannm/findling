@@ -20,7 +20,7 @@ import Notice from "#lib/ui/Notice.svelte";
 let { access = $bindable() }: { access: AccessState } = $props();
 
 const SETUP_CODE_HINT =
-  "Run “recallo auth setup-code” on the server (or “docker exec recallo recallo auth setup-code”).";
+  "Run “findling auth setup-code” on the server (or “docker exec findling findling auth setup-code”).";
 
 const empty = { code: "", current_password: "", totp_code: "", username: "", password: "" };
 let form = $state({ ...empty });
@@ -100,7 +100,7 @@ async function submit(event: SubmitEvent): Promise<void> {
     app.account = await me();
     open = false;
     reset();
-    announcement = "Sign-in is off. Anyone who can reach this address sees everything Recallo indexes.";
+    announcement = "Sign-in is off. Anyone who can reach this address sees everything Findling indexes.";
   } finally {
     busy = false;
   }
@@ -121,7 +121,7 @@ async function submit(event: SubmitEvent): Promise<void> {
         {#if isProtected}
           Accounts with password{totpOn ? " and two-factor" : ""}
         {:else}
-          Anyone who can reach this address sees everything Recallo indexes
+          Anyone who can reach this address sees everything Findling indexes
         {/if}
       </p>
     </div>
@@ -153,7 +153,7 @@ async function submit(event: SubmitEvent): Promise<void> {
           <form class="confirm" onsubmit={submit} onkeydown={onKeydown}>
             {#if isProtected}
               <Notice tone="warn" title="Everything becomes visible without signing in">
-                Anyone who can reach this address will see everything Recallo indexes. This only works
+                Anyone who can reach this address will see everything Findling indexes. This only works
                 from a private network.
               </Notice>
             {:else}

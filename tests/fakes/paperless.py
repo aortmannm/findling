@@ -1,4 +1,4 @@
-"""In-memory fake of the Paperless-ngx REST API (the parts Recallo reads). Invented data."""
+"""In-memory fake of the Paperless-ngx REST API (the parts Findling reads). Invented data."""
 
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from recallo.testing import FakeService, route
+from findling.testing import FakeService, route
 
 T0 = datetime(2026, 1, 5, 9, 0, tzinfo=UTC)
 TOKEN = "paperless-test-token"

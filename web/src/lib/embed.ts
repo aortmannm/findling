@@ -1,6 +1,6 @@
 /**
  * Query embeddings in the browser, with the same small model the server used for
- * the offline vectors. The model files come from Recallo itself (no third-party
+ * the offline vectors. The model files come from Findling itself (no third-party
  * host) and are cached by the browser after the first download.
  */
 
@@ -9,7 +9,7 @@ type Extractor = (
   options: { pooling: "mean"; normalize: boolean },
 ) => Promise<{ data: Float32Array }>;
 
-const PREFERENCE = "recallo.semantic-offline";
+const PREFERENCE = "findling.semantic-offline";
 
 let extractor: Promise<Extractor> | undefined;
 
@@ -38,7 +38,7 @@ export function model(): Promise<Extractor> {
     env.remotePathTemplate = "model/";
     const wasm = env.backends.onnx.wasm;
     if (wasm) wasm.wasmPaths = `${location.origin}/ort/`;
-    const run = await pipeline("feature-extraction", "recallo-offline", { dtype: "fp32" });
+    const run = await pipeline("feature-extraction", "findling-offline", { dtype: "fp32" });
     return run as unknown as Extractor;
   })();
   return extractor;

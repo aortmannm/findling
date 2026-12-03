@@ -1,16 +1,16 @@
-# Recallo + Meilisearch, CPU only:          docker compose up -d
+# Findling + Meilisearch, CPU only:          docker compose up -d
 # plus Ollama (bigger models, GPU, "Ask"):  docker compose --profile ollama up -d
 # plus Apache Tika (more formats, OCR):     docker compose --profile tika up -d
 #
-# Copy .env.example to .env first. Connectors are configured in config/recallo.toml
-# (see recallo.example.toml).
-name: recallo
+# Copy .env.example to .env first. Connectors are configured in config/findling.toml
+# (see findling.example.toml).
+name: findling
 
 services:
-  recallo:
+  findling:
     build: .
-    image: recallo:local
-    container_name: recallo
+    image: findling:local
+    container_name: findling
     restart: unless-stopped
     ports:
       # Only this machine by default: put a TLS reverse proxy in front for internet
@@ -20,14 +20,14 @@ services:
       - path: .env
         required: false
     environment:
-      RECALLO_HOST: 0.0.0.0
-      RECALLO_PORT: 8080
-      RECALLO_INDEX__URL: http://meilisearch:7700
-      RECALLO_INDEX__API_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
+      FINDLING_HOST: 0.0.0.0
+      FINDLING_PORT: 8080
+      FINDLING_INDEX__URL: http://meilisearch:7700
+      FINDLING_INDEX__API_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
     volumes:
-      - recallo-data:/data
+      - findling-data:/data
       - ./config:/config:ro
-      # Your own connectors (docs/LOCAL_CONNECTORS.md). Code here runs with Recallo's
+      # Your own connectors (docs/LOCAL_CONNECTORS.md). Code here runs with Findling's
       # rights; add ":ro" once you are done writing connectors.
       - ./connectors:/connectors
     depends_on:
@@ -36,7 +36,7 @@ services:
 
   meilisearch:
     image: getmeili/meilisearch:v1.58.0
-    container_name: recallo-meilisearch
+    container_name: findling-meilisearch
     restart: unless-stopped
     environment:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
@@ -53,7 +53,7 @@ services:
   ollama:
     profiles: [ollama]
     image: ollama/ollama:0.40.19
-    container_name: recallo-ollama
+    container_name: findling-ollama
     restart: unless-stopped
     volumes:
       - ollama-models:/root/.ollama
@@ -69,10 +69,16 @@ services:
   tika:
     profiles: [tika]
     image: apache/tika:3.3.3.1-full
-    container_name: recallo-tika
+    container_name: findling-tika
     restart: unless-stopped
 
+# Upgrading from Recallo with this file: point these at the old volumes in .env
+# (FINDLING_DATA_VOLUME=recallo_recallo-data, MEILI_DATA_VOLUME=recallo_meili-data,
+# OLLAMA_MODELS_VOLUME=recallo_ollama-models). See docs/DEPLOY.md.
 volumes:
-  recallo-data:
+  findling-data:
+    name: ${FINDLING_DATA_VOLUME:-findling_findling-data}
   meili-data:
+    name: ${MEILI_DATA_VOLUME:-findling_meili-data}
   ollama-models:
+    name: ${OLLAMA_MODELS_VOLUME:-findling_ollama-models}

@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-from recallo.testing import FakeService, route
+from findling.testing import FakeService, route
 
 TOKEN = "mealie-test-token"
 T0 = datetime(2026, 1, 5, 9, 0, tzinfo=UTC)
@@ -64,7 +64,7 @@ class FakeMealie(FakeService):
     def me(self, request: httpx.Request) -> httpx.Response:
         if not self._authorized(request):
             return httpx.Response(401)
-        return httpx.Response(200, json={"username": "recallo", "groupSlug": "home"})
+        return httpx.Response(200, json={"username": "findling", "groupSlug": "home"})
 
     @route("GET", r"/api/app/about")
     def about(self, request: httpx.Request) -> httpx.Response:

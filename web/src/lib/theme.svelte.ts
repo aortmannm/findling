@@ -13,7 +13,7 @@ export const THEMES: { value: ThemeChoice; label: string; icon: "monitor" | "sun
   { value: "dark", label: "Dark", icon: "moon" },
 ];
 
-const KEY = "recallo.theme";
+const KEY = "findling.theme";
 /** The browser bar colour per theme: tokens.css --bg. */
 const BAR = { light: "#f6f8f9", dark: "#0c1316" } as const;
 

@@ -1,6 +1,6 @@
 # Markdown folder connector
 
-Indexes a folder of Markdown files on the Recallo host, such as runbooks, notes
+Indexes a folder of Markdown files on the Findling host, such as runbooks, notes
 or a wiki checkout. The title is the first `# heading` (or the file name), front
 matter is dropped, and the parent folder becomes a tag.
 

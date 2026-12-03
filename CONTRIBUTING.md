@@ -1,4 +1,4 @@
-# Contributing to Recallo
+# Contributing to Findling
 
 Thanks for helping. The most valuable contribution is a **connector** for a
 service you run yourself; the SDK is built so that one takes an afternoon.
@@ -6,7 +6,7 @@ service you run yourself; the SDK is built so that one takes an afternoon.
 ## Set up
 
 ```sh
-git clone <your fork> && cd recallo
+git clone <your fork> && cd findling
 uv sync                                  # Python 3.12 and every dev tool
 git config core.hooksPath .githooks      # checks before each commit and push
 (cd web && npm ci)                       # only if you touch the web app
@@ -19,7 +19,7 @@ Tests run offline and in seconds. Two groups are opt-in:
 
 ## Write a connector
 
-1. `uv run recallo connector new <name>` creates the connector, a fake of the
+1. `uv run findling connector new <name>` creates the connector, a fake of the
    service, tests and a docs page. They pass from the start.
 2. Read [docs/CONNECTORS.md](docs/CONNECTORS.md), then replace the example API
    with the real one in the connector and in the fake. If the service can only
@@ -40,7 +40,7 @@ Checklist before you open the PR:
 - [ ] `tools/check.sh` passes.
 
 A connector can also live in its own package: register the class under the
-`recallo.connectors` entry point and it shows up like a built-in one.
+`findling.connectors` entry point and it shows up like a built-in one.
 
 ## Everything else
 

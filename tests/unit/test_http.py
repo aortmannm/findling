@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from recallo.sdk.http import HttpClient, ReadOnlyViolationError, RetryPolicy
+from findling.sdk.http import HttpClient, ReadOnlyViolationError, RetryPolicy
 
 BASE = "http://service.example"
 

@@ -148,7 +148,7 @@ async function signIn(): Promise<void> {
   }
   const { authorize_url } = (await response.json()) as { authorize_url: string };
   if (redirectMode) {
-    location.href = authorize_url; // Google sends the browser back to Recallo
+    location.href = authorize_url; // Google sends the browser back to Findling
     return;
   }
   pasting = true;
@@ -350,7 +350,7 @@ async function saveSource(): Promise<void> {
 }
 
 async function removeSource(name: string): Promise<void> {
-  if (!confirm(`Remove ${name} and everything Recallo indexed from it?`)) return;
+  if (!confirm(`Remove ${name} and everything Findling indexed from it?`)) return;
   const response = await apiFetch(`/api/v1/sources/${name}`, { method: "DELETE" });
   if (response.ok) useStatus(await response.json());
 }
@@ -402,9 +402,9 @@ function health(s: Source): { tone: Tone; text: string } {
   {/if}
 {/snippet}
 
-<svelte:head><title>Sources · Recallo</title></svelte:head>
+<svelte:head><title>Sources · Findling</title></svelte:head>
 
-<Page title="Sources" description="The services Recallo reads. It only reads: nothing is ever changed there.">
+<Page title="Sources" description="The services Findling reads. It only reads: nothing is ever changed there.">
   {#snippet actions()}
     <Button variant="secondary" onclick={reload} busy={reloading} title="After editing a connector in your connectors folder">
       <Icon name="refresh" size={15} /> Reload connectors
@@ -474,7 +474,7 @@ function health(s: Source): { tone: Tone; text: string } {
 
   <Card
     title="Find services"
-    description="Recallo checks these hosts or private networks for services it can connect. It only looks: it sends no passwords and changes nothing. A whole network takes up to a minute."
+    description="Findling checks these hosts or private networks for services it can connect. It only looks: it sends no passwords and changes nothing. A whole network takes up to a minute."
   >
     <div class="row">
       <Input bind:value={hosts} placeholder="192.0.2.0/24, nas.example" aria-label="Hosts or networks" />
@@ -560,7 +560,7 @@ function health(s: Source): { tone: Tone; text: string } {
               Add this <strong>authorized redirect URI</strong> to your OAuth client (type
               "Web application") in Google Cloud: <code>{redirectUri}</code>
             {:else}
-              Recallo runs on plain HTTP here, which {current.oauth.provider} doesn't accept as
+              Findling runs on plain HTTP here, which {current.oauth.provider} doesn't accept as
               a redirect. Use an OAuth client of type <strong>"Desktop app"</strong>. After you
               sign in, the browser ends on a page that doesn't load
               (<code>http://127.0.0.1/?state=…</code>): copy that whole address and paste it below.
@@ -603,7 +603,7 @@ function health(s: Source): { tone: Tone; text: string } {
         </div>
         {#if check.toml}
           <details>
-            <summary>Or put it in recallo.toml yourself</summary>
+            <summary>Or put it in findling.toml yourself</summary>
             <pre>{check.toml}</pre>
             <Button size="sm" variant="secondary" onclick={() => copy(check?.toml ?? "")}>
               <Icon name={copied ? "check" : "copy"} size={14} /> {copied ? "Copied" : "Copy"}

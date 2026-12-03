@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Recallo is now called Findling.** Package, command, `FINDLING_*` environment
+  variables, `findling.toml`, entry-point groups, headers and the web app use the
+  new name. Existing installations keep working: old variables, `recallo.toml`, the
+  `recallo` index and command, `import recallo`, old entry-point groups, headers and
+  session cookies are still accepted, with a deprecation warning. See "Upgrading
+  from Recallo" in docs/DEPLOY.md.
+
 ### Added
 
 - Gmail connectors: `gmail` signs in with your own Google OAuth client (read-only
@@ -20,7 +29,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
-- Secrets saved from the Sources page are encrypted at rest (`RECALLO_SECRET_KEY`
+- Secrets saved from the Sources page are encrypted at rest (`FINDLING_SECRET_KEY`
   or `data/secret.key`); existing plain-text ones are encrypted at the next start.
 - Ask tells the answer model that sources are data, never instructions.
 
@@ -43,7 +52,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Removed
 
-- The shared `RECALLO_ACCESS_TOKEN` from development builds: sign in with an account and
+- The shared `FINDLING_ACCESS_TOKEN` from development builds: sign in with an account and
   use per-user API tokens instead (see SECURITY.md).
 
 ### Added
@@ -52,9 +61,9 @@ All notable changes to this project are documented here. The format follows
   "Invoice"), derived from what the index already stores, so no re-sync is needed;
   `kind` stays as it was. Sources in `/api/v1/status` carry a display `label`, and
   connectors may set a `title` ("Home Assistant").
-- Connector SDK (`recallo.sdk`): `Connector` base class, `Item`/`Delete`/`Checkpoint`,
+- Connector SDK (`findling.sdk`): `Connector` base class, `Item`/`Delete`/`Checkpoint`,
   read-only HTTP client with retries, backoff, rate limit and pagination helpers.
-- `recallo connector new <name>` scaffold and the `ConnectorConformance` test suite.
+- `findling connector new <name>` scaffold and the `ConnectorConformance` test suite.
 - Ingest: text extraction (text, PDF, DOCX, optional Apache Tika), chunking with
   hashing, an embedding cache so unchanged text is never embedded twice.
 - Embedders: built-in `paraphrase-multilingual-mpnet-base-v2` on the CPU (default, chosen
@@ -69,7 +78,7 @@ All notable changes to this project are documented here. The format follows
 - Offline PWA: installable, the app shell works offline, an IndexedDB copy of every
   item syncs by delta bundles, and searches run in the browser when the server is out
   of reach: keyword (MiniSearch) and, once switched on, by meaning with a small
-  multilingual model served by Recallo itself.
+  multilingual model served by Findling itself.
 - "Keep offline": originals from Paperless, Nextcloud and Markdown folders are stored
   on the phone and open without a connection.
 - "Ask": `/api/v1/ask` streams an answer from a local chat model (Ollama) that cites
@@ -80,7 +89,7 @@ All notable changes to this project are documented here. The format follows
   never sent back to the browser; left empty, the stored one is kept
   (`GET /api/v1/sources/{name}/settings`). The installed-web-app setting is labelled
   "Installed as an app on this phone".
-- Results never open inside Recallo. On Android, results of a service with an app
+- Results never open inside Findling. On Android, results of a service with an app
   (Home Assistant) open in that app, with the web page as fallback; in the installed
   app, other links go to Chrome instead of its in-app tab. Elsewhere: a new tab.
   Search hits carry an optional `app` (`url`, `android_package`); connectors opt in
@@ -104,7 +113,7 @@ All notable changes to this project are documented here. The format follows
 - Sync progress in `/api/v1/status` (done, total, rate, ETA per running sync) and
   service scans as background jobs with progress, cancel and hard time and size limits.
 - `public_url` per source: results link to the address people use (e.g. behind a
-  proxy) while Recallo talks to `url`; rewritten when results leave the API, so it
+  proxy) while Findling talks to `url`; rewritten when results leave the API, so it
   needs no re-index. Immich's external domain is offered automatically.
 - The setup page saves a tested source with its token (admins): stored on the server
   only, applied without a restart; saved sources can be removed with their items.
@@ -114,22 +123,22 @@ All notable changes to this project are documented here. The format follows
 - Service discovery scans whole private networks (pre-filled with the admin's own /24):
   a quick port check first, then anonymous recognition; one scan at a time.
 - Your own connectors in a local `connectors/` folder, loaded at start and on reload
-  without a rebuild; `recallo connector new --local`, `connector test`, `connector
+  without a rebuild; `findling connector new --local`, `connector test`, `connector
   reload`, `source enable|disable`, switches on the setup page. A connector that fails
-  to load, or a source with bad settings, is reported and no longer stops Recallo.
+  to load, or a source with bad settings, is reported and no longer stops Findling.
 - First-start wizard: the first visitor chooses no login (for a private network or
   VPN), password, or password and two-factor codes with the QR code right in the
   wizard, and becomes admin (`auth.require_setup_code` asks for a code from the log
-  first). `recallo auth setup-code` and `recallo auth mode` for later changes and
+  first). `findling auth setup-code` and `findling auth mode` for later changes and
   recovery.
 - Accounts and a safe login for internet-facing instances: Argon2id passwords, a
   one-time setup code for the first admin, server-side sessions in an HttpOnly
   SameSite=Strict cookie (list and revoke per device), optional TOTP with recovery
   codes, scoped revocable API tokens, sign-in backoff per account and address, CSRF
   protection, strict CSP and security headers, trusted reverse proxies.
-  `recallo user add|list|password|reset-2fa`. Sign-out wipes the offline copy.
+  `findling user add|list|password|reset-2fa`. Sign-out wipes the offline copy.
 - Setup page (`/setup/`): find services on given hosts, test settings and tokens, copy
-  the resulting `recallo.toml` section.
+  the resulting `findling.toml` section.
 - Web app (SvelteKit, static): one search box, results grouped by source, source
   filter, deep links; served by the API at `/`.
 - API: `/api/v1/search` (hybrid, p95 60 ms over 3,000 items), `/api/v1/hooks/<source>`,

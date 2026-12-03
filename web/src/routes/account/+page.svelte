@@ -178,25 +178,25 @@ async function deleteUser(user: User): Promise<void> {
 }
 </script>
 
-<svelte:head><title>Account · Recallo</title></svelte:head>
+<svelte:head><title>Account · Findling</title></svelte:head>
 
 <Page title="Account" description={account ? `Signed in as ${account.username}` : undefined}>
   {#if message}<p class="message" role="status">{message}</p>{/if}
 
   {#if account?.via === "open"}
     <Notice>
-      Recallo runs without login, so there are no accounts. To turn accounts on, use
+      Findling runs without login, so there are no accounts. To turn accounts on, use
       <a href="/setup/">Sources → Access</a> with a setup code from the server
-      (<code>recallo auth setup-code</code>).
+      (<code>findling auth setup-code</code>).
     </Notice>
   {:else}
     {#if account?.must_enroll}
       <Notice tone="warn" title="Two-factor codes required">
-        Admins must use two-factor codes on this Recallo. Set them up below to continue.
+        Admins must use two-factor codes on this Findling. Set them up below to continue.
       </Notice>
     {/if}
 
-    <Card title="Two-factor codes" description="Strongly recommended if Recallo is reachable from the internet.">
+    <Card title="Two-factor codes" description="Strongly recommended if Findling is reachable from the internet.">
       <div class="switch-row">
         <span id="totp-label">
           {#if account?.totp_enabled}

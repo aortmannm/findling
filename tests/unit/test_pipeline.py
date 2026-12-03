@@ -2,9 +2,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from recallo.ingest.pipeline import Pipeline
-from recallo.sdk import Item
-from recallo.state import StateStore
+from findling.ingest.pipeline import Pipeline
+from findling.sdk import Item
+from findling.state import StateStore
 from tests.support import CountingEmbedder, MemoryIndex
 
 WHEN = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)

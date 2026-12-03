@@ -108,7 +108,7 @@ async function copyCodes(): Promise<void> {
 }
 </script>
 
-<svelte:head><title>Welcome · Recallo</title></svelte:head>
+<svelte:head><title>Welcome · Findling</title></svelte:head>
 
 <div class="wizard">
   <div class="brand"><Logo size={32} /></div>
@@ -116,10 +116,10 @@ async function copyCodes(): Promise<void> {
     <p class="step num">Step {Math.max(1, steps.indexOf(step) + 1)} of {steps.length}</p>
 
     {#if step === "code"}
-      <h1>Welcome to Recallo</h1>
+      <h1>Welcome to Findling</h1>
       <p class="muted">
-        To set Recallo up, enter the one-time setup code from the server log, e.g.
-        <code>docker compose logs recallo</code>.
+        To set Findling up, enter the one-time setup code from the server log, e.g.
+        <code>docker compose logs findling</code>.
       </p>
       <form onsubmit={(e) => { e.preventDefault(); step = "mode"; error = ""; }}>
         <Field label="Setup code"><Input bind:value={code} autocomplete="off" required /></Field>
@@ -127,11 +127,11 @@ async function copyCodes(): Promise<void> {
         <Button type="submit" full>Next</Button>
       </form>
     {:else if step === "mode"}
-      <h1>How should Recallo be protected?</h1>
+      <h1>How should Findling be protected?</h1>
       <form onsubmit={chooseMode}>
         <div class="choices" role="radiogroup" aria-label="Protection">
           <RadioCard bind:group={mode} name="mode" value="password-2fa" title="Password and two-factor codes">
-            Recommended if Recallo is reachable from the internet.
+            Recommended if Findling is reachable from the internet.
           </RadioCard>
           <RadioCard bind:group={mode} name="mode" value="password" title="Password" />
           <RadioCard bind:group={mode} name="mode" value="open" title="No login">
@@ -139,7 +139,7 @@ async function copyCodes(): Promise<void> {
           </RadioCard>
         </div>
         {#if mode === "open"}
-          <Notice tone="warn">Anyone who can reach this address can see everything Recallo indexes.</Notice>
+          <Notice tone="warn">Anyone who can reach this address can see everything Findling indexes.</Notice>
         {/if}
         {#if error}<Notice tone="bad">{error}</Notice>{/if}
         <Button type="submit" busy={busy} full>{mode === "open" ? "Finish" : "Next"}</Button>

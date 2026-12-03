@@ -5,15 +5,15 @@ everything else by name. A hit opens the file in Nextcloud (`/f/<fileid>`).
 
 ## Setup
 
-1. Create a user `recallo` in Nextcloud and share the folders to index with it,
+1. Create a user `findling` in Nextcloud and share the folders to index with it,
    **read-only**. (Or use your own account and restrict `root`.)
 2. As that user: Settings → Security → *Create new app password*.
-3. Add to `recallo.toml`:
+3. Add to `findling.toml`:
 
    ```toml
    [connectors.nextcloud]
    url = "https://cloud.example"
-   user = "recallo"
+   user = "findling"
    token = "${NEXTCLOUD_APP_PASSWORD}"
    # root = "/"                    # folder to index
    # exclude = ["Archive/*", "*.tmp"]
@@ -33,7 +33,7 @@ for them. Files larger than `max_file_mb` are found by name only.
 
 ## Live updates
 
-Every `poll_interval` seconds (default 60) Recallo asks for the ETag of the root
+Every `poll_interval` seconds (default 60) Findling asks for the ETag of the root
 folder. Nextcloud changes a folder's ETag when anything below it changes, so an
 unchanged tree costs one request, and a change re-lists only the folders on the
 path to it. Renames and moves keep the file id, so they are updates, not

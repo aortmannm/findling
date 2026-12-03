@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 
-from recallo.testing import FakeService, route
+from findling.testing import FakeService, route
 
 API_KEY = "immich-test-api-key"
 
@@ -56,7 +56,7 @@ class FakeImmich(FakeService):
         if not self._authorized(request):
             return httpx.Response(401)
         ok = "user.read" in self.scopes
-        return httpx.Response(200, json={"name": "recallo"}) if ok else httpx.Response(403)
+        return httpx.Response(200, json={"name": "findling"}) if ok else httpx.Response(403)
 
     @route("GET", r"/api/server/ping")
     def ping(self, request: httpx.Request) -> httpx.Response:

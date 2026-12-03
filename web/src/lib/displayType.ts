@@ -2,7 +2,7 @@
  * How an item's type reads in a result: "PDF", "Spreadsheet", "Recipe", ...
  *
  * The server sends this with every hit (`type_label`, `file_type`, `doc_type`). This
- * copy of its table (app/recallo/display.py) labels items in the offline copy,
+ * copy of its table (app/findling/display.py) labels items in the offline copy,
  * including ones stored before the server sent labels. tests/display_types.json
  * holds the cases both must agree on.
  */

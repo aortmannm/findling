@@ -52,7 +52,7 @@ test("a Chrome tab on Android already opens links in a new tab", () => {
 });
 
 test("only web links are handed on; anything else is left as it is", () => {
-  const blob = { url: "blob:https://recallo.example/1234" };
+  const blob = { url: "blob:https://findling.example/1234" };
   assert.equal(linkAttributes(blob, androidApp).href, blob.url);
 });
 

@@ -15,7 +15,7 @@ from urllib.parse import parse_qs
 
 import httpx
 
-from recallo.testing import FakeService, route
+from findling.testing import FakeService, route
 
 type Answer = tuple[str, list[Any]]
 

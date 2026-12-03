@@ -1,10 +1,10 @@
 import base64
 from datetime import UTC, datetime
 
-from recallo.ingest.pipeline import Pipeline
-from recallo.offline import OfflineStore
-from recallo.sdk import Item
-from recallo.state import StateStore
+from findling.ingest.pipeline import Pipeline
+from findling.offline import OfflineStore
+from findling.sdk import Item
+from findling.state import StateStore
 from tests.support import CountingEmbedder, MemoryIndex
 
 

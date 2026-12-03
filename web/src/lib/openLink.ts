@@ -1,5 +1,5 @@
 /**
- * How a result opens: never inside Recallo. On Android an installed web app would show
+ * How a result opens: never inside Findling. On Android an installed web app would show
  * outside links in Chrome's in-app tab, so links go through intent URLs instead: to
  * the service's own app when it has one (with the web page as fallback), else to
  * Chrome. A service whose web app is installed (setting `web_app`) keeps its plain

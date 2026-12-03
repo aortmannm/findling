@@ -1,8 +1,8 @@
 """Nextcloud connector: the conformance suite plus WebDAV-specific behaviour."""
 
-from recallo.connectors.nextcloud import NextcloudConfig, NextcloudConnector
-from recallo.sdk import Checkpoint, Delete, Item
-from recallo.testing import ConnectorConformance
+from findling.connectors.nextcloud import NextcloudConfig, NextcloudConnector
+from findling.sdk import Checkpoint, Delete, Item
+from findling.testing import ConnectorConformance
 from tests.fakes.nextcloud import APP_PASSWORD, USER, FakeNextcloud
 
 

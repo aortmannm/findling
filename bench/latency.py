@@ -1,6 +1,6 @@
 """End-to-end latency of /api/v1/search: query embedding plus one Meilisearch query.
 
-    RECALLO_TEST_MEILI_URL=http://127.0.0.1:7701 RECALLO_TEST_MEILI_KEY=... \\
+    FINDLING_TEST_MEILI_URL=http://127.0.0.1:7701 FINDLING_TEST_MEILI_KEY=... \\
         uv run python -m bench.latency --items 5000
 
 Indexes copies of the invented corpus into a throwaway index, then times every
@@ -20,16 +20,16 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from bench.corpus import DOCS, QUERIES
-from recallo.api.app import create_app
-from recallo.config import Settings
-from recallo.embed.builtin import BuiltinEmbedder
-from recallo.index.meilisearch import MeilisearchIndex
-from recallo.ingest.extract import Extractors
-from recallo.ingest.pipeline import Pipeline
-from recallo.runtime import Runtime
-from recallo.sdk import Item
-from recallo.state import StateStore
-from recallo.sync import SyncEngine
+from findling.api.app import create_app
+from findling.config import Settings
+from findling.embed.builtin import BuiltinEmbedder
+from findling.index.meilisearch import MeilisearchIndex
+from findling.ingest.extract import Extractors
+from findling.ingest.pipeline import Pipeline
+from findling.runtime import Runtime
+from findling.sdk import Item
+from findling.state import StateStore
+from findling.sync import SyncEngine
 
 
 def _percentile(values: list[float], share: float) -> float:
@@ -46,13 +46,13 @@ def main() -> None:
     index_name = f"bench-{uuid.uuid4().hex[:8]}"
     index = MeilisearchIndex(
         MeilisearchIndex.Config(
-            url=os.environ.get("RECALLO_TEST_MEILI_URL", "http://127.0.0.1:7700"),
-            api_key=os.environ.get("RECALLO_TEST_MEILI_KEY"),
+            url=os.environ.get("FINDLING_TEST_MEILI_URL", "http://127.0.0.1:7700"),
+            api_key=os.environ.get("FINDLING_TEST_MEILI_KEY"),
             index_name=index_name,
         )
     )
     embedder = BuiltinEmbedder(
-        BuiltinEmbedder.Config(cache_dir=Path.home() / ".cache" / "recallo-test-models")
+        BuiltinEmbedder.Config(cache_dir=Path.home() / ".cache" / "findling-test-models")
     )
     with tempfile.TemporaryDirectory() as tmp:
         state = StateStore(Path(tmp) / "state.sqlite")

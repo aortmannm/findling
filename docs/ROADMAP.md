@@ -4,7 +4,7 @@
 - [x] `pyproject.toml` (uv), FastAPI app, Meilisearch client
 - [x] Connector SDK: protocol, config model, HTTP helpers, cursor store, entry-point loading
 - [x] Ingest: extract, chunk, hash
-- [x] Connector conformance test suite and `recallo connector new` scaffold
+- [x] Connector conformance test suite and `findling connector new` scaffold
 - [x] Embedder: built-in ONNX (default, CPU) plus Ollama and OpenAI-compatible clients
 - [x] `compose.yaml` with profiles `ollama` and `tika`; multi-arch image build in CI
 - [x] Privacy guard: `tools/privacy-guard.sh` as pre-commit and pre-push hook
@@ -20,7 +20,7 @@
 ## M2 – Everything else
 - [x] `mealie`, `homeassistant`, `immich`, `homepage`, `markdown`
 - [x] `gmail` (Gmail API, own OAuth client) and `gmail_imap` (app password): all mail and attachments, resumable first sync
-- [ ] Other IMAP providers on the generic read-only IMAP layer (`recallo/mail/imap.py`)
+- [ ] Other IMAP providers on the generic read-only IMAP layer (`findling/mail/imap.py`)
 - [ ] Per-user or per-source visibility (today every account with search sees every source, mail included)
 - [ ] `dawarich`, `bambuddy` (need access to the real service or its API docs first)
 - Deferred, not planned for v1: `keep` (Google Keep has no official API; the unofficial one needs a Google master token)
@@ -39,7 +39,7 @@
 
 ## Before going public
 - [x] Safe login for internet-facing instances: accounts, sessions, optional TOTP, scoped API tokens, brute-force backoff, CSRF, security headers
-- [x] Local connectors: a `connectors/` folder loaded at start and on reload, `recallo connector new --local|test|reload`, per-source on/off, contained load errors
+- [x] Local connectors: a `connectors/` folder loaded at start and on reload, `findling connector new --local|test|reload`, per-source on/off, contained load errors
 - [x] First-start wizard: no login, password, or password + two-factor codes (Authy and other TOTP apps); the first visitor sets it up (like Immich); later changes need an admin or a setup code
 - [ ] Re-enable CI once the Actions billing/minutes issue is fixed. Both steps are needed: restore the `push` and `pull_request` triggers in `.github/workflows/ci.yml`, and click "Enable workflow" under Actions → CI on GitHub (the workflow is also disabled there)
 - [x] No homelab details in tracked files (privacy guard green)

@@ -9,9 +9,9 @@ import math
 import time
 
 from bench.corpus import DOCS, QUERIES
-from recallo.embed.base import Embedder
-from recallo.embed.builtin import BuiltinEmbedder
-from recallo.embed.ollama import OllamaEmbedder
+from findling.embed.base import Embedder
+from findling.embed.builtin import BuiltinEmbedder
+from findling.embed.ollama import OllamaEmbedder
 
 
 def _cosine(a: list[float], b: list[float]) -> float:

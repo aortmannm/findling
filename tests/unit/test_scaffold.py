@@ -1,4 +1,4 @@
-"""`recallo connector new` must produce a connector that passes the conformance suite."""
+"""`findling connector new` must produce a connector that passes the conformance suite."""
 
 import os
 import shutil
@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-import recallo
-from recallo.errors import RecalloError
-from recallo.scaffold import new_connector
+import findling
+from findling.errors import FindlingError
+from findling.scaffold import new_connector
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -18,7 +18,7 @@ REPO = Path(__file__).resolve().parents[2]
 @pytest.fixture
 def checkout(tmp_path: Path) -> Path:
     """A minimal copy of the repo layout, so the generated files run like in-tree ones."""
-    shutil.copytree(Path(recallo.__file__).parent, tmp_path / "app" / "recallo")
+    shutil.copytree(Path(findling.__file__).parent, tmp_path / "app" / "findling")
     (tmp_path / "tests" / "fakes").mkdir(parents=True)
     (tmp_path / "tests" / "__init__.py").touch()
     (tmp_path / "tests" / "fakes" / "__init__.py").touch()
@@ -49,11 +49,11 @@ def test_scaffolded_connector_passes_conformance_lint_and_types(checkout: Path) 
 
 def test_refuses_invalid_names(tmp_path: Path) -> None:
     for name in ("Bookmarks", "2fa", "class", "registry", "my-notes"):
-        with pytest.raises(RecalloError, match="not a valid connector name"):
+        with pytest.raises(FindlingError, match="not a valid connector name"):
             new_connector(name, tmp_path)
 
 
 def test_never_overwrites(checkout: Path) -> None:
     new_connector("bookmarks", checkout)
-    with pytest.raises(RecalloError, match="Not overwriting"):
+    with pytest.raises(FindlingError, match="Not overwriting"):
         new_connector("bookmarks", checkout)

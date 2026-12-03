@@ -1,9 +1,9 @@
-"""The Meilisearch backend against a real server: `-m meili`, with RECALLO_TEST_MEILI_URL set.
+"""The Meilisearch backend against a real server: `-m meili`, with FINDLING_TEST_MEILI_URL set.
 
     docker run -d -p 127.0.0.1:7701:7700 -e MEILI_MASTER_KEY=test-master-key-0123456789 \\
         getmeili/meilisearch:v1.58.0
-    export RECALLO_TEST_MEILI_URL=http://127.0.0.1:7701
-    export RECALLO_TEST_MEILI_KEY=test-master-key-0123456789
+    export FINDLING_TEST_MEILI_URL=http://127.0.0.1:7701
+    export FINDLING_TEST_MEILI_KEY=test-master-key-0123456789
     uv run pytest -m meili
 """
 
@@ -14,8 +14,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from recallo.index.base import IndexChunk, SearchQuery
-from recallo.index.meilisearch import MeilisearchError, MeilisearchIndex
+from findling.index.base import IndexChunk, SearchQuery
+from findling.index.meilisearch import MeilisearchError, MeilisearchIndex
 
 pytestmark = pytest.mark.meili
 
@@ -24,12 +24,12 @@ WHEN = datetime(2026, 2, 1, tzinfo=UTC)
 
 @pytest.fixture
 def index() -> Iterator[MeilisearchIndex]:
-    url = os.environ.get("RECALLO_TEST_MEILI_URL")
+    url = os.environ.get("FINDLING_TEST_MEILI_URL")
     if not url:
-        pytest.skip("RECALLO_TEST_MEILI_URL is not set")
+        pytest.skip("FINDLING_TEST_MEILI_URL is not set")
     config = MeilisearchIndex.Config(
         url=url,
-        api_key=os.environ.get("RECALLO_TEST_MEILI_KEY"),
+        api_key=os.environ.get("FINDLING_TEST_MEILI_KEY"),
         index_name=f"test-{uuid.uuid4().hex[:8]}",
     )
     index = MeilisearchIndex(config)

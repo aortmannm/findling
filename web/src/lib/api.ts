@@ -1,4 +1,4 @@
-/** Client for the Recallo API (/api/v1). Types mirror the OpenAPI schema. */
+/** Client for the Findling API (/api/v1). Types mirror the OpenAPI schema. */
 
 import { apiFetch } from "./http.ts";
 import type { AppLink } from "./openLink.ts";

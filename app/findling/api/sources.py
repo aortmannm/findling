@@ -1,0 +1,38 @@
+"""Saving a source from the setup page; shared by the form and the sign-in flow."""
+
+import time
+from typing import Any
+
+from fastapi import HTTPException
+
+from findling import setup
+from findling.runtime import Runtime
+from findling.scheduler import RELOAD_KEY
+
+
+def keep_secrets(
+    runtime: Runtime, type_name: str, source: str, settings: dict[str, Any]
+) -> dict[str, Any]:
+    """Editing a saved source: an empty secret field keeps the stored secret."""
+    saved = runtime.saved.load().get(source)
+    cls = runtime.registry.types.get(type_name)
+    if saved is None or saved.get("type") != type_name or cls is None:
+        return settings
+    merged = dict(settings)
+    for key in setup.secret_fields(cls):
+        if merged.get(key) in (None, "") and saved.get("settings", {}).get(key):
+            merged[key] = saved["settings"][key]
+    return merged
+
+
+def store(runtime: Runtime, type_name: str, source: str, settings: dict[str, Any]) -> None:
+    """Test the settings and, if they work, save them (secrets encrypted) and sync now."""
+    if source in runtime.settings.connectors:
+        raise HTTPException(409, f"{source!r} is already defined in findling.toml")
+    result = setup.check_connection(type_name, source, settings, types=runtime.registry.types)
+    if not result.ok:
+        raise HTTPException(400, result.detail)
+    cls = runtime.registry.types[type_name]
+    runtime.saved.save(source, type_name, settings, setup.secret_fields(cls))
+    runtime.reload_connectors()
+    runtime.state.set_meta(RELOAD_KEY, str(time.time()))  # the scheduler syncs it now

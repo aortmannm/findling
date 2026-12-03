@@ -1,0 +1,47 @@
+# Findling configuration. Copy to config/findling.toml (Docker) or ./findling.toml.
+# Every key can also be set as an environment variable: FINDLING_<SECTION>__<KEY>,
+# e.g. FINDLING_INDEX__URL. Values may reference variables as ${NAME}, so secrets
+# stay in .env.
+
+# data_dir = "data"          # state database and downloaded models
+# host = "127.0.0.1"
+# port = 8080
+# log_level = "INFO"
+# log_format = "json"        # or "text"
+
+[index]
+backend = "meilisearch"
+# url = "http://localhost:7700"
+# api_key = "${MEILI_MASTER_KEY}"
+
+[embedder]
+backend = "builtin"          # CPU, in-process; or "ollama", "openai"
+# model = "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
+
+# "Ask": answers from a local chat model, citing the items they come from.
+# [answerer]
+# backend = "ollama"
+# url = "http://localhost:11434"
+# model = "qwen3:4b"
+
+# How many weak "found only by meaning" results the search box shows.
+# Tuned for the built-in model (docs/BENCHMARKS.md); re-tune after switching models.
+# [search]
+# min_similarity = 0.62
+# max_semantic = 3
+
+# How much text per item is indexed (about 60 pages); 0 = no limit.
+# How many sources sync at the same time.
+# [ingest]
+# max_text_chars = 200000
+# parallel_sources = 3
+
+# [extractors.tika]
+# url = "http://localhost:9998"
+
+# One section per source. The section name is the source's name; `type` picks the
+# connector when it differs (e.g. two Nextcloud accounts).
+# [connectors.paperless]
+# url = "http://192.0.2.10:8000"
+# token = "${PAPERLESS_TOKEN}"
+# poll_interval = 60

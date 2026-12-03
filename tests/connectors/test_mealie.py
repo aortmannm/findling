@@ -1,8 +1,8 @@
 """Mealie connector: conformance plus recipe mapping."""
 
-from recallo.connectors.mealie import MealieConfig, MealieConnector
-from recallo.sdk import Checkpoint, Item
-from recallo.testing import ConnectorConformance
+from findling.connectors.mealie import MealieConfig, MealieConnector
+from findling.sdk import Checkpoint, Item
+from findling.testing import ConnectorConformance
 from tests.fakes.mealie import TOKEN, FakeMealie
 
 

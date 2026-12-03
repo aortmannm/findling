@@ -13,7 +13,14 @@
          the server allows this script by its hash (see api/auth.py). -->
     <script>
       try {
-        var theme = localStorage.getItem("recallo.theme");
+        // Settings stored before the rename (Recallo) move to their new keys once.
+        Object.keys(localStorage).forEach(function (old) {
+          if (old.indexOf("recallo.") !== 0) return;
+          var key = "findling." + old.slice(8);
+          if (localStorage.getItem(key) === null) localStorage.setItem(key, localStorage.getItem(old));
+          localStorage.removeItem(old);
+        });
+        var theme = localStorage.getItem("findling.theme");
         if (theme === "light" || theme === "dark") {
           document.documentElement.dataset.theme = theme;
           var bar = theme === "dark" ? "#0c1316" : "#f6f8f9";
@@ -23,7 +30,7 @@
         }
       } catch (e) {}
     </script>
-    <title>Recallo</title>
+    <title>Findling</title>
     %sveltekit.head%
   </head>
   <body>

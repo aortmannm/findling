@@ -32,7 +32,7 @@ const line = $derived.by(() => {
     <p class="storage muted">
       {offlineCopy.persistent
         ? "Kept on this device even when space runs low."
-        : "The browser may clear it when space runs low; installing Recallo usually prevents that."}
+        : "The browser may clear it when space runs low; installing Findling usually prevents that."}
     </p>
   {/if}
   {#if offlineCopy.secure && offlineCopy.stored > 0}

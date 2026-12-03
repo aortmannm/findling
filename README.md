@@ -1,8 +1,8 @@
-# Recallo
+# Findling
 
 **Find anything you keep in your self-hosted services, from one search box, even offline.**
 
-Recallo indexes your own services (documents, files, notes, recipes, smart-home
+Findling indexes your own services (documents, files, notes, recipes, smart-home
 config, photos, location history and more) into one local search index. You type
 in any language and get the right item back, with a link that opens it in the
 service it lives in. Searching for "fork settings" finds your note
@@ -24,7 +24,7 @@ service it lives in. Searching for "fork settings" finds your note
   optional LLM) runs on your own hardware. No cloud API is required. You decide
   whether your instance is reachable from the internet (behind HTTPS, with
   accounts and optional two-factor codes) or only through your VPN.
-- **Sources stay where they are.** Recallo only reads. It never moves, edits or
+- **Sources stay where they are.** Findling only reads. It never moves, edits or
   deletes anything in a connected service. Every hit links back to the original.
 - **Fast first, clever second.** Search is hybrid: keyword and typo-tolerant
   matching plus multilingual semantic vectors, answering as you type. An LLM is
@@ -72,30 +72,30 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```sh
 cp .env.example .env                      # set MEILI_MASTER_KEY
-mkdir -p config && cp recallo.example.toml config/recallo.toml
-docker compose up -d                      # Recallo + Meilisearch, CPU only
+mkdir -p config && cp findling.example.toml config/findling.toml
+docker compose up -d                      # Findling + Meilisearch, CPU only
 docker compose --profile ollama up -d     # plus Ollama for a GPU and "Ask"
 docker compose --profile tika up -d       # plus Apache Tika for more formats and OCR
 ```
 
 Then open `http://127.0.0.1:8080` right away: the first visitor chooses how
-Recallo is protected (password and two-factor codes, password only, or no login
-for a private network or VPN) and becomes its admin. To reach Recallo from your phone, put it behind HTTPS
+Findling is protected (password and two-factor codes, password only, or no login
+for a private network or VPN) and becomes its admin. To reach Findling from your phone, put it behind HTTPS
 (a reverse proxy with Let's Encrypt, or Tailscale): [docs/DEPLOY.md](docs/DEPLOY.md).
 Turn on two-factor codes on the account page if it faces the internet; see
 [SECURITY.md](SECURITY.md).
 
 For "Ask" (an answer written from your own items, with links to each source),
-start the `ollama` profile, pull a chat model and set the `RECALLO_ANSWERER__*`
+start the `ollama` profile, pull a chat model and set the `FINDLING_ANSWERER__*`
 lines in `.env`.
 
 As admin, open **Sources** (`/setup/`) to find services on your network, test a token and
 **save** the source: it starts syncing at once, and the token stays on the
 server (`data/sources.json`, mode 600, encrypted), never shown again. Prefer files? The
-page also shows the section for `config/recallo.toml`.
+page also shows the section for `config/findling.toml`.
 
 No GPU and no model server needed: a small multilingual embedding model runs
-inside Recallo (downloaded once, about 1 GB). The web app listens on
+inside Findling (downloaded once, about 1 GB). The web app listens on
 `127.0.0.1:8080` by default; `/api/v1/status` shows the index and every source.
 Images for amd64 and arm64 will be published with the first release; until then
 compose builds the image locally.
@@ -106,7 +106,7 @@ compose builds the image locally.
 uv sync                                   # Python 3.12, dependencies, dev tools
 git config core.hooksPath .githooks       # privacy guard and checks before each commit
 tools/check.sh                            # what CI runs: privacy guard, ruff, mypy, tests
-uv run recallo connector new <name>       # start a connector (see docs/CONNECTORS.md)
+uv run findling connector new <name>       # start a connector (see docs/CONNECTORS.md)
 cd web && npm ci && npm run dev           # web app on :5173, talks to the API on :8080
 ```
 

@@ -4,9 +4,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from recallo.mail.gmail import thread_link
-from recallo.mail.imap import ImapError, ReadOnlyImap, decode_mutf7
-from recallo.mail.message import html_to_text, parse
+from findling.mail.gmail import thread_link
+from findling.mail.imap import ImapError, ReadOnlyImap, decode_mutf7
+from findling.mail.message import html_to_text, parse
 from tests.fakes.gmail import ADDRESS, APP_PASSWORD, SENDER, FakeImap, raw_mail
 
 

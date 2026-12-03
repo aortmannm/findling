@@ -14,7 +14,7 @@ let { size = 28, wordmark = true }: { size?: number; wordmark?: boolean } = $pro
       stroke-linejoin="round"
     />
   </svg>
-  {#if wordmark}<span class="word">Recallo</span>{:else}<span class="visually-hidden">Recallo</span>{/if}
+  {#if wordmark}<span class="word">Findling</span>{:else}<span class="visually-hidden">Findling</span>{/if}
 </span>
 
 <style>

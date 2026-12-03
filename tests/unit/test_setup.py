@@ -5,11 +5,11 @@ from typing import Any
 import httpx
 import pytest
 
-from recallo.connectors.homeassistant import HomeAssistantConnector
-from recallo.connectors.immich import ImmichConnector
-from recallo.connectors.paperless import PaperlessConnector
-from recallo.sdk import Connector
-from recallo.setup import (
+from findling.connectors.homeassistant import HomeAssistantConnector
+from findling.connectors.immich import ImmichConnector
+from findling.connectors.paperless import PaperlessConnector
+from findling.sdk import Connector
+from findling.setup import (
     ScanError,
     Scanner,
     check_connection,

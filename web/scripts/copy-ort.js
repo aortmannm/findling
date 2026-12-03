@@ -1,4 +1,4 @@
-// Serve onnxruntime-web's WebAssembly runtime from Recallo itself instead of a CDN,
+// Serve onnxruntime-web's WebAssembly runtime from Findling itself instead of a CDN,
 // so offline semantic search works without any third-party host.
 import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
 

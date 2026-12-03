@@ -32,9 +32,9 @@ export interface Status {
 const BUSY_MS = 2_000;
 const IDLE_MS = 15_000;
 
-const SOURCES = "recallo.sources";
-const PINNABLE = "recallo.pinnable";
-const LABELS = "recallo.sourceLabels";
+const SOURCES = "findling.sources";
+const PINNABLE = "findling.pinnable";
+const LABELS = "findling.sourceLabels";
 
 function remembered<T = string[]>(key: string, empty: string = "[]"): T {
   try {

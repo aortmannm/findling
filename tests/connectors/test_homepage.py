@@ -1,8 +1,8 @@
 """Homepage connector: conformance plus service mapping."""
 
-from recallo.connectors.homepage import HomepageConfig, HomepageConnector
-from recallo.sdk import Item
-from recallo.testing import ConnectorConformance
+from findling.connectors.homepage import HomepageConfig, HomepageConnector
+from findling.sdk import Item
+from findling.testing import ConnectorConformance
 from tests.fakes.homepage import FakeHomepage
 
 

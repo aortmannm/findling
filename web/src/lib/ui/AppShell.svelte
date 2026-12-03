@@ -64,7 +64,7 @@ function current(href: string): boolean {
 
 <div class="shell">
   <aside class="sidebar" aria-label="Main">
-    <a class="brand" href="/" aria-label="Recallo, search">
+    <a class="brand" href="/" aria-label="Findling, search">
       <span class="full"><Logo size={26} /></span>
       <span class="mini"><Logo size={30} wordmark={false} /></span>
     </a>
@@ -95,7 +95,7 @@ function current(href: string): boolean {
   </aside>
 
   <header class="topbar">
-    <a href="/" aria-label="Recallo, search"><Logo size={26} /></a>
+    <a href="/" aria-label="Findling, search"><Logo size={26} /></a>
     <span class="top-actions">
       <ThemeToggle />
       <a href="/account/" class="avatar" aria-label="Account">{initials || "?"}</a>

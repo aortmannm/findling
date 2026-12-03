@@ -31,8 +31,8 @@ jobs:
       - name: Meilisearch integration tests
         run: uv run --frozen pytest -q -m meili
         env:
-          RECALLO_TEST_MEILI_URL: http://127.0.0.1:7700
-          RECALLO_TEST_MEILI_KEY: ci-master-key-0123456789
+          FINDLING_TEST_MEILI_URL: http://127.0.0.1:7700
+          FINDLING_TEST_MEILI_KEY: ci-master-key-0123456789
 
   web:
     runs-on: ubuntu-latest

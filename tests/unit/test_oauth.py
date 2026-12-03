@@ -7,15 +7,15 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fastapi.testclient import TestClient
 
-from recallo import setup
-from recallo.connectors.registry import discover
-from recallo.crypto import SecretBox
-from recallo.oauth import OAuthFlows
-from recallo.runtime import Runtime
-from recallo.sources import SavedSources
+from findling import setup
+from findling.connectors.registry import discover
+from findling.crypto import SecretBox
+from findling.oauth import OAuthFlows
+from findling.runtime import Runtime
+from findling.sources import SavedSources
 from tests.fakes.gmail import CLIENT_ID, CLIENT_SECRET, REFRESH, FakeGmail
 
-CALLBACK = "https://recallo.example/api/v1/oauth/callback"
+CALLBACK = "https://findling.example/api/v1/oauth/callback"
 
 
 @pytest.fixture

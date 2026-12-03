@@ -1,9 +1,9 @@
 /**
- * Calls to the Recallo API with the session cookie. Every request carries the CSRF
+ * Calls to the Findling API with the session cookie. Every request carries the CSRF
  * header the server requires; a 401 sends the user to the sign-in page.
  */
 
-export const CSRF_HEADER = "X-Recallo-CSRF";
+export const CSRF_HEADER = "X-Findling-CSRF";
 
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
@@ -52,7 +52,7 @@ export async function signOut(everywhere = false): Promise<void> {
   await apiFetch(`/api/v1/auth/${everywhere ? "logout-everywhere" : "logout"}`, { method: "POST" });
   // The server also sends Clear-Site-Data; this covers browsers that ignore it.
   try {
-    indexedDB.deleteDatabase("recallo");
+    indexedDB.deleteDatabase("recallo"); // the offline copy (lib/offline.ts)
     for (const key of await caches.keys()) await caches.delete(key);
     for (const registration of await navigator.serviceWorker.getRegistrations()) {
       await registration.unregister();

@@ -5,8 +5,10 @@
  * would need a 240 MB download again after every update.
  */
 
-export const SHELL_PREFIX = "recallo-";
-export const RUNTIME_CACHE = "recallo-runtime";
+export const SHELL_PREFIX = "findling-";
+export const RUNTIME_CACHE = "findling-runtime";
+/** Caches from before the rename (Recallo); nothing reads them any more. */
+const LEGACY_PREFIX = "recallo-";
 
 export function shellCache(version: string): string {
   return `${SHELL_PREFIX}${version}`;
@@ -14,5 +16,9 @@ export function shellCache(version: string): string {
 
 /** The caches to delete once the shell cache `current` is in place. */
 export function staleCaches(keys: readonly string[], current: string): string[] {
-  return keys.filter((k) => k.startsWith(SHELL_PREFIX) && k !== current && k !== RUNTIME_CACHE);
+  return keys.filter(
+    (k) =>
+      k.startsWith(LEGACY_PREFIX) ||
+      (k.startsWith(SHELL_PREFIX) && k !== current && k !== RUNTIME_CACHE),
+  );
 }

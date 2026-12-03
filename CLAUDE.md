@@ -1,4 +1,4 @@
-# Recallo
+# Findling
 
 Open-source, local-only search across a person's self-hosted services: connectors
 read each service, text is embedded with a multilingual model (built in, or Ollama),
@@ -58,7 +58,7 @@ pushed secret stays in GitHub's caches and forks even after a force-push.
 
 ## Quality bar
 
-Recallo is meant to be a great open-source project, not a homelab script.
+Findling is meant to be a great open-source project, not a homelab script.
 Every change is held to that.
 
 - **Best practice by default.** Typed code (mypy/pyright strict, TypeScript
@@ -90,7 +90,7 @@ Every change is held to that.
 
 ## Connectors must be easy to write
 
-The community extending Recallo with connectors is how it grows. The connector
+The community extending Findling with connectors is how it grows. The connector
 developer experience is a core feature, not an afterthought; judge every core
 change by whether it makes writing a connector easier or harder.
 
@@ -104,12 +104,12 @@ change by whether it makes writing a connector easier or harder.
 - **Declarative config.** The connector's config is a Pydantic model. The
   setup page, validation and docs are generated from it, so the author writes
   no UI.
-- **Scaffold and conformance.** `recallo connector new <name>` creates the
+- **Scaffold and conformance.** `findling connector new <name>` creates the
   module, a fake service, tests and a docs page. A shared conformance test
   suite checks every connector against the contract (stable ids, working deep
   links, read-only, incremental sync); passing it is the definition of done.
-- **Two ways to ship.** In-tree under `app/recallo/connectors/`, or as a
-  separate pip package found via the `recallo.connectors` entry point, so a
+- **Two ways to ship.** In-tree under `app/findling/connectors/`, or as a
+  separate pip package found via the `findling.connectors` entry point, so a
   connector doesn't have to wait for a release.
 - **A reference connector** stays the best-documented code in the repo and is
   the template others copy.
@@ -148,7 +148,7 @@ Test-driven where it pays off, not as ritual.
 - Python 3.12, uv, FastAPI, ruff, pytest. Web app: SvelteKit static build +
   TypeScript. One `compose.yaml`; `restart: unless-stopped`, explicit
   `container_name`.
-- A new connector = one module in `app/recallo/connectors/`, a fake service in
+- A new connector = one module in `app/findling/connectors/`, a fake service in
   `tests/fakes/`, and a row in `docs/CONNECTORS.md`.
 - Docs describe the current state, not a log. Fix them in the same commit as
   the code.

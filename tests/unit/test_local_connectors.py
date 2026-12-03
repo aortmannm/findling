@@ -8,17 +8,17 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from recallo.config import ConnectorSection
-from recallo.connectors.registry import discover
-from recallo.runtime import Runtime
-from recallo.scaffold import new_local_connector
-from recallo.scheduler import Scheduler
+from findling.config import ConnectorSection
+from findling.connectors.registry import discover
+from findling.runtime import Runtime
+from findling.scaffold import new_local_connector
+from findling.scheduler import Scheduler
 
 GOOD = """
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
-from recallo.sdk import ConnectorConfig, Item, SnapshotConnector
+from findling.sdk import ConnectorConfig, Item, SnapshotConnector
 
 
 class ShelfConnector(SnapshotConnector[ConnectorConfig]):
@@ -58,7 +58,7 @@ def test_local_files_and_packages_are_loaded(tmp_path: Path) -> None:
 
 def test_a_broken_file_is_reported_and_the_rest_still_loads(tmp_path: Path) -> None:
     write(tmp_path, "shelf.py", GOOD.replace("{title}", "Dune"))
-    write(tmp_path, "typo.py", "from recallo.sdk import Itme\n")
+    write(tmp_path, "typo.py", "from findling.sdk import Itme\n")
     write(tmp_path, "syntax.py", "def broken(:\n")
     write(tmp_path, "empty.py", "X = 1\n")
     write(tmp_path, "paperless.py", GOOD.replace('"shelf"', '"paperless"'))  # name taken
@@ -120,24 +120,24 @@ def test_status_and_reload_show_load_errors(
 def test_switching_sources_is_for_admins(runtime: Runtime, client: TestClient) -> None:
     runtime.settings.connectors = {"notes": _section("list")}
     client.post("/api/v1/admin/users", json={"username": "kim", "password": "kim's long password"})
-    with TestClient(client.app, headers={"X-Recallo-CSRF": "1"}) as kim:
+    with TestClient(client.app, headers={"X-Findling-CSRF": "1"}) as kim:
         kim.post("/api/v1/auth/login", json={"username": "kim", "password": "kim's long password"})
         assert kim.post("/api/v1/sources/notes/enabled", json={"enabled": False}).status_code == 403
         assert kim.post("/api/v1/connectors/reload").status_code == 403
 
 
 def test_scaffolded_local_connector_passes_its_tests(tmp_path: Path) -> None:
-    """`recallo connector new --local` then `recallo connector test`, like in the container."""
+    """`findling connector new --local` then `findling connector test`, like in the container."""
     new_local_connector("bookmarks", tmp_path)
     assert discover(tmp_path).types["bookmarks"].__name__ == "BookmarksConnector"
     env = {
         **os.environ,
-        "RECALLO_CONNECTORS_DIR": str(tmp_path),
-        "RECALLO_CONFIG": str(tmp_path / "none.toml"),
+        "FINDLING_CONNECTORS_DIR": str(tmp_path),
+        "FINDLING_CONFIG": str(tmp_path / "none.toml"),
     }
     (tmp_path / "none.toml").write_text("")
     result = subprocess.run(
-        [sys.executable, "-m", "recallo.cli", "connector", "test", "bookmarks"],
+        [sys.executable, "-m", "findling.cli", "connector", "test", "bookmarks"],
         env=env,
         capture_output=True,
         text=True,

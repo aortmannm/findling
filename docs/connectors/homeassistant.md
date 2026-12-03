@@ -15,9 +15,9 @@ index only changes when the configuration does.
 
 ## Setup
 
-1. Create a user `recallo` (non-admin is fine) and a long-lived access token for
+1. Create a user `findling` (non-admin is fine) and a long-lived access token for
    it (Profile → Security).
-2. Add to `recallo.toml`:
+2. Add to `findling.toml`:
 
    ```toml
    [connectors.homeassistant]

@@ -9,20 +9,20 @@ they are ready, with credit if you want it.
 
 ## The security model
 
-Recallo holds a searchable copy of private data. Each owner decides whether
-their instance is reachable from the internet or only through a VPN, so Recallo
+Findling holds a searchable copy of private data. Each owner decides whether
+their instance is reachable from the internet or only through a VPN, so Findling
 is built as an internet-facing application.
 
 ### Checklist for an instance on the internet
 
 - [ ] Serve it over **HTTPS** only, through a reverse proxy with a real
-      certificate ([docs/DEPLOY.md](docs/DEPLOY.md)). Recallo refuses to sign in
+      certificate ([docs/DEPLOY.md](docs/DEPLOY.md)). Findling refuses to sign in
       over plain HTTP from other hosts.
 - [ ] Set `auth.trusted_proxies` to the proxy's address, so sign-in limits see
-      real client addresses and Recallo knows the connection is HTTPS.
+      real client addresses and Findling knows the connection is HTTPS.
 - [ ] Turn on **two-factor codes** for every account (account page), and set
       `auth.require_2fa_for_admins = true`.
-- [ ] Use long passwords (Recallo requires at least 12 characters; a few random
+- [ ] Use long passwords (Findling requires at least 12 characters; a few random
       words are easy to remember).
 - [ ] Back up `data/auth.sqlite` together with your config; it holds the accounts.
 - [ ] Keep the image up to date.
@@ -32,31 +32,31 @@ the smaller attack surface; the same login protects it there too.
 
 ### Access modes
 
-On first visit a wizard asks how Recallo is protected. Like Immich or Nextcloud,
+On first visit a wizard asks how Findling is protected. Like Immich or Nextcloud,
 **the first visitor of a fresh instance makes that choice and becomes its admin**,
-so finish setup right after you start Recallo, before its port is reachable by
+so finish setup right after you start Findling, before its port is reachable by
 anyone else. Afterwards the wizard is closed. To make the first visit need a
 one-time code from the server log, set `auth.require_setup_code = true`.
 
-1. **Password and two-factor codes**: recommended whenever Recallo is reachable
+1. **Password and two-factor codes**: recommended whenever Findling is reachable
    from the internet.
 2. **Password.**
-3. **No login**, for a private network or VPN. Anyone who can reach Recallo then
+3. **No login**, for a private network or VPN. Anyone who can reach Findling then
    sees everything and may change its settings, including connecting services and
-   probing hosts. This is the owner's choice; Recallo doesn't second-guess it. To
+   probing hosts. This is the owner's choice; Findling doesn't second-guess it. To
    limit it to some networks anyway, set `auth.open_networks` (CIDR list; private
-   ranges are listed in `recallo.auth.settings.PRIVATE_NETWORKS`).
+   ranges are listed in `findling.auth.settings.PRIVATE_NETWORKS`).
 
 Changing the mode later needs, in accounts mode, a signed-in admin's password
 (and two-factor code); without login, a setup code from the server
-(`recallo auth setup-code`), which also serves for recovery.
-`recallo auth mode accounts|open` and `auth.mode` in the config set it directly
+(`findling auth setup-code`), which also serves for recovery.
+`findling auth mode accounts|open` and `auth.mode` in the config set it directly
 for headless setups; a mode fixed in the config can't be changed in the web app.
 
 ### Sign-in
 
 - **Accounts** have Argon2id password hashes. There is no default password.
-  `recallo user add|list|password|reset-2fa` manages accounts on the server.
+  `findling user add|list|password|reset-2fa` manages accounts on the server.
 - **Sessions** are random 256-bit ids in a cookie that is `HttpOnly`,
   `SameSite=Strict` and, over HTTPS, `Secure` with the `__Host-` prefix. The
   server stores only their SHA-256. A session ends after 30 days without use, after
@@ -66,7 +66,7 @@ for headless setups; a mode fixed in the config can't be changed in the web app.
   app works: Authy, Google Authenticator, Aegis, 2FAS, ...; one step of clock
   drift is accepted) with ten single-use
   recovery codes. A code is accepted only once. An admin who lost their phone
-  can be reset on the server with `recallo user reset-2fa <name>`.
+  can be reset on the server with `findling user reset-2fa <name>`.
 - **Brute force:** after 5 failed attempts for an account (20 for an address) each
   further failure doubles a wait, up to 15 minutes, answered with `429` and
   `Retry-After`. Unknown users and wrong passwords give the same answer and take
@@ -86,9 +86,9 @@ for headless setups; a mode fixed in the config can't be changed in the web app.
   addresses), sends no credentials, runs one at a time and ends after 60 s at the
   latest (3 s and 64 KB per host).
 - **CSRF:** requests that change something with the session cookie, and sign-in
-  itself, must carry `X-Recallo-CSRF: 1` and, if the browser sends an `Origin`,
+  itself, must carry `X-Findling-CSRF: 1` and, if the browser sends an `Origin`,
   come from the same site. A foreign page can't set that header.
-- **Headers:** a strict Content-Security-Policy (only Recallo's own scripts, by
+- **Headers:** a strict Content-Security-Policy (only Findling's own scripts, by
   hash for the inline bootstrap; WebAssembly for the offline model), HSTS over
   HTTPS, `X-Content-Type-Options: nosniff`, `frame-ancestors 'none'`,
   `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on API answers.
@@ -97,14 +97,14 @@ for headless setups; a mode fixed in the config can't be changed in the web app.
 
 ### Data
 
-- **Your own connectors** in the `connectors/` folder run with Recallo's full
+- **Your own connectors** in the `connectors/` folder run with Findling's full
   rights. Only someone who can write to that folder on the server can add one;
   the web app never accepts code. For extra hardening, mount the folder read-only
   (`./connectors:/connectors:ro`) once you are done writing connectors.
 - **Tokens saved from the setup page** (and OAuth refresh tokens) are stored in
   `data/sources.json` with mode 600, **encrypted** with a key from
-  `RECALLO_SECRET_KEY` or, if that is unset, `data/secret.key` (created with mode
-  600). They are never returned by the API. Keep `RECALLO_SECRET_KEY` in `.env` so
+  `FINDLING_SECRET_KEY` or, if that is unset, `data/secret.key` (created with mode
+  600). They are never returned by the API. Keep `FINDLING_SECRET_KEY` in `.env` so
   a copy of the data folder alone doesn't reveal them; back up and protect both.
   Losing the key only means entering those tokens again.
 - **OAuth sign-in** (Gmail): admins only; authorization code with PKCE and a
@@ -116,15 +116,15 @@ for headless setups; a mode fixed in the config can't be changed in the web app.
   server, results are escaped in the browser, and Ask tells the model to treat
   sources as quoted data, never as instructions.
 - **Read-only connectors** refuse write requests; give each a dedicated
-  read-only account. Tokens belong in `.env`, never in `recallo.toml` or the
+  read-only account. Tokens belong in `.env`, never in `findling.toml` or the
   repository.
 - **No secret stores:** there is no connector for password managers, by design.
 - **The phone copy** (offline bundle and kept files) lives in the browser's
-  storage for Recallo's origin and is not encrypted at rest yet. Signing out
+  storage for Findling's origin and is not encrypted at rest yet. Signing out
   deletes it (`Clear-Site-Data` plus an explicit wipe).
 
 ## Upgrading from the shared access token
 
-Earlier development versions protected the API with one `RECALLO_ACCESS_TOKEN`.
+Earlier development versions protected the API with one `FINDLING_ACCESS_TOKEN`.
 It is gone: remove it from `.env`, create the admin with the setup code from the
 log, and create API tokens for scripts on the account page.

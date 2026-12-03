@@ -9,7 +9,7 @@ import OfflineStatus from "#lib/ui/OfflineStatus.svelte";
 import Page from "#lib/ui/Page.svelte";
 </script>
 
-<svelte:head><title>Kept offline · Recallo</title></svelte:head>
+<svelte:head><title>Kept offline · Findling</title></svelte:head>
 
 <Page
   title="Kept offline"
@@ -17,7 +17,7 @@ import Page from "#lib/ui/Page.svelte";
 >
   {#if !offlineCopy.secure}
     <Notice tone="warn" title="Offline use needs HTTPS">
-      It turns on once Recallo is behind HTTPS (a reverse proxy with a certificate, or a VPN
+      It turns on once Findling is behind HTTPS (a reverse proxy with a certificate, or a VPN
       address with one).
     </Notice>
   {/if}

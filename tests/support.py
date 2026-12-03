@@ -4,9 +4,9 @@ import hashlib
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 
-from recallo.health import Health
-from recallo.index.base import IndexChunk, SearchHit, SearchQuery
-from recallo.sdk import Bookmark, Checkpoint, Connector, ConnectorConfig, Delete, Item, Reconcile
+from findling.health import Health
+from findling.index.base import IndexChunk, SearchHit, SearchQuery
+from findling.sdk import Bookmark, Checkpoint, Connector, ConnectorConfig, Delete, Item, Reconcile
 
 
 class MemoryIndex:

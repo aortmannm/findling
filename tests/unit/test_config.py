@@ -2,23 +2,23 @@ from pathlib import Path
 
 import pytest
 
-from recallo.config import load_settings
-from recallo.errors import ConfigError
-from recallo.runtime import build_runtime
+from findling.config import load_settings
+from findling.errors import ConfigError
+from findling.runtime import build_runtime
 
 
 @pytest.fixture
 def config_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    path = tmp_path / "recallo.toml"
-    monkeypatch.setenv("RECALLO_CONFIG", str(path))
-    for name in ("RECALLO_PORT", "RECALLO_INDEX__URL", "NOTES_TOKEN"):
+    path = tmp_path / "findling.toml"
+    monkeypatch.setenv("FINDLING_CONFIG", str(path))
+    for name in ("FINDLING_PORT", "FINDLING_INDEX__URL", "NOTES_TOKEN"):
         monkeypatch.delenv(name, raising=False)
     return path
 
 
 def test_defaults_without_a_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("RECALLO_CONFIG", raising=False)
+    monkeypatch.delenv("FINDLING_CONFIG", raising=False)
     settings = load_settings()
     assert settings.index.backend == "meilisearch"
     assert settings.embedder.backend == "builtin"
@@ -38,8 +38,8 @@ def test_file_values_and_plugin_options(config_file: Path) -> None:
 
 def test_environment_overrides_the_file(config_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config_file.write_text('port = 9000\n[index]\nurl = "http://192.0.2.5:7700"\n')
-    monkeypatch.setenv("RECALLO_PORT", "9100")
-    monkeypatch.setenv("RECALLO_INDEX__URL", "http://192.0.2.9:7700")
+    monkeypatch.setenv("FINDLING_PORT", "9100")
+    monkeypatch.setenv("FINDLING_INDEX__URL", "http://192.0.2.9:7700")
     settings = load_settings()
     assert settings.port == 9100
     assert settings.index.options["url"] == "http://192.0.2.9:7700"

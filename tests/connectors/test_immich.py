@@ -1,8 +1,8 @@
 """Immich connector: conformance plus album and people mapping."""
 
-from recallo.connectors.immich import ImmichConfig, ImmichConnector
-from recallo.sdk import Item
-from recallo.testing import ConnectorConformance
+from findling.connectors.immich import ImmichConfig, ImmichConnector
+from findling.sdk import Item
+from findling.testing import ConnectorConformance
 from tests.fakes.immich import API_KEY, FakeImmich
 
 

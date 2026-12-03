@@ -1,6 +1,6 @@
 """How long result lists are, and whether the right item survives, under cutoff rules.
 
-    RECALLO_TEST_MEILI_URL=http://127.0.0.1:7701 RECALLO_TEST_MEILI_KEY=... \\
+    FINDLING_TEST_MEILI_URL=http://127.0.0.1:7701 FINDLING_TEST_MEILI_KEY=... \\
         uv run python -m bench.relevance
 
 Indexes the invented corpus, runs every benchmark query and the no-answer queries
@@ -17,25 +17,25 @@ from pathlib import Path
 from typing import Any
 
 from bench.corpus import DOCS, NO_ANSWER, QUERIES
-from recallo.embed.builtin import BuiltinEmbedder
-from recallo.index.base import SearchQuery
-from recallo.index.meilisearch import MeilisearchIndex
-from recallo.ingest.pipeline import Pipeline
-from recallo.sdk import Item
-from recallo.state import StateStore
+from findling.embed.builtin import BuiltinEmbedder
+from findling.index.base import SearchQuery
+from findling.index.meilisearch import MeilisearchIndex
+from findling.ingest.pipeline import Pipeline
+from findling.sdk import Item
+from findling.state import StateStore
 
 
 def main() -> None:
     name = f"relevance-{uuid.uuid4().hex[:8]}"
     index = MeilisearchIndex(
         MeilisearchIndex.Config(
-            url=os.environ.get("RECALLO_TEST_MEILI_URL", "http://127.0.0.1:7700"),
-            api_key=os.environ.get("RECALLO_TEST_MEILI_KEY"),
+            url=os.environ.get("FINDLING_TEST_MEILI_URL", "http://127.0.0.1:7700"),
+            api_key=os.environ.get("FINDLING_TEST_MEILI_KEY"),
             index_name=name,
         )
     )
     embedder = BuiltinEmbedder(
-        BuiltinEmbedder.Config(cache_dir=Path.home() / ".cache" / "recallo-test-models")
+        BuiltinEmbedder.Config(cache_dir=Path.home() / ".cache" / "findling-test-models")
     )
     pipeline = Pipeline(index, embedder, StateStore(":memory:"))
     pipeline.prepare()

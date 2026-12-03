@@ -2,9 +2,9 @@
 
 import json
 
-from recallo.connectors.gmail_imap import GmailImapConfig, GmailImapConnector
-from recallo.sdk import Bookmark, Checkpoint, CursorExpiredError, Delete, Item, Reconcile
-from recallo.testing import ConnectorConformance
+from findling.connectors.gmail_imap import GmailImapConfig, GmailImapConnector
+from findling.sdk import Bookmark, Checkpoint, CursorExpiredError, Delete, Item, Reconcile
+from findling.testing import ConnectorConformance
 from tests.fakes.gmail import ADDRESS, APP_PASSWORD, FakeImap, Mailbox
 
 _WRITES = ("STORE", "COPY", "MOVE", "EXPUNGE", "APPEND", "DELETE", "SELECT", "CREATE", "RENAME")

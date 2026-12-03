@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from recallo.connectors.gmail import GmailConfig, GmailConnector
-from recallo.sdk import Bookmark, Checkpoint, CursorExpiredError, Delete, Item
-from recallo.testing import ConnectorConformance
+from findling.connectors.gmail import GmailConfig, GmailConnector
+from findling.sdk import Bookmark, Checkpoint, CursorExpiredError, Delete, Item
+from findling.testing import ConnectorConformance
 from tests.fakes.gmail import (
     ADDRESS,
     CLIENT_ID,

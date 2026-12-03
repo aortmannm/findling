@@ -1,8 +1,8 @@
 """Paperless connector: the conformance suite plus Paperless-specific behaviour."""
 
-from recallo.connectors.paperless import PaperlessConfig, PaperlessConnector
-from recallo.sdk import Checkpoint, Delete, Item
-from recallo.testing import ConnectorConformance
+from findling.connectors.paperless import PaperlessConfig, PaperlessConnector
+from findling.sdk import Checkpoint, Delete, Item
+from findling.testing import ConnectorConformance
 from tests.fakes.paperless import TOKEN, FakePaperless
 
 

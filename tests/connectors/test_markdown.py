@@ -2,9 +2,9 @@
 
 import pytest
 
-from recallo.connectors.markdown import MarkdownConfig, MarkdownConnector
-from recallo.sdk import Item
-from recallo.testing import ConnectorConformance
+from findling.connectors.markdown import MarkdownConfig, MarkdownConnector
+from findling.sdk import Item
+from findling.testing import ConnectorConformance
 from tests.fakes.markdown import FakeNotesFolder
 
 

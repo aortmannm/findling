@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from recallo.display import display_type, source_label
+from findling.display import display_type, source_label
 
 # Shared with the web app's copy of the table (web/src/lib/displayType.test.ts).
 CASES: list[dict[str, Any]] = json.loads(

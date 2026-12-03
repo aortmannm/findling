@@ -3,13 +3,13 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from recallo.api.app import create_app
-from recallo.connectors.registry import discover
-from recallo.index.meilisearch import MeilisearchError
-from recallo.offline import OfflineStore
-from recallo.runtime import Runtime
-from recallo.sdk import ConnectorConfig
-from recallo.sync import SyncReport
+from findling.api.app import create_app
+from findling.connectors.registry import discover
+from findling.index.meilisearch import MeilisearchError
+from findling.offline import OfflineStore
+from findling.runtime import Runtime
+from findling.sdk import ConnectorConfig
+from findling.sync import SyncReport
 from tests.support import CountingEmbedder, ListConnector
 
 
@@ -69,23 +69,23 @@ def test_webhooks_need_the_configured_secret(client: TestClient, runtime: Runtim
     connector.config = ConnectorConfig(webhook_secret="hook-secret")
     assert client.post("/api/v1/hooks/notes", json={}).status_code == 403
     response = client.post(
-        "/api/v1/hooks/notes", json={}, headers={"X-Recallo-Secret": "hook-secret"}
+        "/api/v1/hooks/notes", json={}, headers={"X-Findling-Secret": "hook-secret"}
     )
     assert response.status_code == 404  # ListConnector has no webhook support
     assert "no webhook support" in response.json()["detail"]
 
 
 def test_serves_the_built_web_app(runtime: Runtime, tmp_path: Path) -> None:
-    (tmp_path / "index.html").write_text("<title>Recallo</title>")
+    (tmp_path / "index.html").write_text("<title>Findling</title>")
     app = create_app(lambda: runtime, background_sync=False, web_dir=tmp_path)
     with TestClient(app) as client:
-        assert "<title>Recallo</title>" in client.get("/").text
+        assert "<title>Findling</title>" in client.get("/").text
         assert client.get("/api/v1/health").status_code == 200
 
 
 def test_search_says_when_the_index_is_not_ready(client: TestClient, runtime: Runtime) -> None:
     def broken(query: object) -> list[object]:
-        raise MeilisearchError("Index `recallo` not found.")
+        raise MeilisearchError("Index `findling` not found.")
 
     runtime.index.search = broken  # type: ignore[method-assign,assignment]
     response = client.get("/api/v1/search", params={"q": "zelt"})
@@ -129,7 +129,7 @@ def test_offline_bundle_endpoint(client: TestClient, runtime: Runtime) -> None:
 def test_links_point_to_the_public_url_without_reindexing(
     client: TestClient, runtime: Runtime
 ) -> None:
-    from recallo.connectors.homepage import HomepageConfig
+    from findling.connectors.homepage import HomepageConfig
 
     connector = runtime.connectors["notes"]
     assert isinstance(connector, ListConnector)
@@ -148,7 +148,7 @@ def test_links_point_to_the_public_url_without_reindexing(
 def test_hits_of_a_service_with_an_installed_web_app_say_so(
     client: TestClient, runtime: Runtime
 ) -> None:
-    from recallo.connectors.homepage import HomepageConfig
+    from findling.connectors.homepage import HomepageConfig
 
     connector = runtime.connectors["notes"]
     assert isinstance(connector, ListConnector)
@@ -184,7 +184,7 @@ def test_hits_carry_the_app_link_of_sources_with_an_app(
 def test_scan_jobs_report_progress_and_can_be_cancelled(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from recallo import setup
+    from findling import setup
 
     monkeypatch.setattr(setup, "SCANNER", setup.Scanner(port_open=lambda h, p, t: False))
     started = client.post("/api/v1/discover/jobs", json={"hosts": ["192.0.2.0/30"]}).json()
@@ -200,7 +200,7 @@ def test_scan_jobs_report_progress_and_can_be_cancelled(
 def test_found_services_stay_listed_until_connected_or_dismissed(
     client: TestClient, runtime: Runtime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from recallo import setup
+    from findling import setup
     from tests.fakes.immich import FakeImmich
 
     monkeypatch.setattr(
@@ -238,7 +238,7 @@ def test_found_services_stay_listed_until_connected_or_dismissed(
 
 
 def test_found_services_hide_connected_ones(client: TestClient, runtime: Runtime) -> None:
-    from recallo.connectors.homepage import HomepageConfig, HomepageConnector
+    from findling.connectors.homepage import HomepageConfig, HomepageConnector
 
     runtime.state.record_scan([("homepage", "http://192.0.2.9:3000")], 1.0)
     assert len(client.get("/api/v1/discover/found").json()) == 1

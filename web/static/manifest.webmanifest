@@ -1,6 +1,6 @@
 {
-  "name": "Recallo",
-  "short_name": "Recallo",
+  "name": "Findling",
+  "short_name": "Findling",
   "description": "Search everything in your self-hosted services, even offline.",
   "start_url": "/",
   "display": "standalone",

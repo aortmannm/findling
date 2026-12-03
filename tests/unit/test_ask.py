@@ -4,9 +4,9 @@ from collections.abc import Iterator, Sequence
 import httpx
 from fastapi.testclient import TestClient
 
-from recallo.answer.base import Passage
-from recallo.answer.ollama import OllamaAnswerer
-from recallo.runtime import Runtime
+from findling.answer.base import Passage
+from findling.answer.ollama import OllamaAnswerer
+from findling.runtime import Runtime
 from tests.support import ListConnector
 
 

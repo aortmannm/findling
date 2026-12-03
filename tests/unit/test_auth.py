@@ -7,12 +7,12 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from recallo.api.app import create_app
-from recallo.auth import totp
-from recallo.runtime import Runtime
+from findling.api.app import create_app
+from findling.auth import totp
+from findling.runtime import Runtime
 from tests.unit.conftest import ADMIN_PASSWORD
 
-CSRF = {"X-Recallo-CSRF": "1"}
+CSRF = {"X-Findling-CSRF": "1"}
 REMOTE = ("203.0.113.5", 40000)  # documentation address: "somewhere on the internet"
 
 
@@ -32,7 +32,7 @@ def remote(runtime: Runtime) -> Iterator[TestClient]:
     app = create_app(lambda: runtime, background_sync=False)
     headers = {**CSRF, "X-Forwarded-For": REMOTE[0], "X-Forwarded-Proto": "https"}
     with TestClient(
-        app, client=("198.51.100.1", 443), headers=headers, base_url="https://recallo.example"
+        app, client=("198.51.100.1", 443), headers=headers, base_url="https://findling.example"
     ) as client:
         yield client
 
@@ -108,7 +108,7 @@ def test_cookie_requests_that_change_things_need_the_csrf_header(client: TestCli
     no_header = client.post(
         "/api/v1/auth/tokens",
         json={"name": "x", "scopes": ["search"]},
-        headers={"X-Recallo-CSRF": ""},
+        headers={"X-Findling-CSRF": ""},
     )
     assert no_header.status_code == 403
     foreign = client.post(
@@ -130,7 +130,7 @@ def test_login_itself_is_csrf_protected(runtime: Runtime, anonymous: TestClient)
     forged = anonymous.post(
         "/api/v1/auth/login",
         json={"username": "admin", "password": ADMIN_PASSWORD},
-        headers={"X-Recallo-CSRF": ""},
+        headers={"X-Findling-CSRF": ""},
     )
     assert forged.status_code == 403
 
@@ -143,7 +143,7 @@ def test_session_cookie_flags(remote: TestClient, runtime: Runtime) -> None:
     runtime.auth.settings.require_2fa_for_admins = False
     response = login(remote)
     cookie = response.headers["set-cookie"]
-    assert cookie.startswith("__Host-recallo_session=")
+    assert cookie.startswith("__Host-findling_session=")
     for flag in ("HttpOnly", "Secure", "SameSite=strict", "Path=/"):
         assert flag.lower() in cookie.lower()
 
@@ -218,11 +218,11 @@ def test_admins_can_be_required_to_use_2fa_from_afar(remote: TestClient, runtime
 
 def test_totp_uri_suits_authy_and_other_apps() -> None:
     uri = totp.uri("JBSWY3DPEHPK3PXP", "anna")
-    assert uri.startswith("otpauth://totp/Recallo:anna?")
+    assert uri.startswith("otpauth://totp/Findling:anna?")
     params = dict(p.split("=") for p in uri.split("?", 1)[1].split("&"))
     assert params == {
         "secret": "JBSWY3DPEHPK3PXP",
-        "issuer": "Recallo",
+        "issuer": "Findling",
         "algorithm": "SHA1",
         "digits": "6",
         "period": "30",
@@ -265,7 +265,7 @@ def test_api_tokens_are_scoped_hashed_and_revocable(
     assert anonymous.get("/api/v1/search", params={"q": "x"}, headers=bearer).status_code == 401
 
 
-def test_plain_users_cannot_configure_recallo(client: TestClient, runtime: Runtime) -> None:
+def test_plain_users_cannot_configure_findling(client: TestClient, runtime: Runtime) -> None:
     assert (
         client.post(
             "/api/v1/admin/users", json={"username": "kim", "password": "kim's long password"}

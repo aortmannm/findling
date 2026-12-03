@@ -2,10 +2,10 @@ from collections.abc import Iterator, Sequence
 
 import pytest
 
-from recallo.ingest.pipeline import Pipeline
-from recallo.sdk import Bookmark, Checkpoint, CursorExpiredError, Delete, Item, Reconcile
-from recallo.state import StateStore
-from recallo.sync import Progress, SyncEngine
+from findling.ingest.pipeline import Pipeline
+from findling.sdk import Bookmark, Checkpoint, CursorExpiredError, Delete, Item, Reconcile
+from findling.state import StateStore
+from findling.sync import Progress, SyncEngine
 from tests.support import CountingEmbedder, ListConnector, MemoryIndex
 
 

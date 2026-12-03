@@ -9,7 +9,7 @@ spike, not by guessing.
 |---|---|
 | **Connectors** | One per service. Read-only. Full sync once, then incremental updates. Each yields `Item`s (see [CONNECTORS.md](CONNECTORS.md)) |
 | **Ingest** | Extracts text (Tika or `pypdf`/`python-docx`, OCR only when a PDF has no text layer), splits it into chunks, hashes each chunk so unchanged text is never re-embedded |
-| **Embedder** | Default: **built in**, a small multilingual model running in-process on the CPU (`fastembed`/ONNX, `paraphrase-multilingual-mpnet-base-v2`, chosen by the [benchmark](BENCHMARKS.md)), so Recallo works without any model server. Optional: Ollama (e.g. `bge-m3` on a GPU) or any OpenAI-compatible `/v1/embeddings` server. Recallo computes all vectors itself and hands them to the index |
+| **Embedder** | Default: **built in**, a small multilingual model running in-process on the CPU (`fastembed`/ONNX, `paraphrase-multilingual-mpnet-base-v2`, chosen by the [benchmark](BENCHMARKS.md)), so Findling works without any model server. Optional: Ollama (e.g. `bge-m3` on a GPU) or any OpenAI-compatible `/v1/embeddings` server. Findling computes all vectors itself and hands them to the index |
 | **Index** | Meilisearch with hybrid search: keyword (typo-tolerant) and vector, combined with a semantic ratio. Holds items and chunks with their deep links |
 | **API** | FastAPI, versioned under `/api/v1`: `search` (as-you-type), `hooks/<source>` (webhooks), `status`, `health`, the setup API (`connectors`, `connectors/<type>/check`, `discover`); `ask` (optional LLM answer with cited sources, streamed), `offline/bundle` and `offline/model` (the phone copy), `items/<source>/<id>/original` |
 | **Web app** | Static SvelteKit build served by the API. One search box, results grouped by source, filters by source, type and date. Installable PWA |
@@ -59,7 +59,7 @@ server can't be reached.
 - **Semantic search offline:** the query is embedded on the phone with
   `paraphrase-multilingual-MiniLM-L12-v2` through transformers.js, the same ONNX
   file the server used for the stored vectors, so both sides produce the same
-  vectors. Recallo serves the model files (about 235 MB, downloaded once when the
+  vectors. Findling serves the model files (about 235 MB, downloaded once when the
   user switches this on) and the ONNX WebAssembly runtime itself; no third-party
   host is involved. On the benchmark queries the offline search finds the right
   note first in 79% of cases, like the model does on the server.
@@ -86,7 +86,7 @@ server can't be reached.
 - Every connector uses a **dedicated read-only account or token** where the
   service supports it.
 - The index is a copy of private data. Each owner decides whether their instance
-  faces the internet or only a VPN, so Recallo is built to be internet-facing:
+  faces the internet or only a VPN, so Findling is built to be internet-facing:
   every API path needs a signed-in user or an API token (default deny).
 - Secret stores (password managers) have no connector and never will.
 - **Accounts (settled):** users with Argon2id passwords; the first admin is
@@ -107,7 +107,7 @@ server can't be reached.
 | Server, connectors | Python 3.12, FastAPI, Pydantic, uv | Connectors are the community's entry point, and Python is what most self-hosters write API scripts in; most service clients exist for it; best text-extraction and in-process embedding libraries. Speed is not a reason against it: the index and the model do the heavy work |
 | Web app / PWA | SvelteKit (static build), TypeScript | Small, fast bundles matter for an offline app on a phone; no Node server at runtime |
 | Index | Meilisearch | Hybrid keyword + vector search with typo tolerance in one engine, simple to run |
-| Models | Built-in ONNX by default, Ollama optional | Trying Recallo must not require a GPU or a model server |
+| Models | Built-in ONNX by default, Ollama optional | Trying Findling must not require a GPU or a model server |
 
 Considered and rejected: **TypeScript everywhere** (shared types, one
 language, but weaker text extraction and embedding ecosystem), **Go or Rust**
@@ -120,7 +120,7 @@ One `compose.yaml`, `docker compose up -d`:
 
 | Container | Default | Role |
 |---|---|---|
-| `recallo` | yes | API, web app, connectors, built-in embedder. Multi-arch image (amd64, arm64) on GHCR, plus a `-cuda` variant |
+| `findling` | yes | API, web app, connectors, built-in embedder. Multi-arch image (amd64, arm64) on GHCR, plus a `-cuda` variant |
 | `meilisearch` | yes | The index, official image, own volume |
 | `ollama` | profile `ollama` | Larger embedding models on a GPU, and the "Ask" model |
 | `tika` | profile `tika` | Extra file types and OCR |
@@ -132,9 +132,9 @@ mode for tiny setups is possible later through the SQLite index backend.
 ## Extension points
 
 The core only knows interfaces. Each one is a plugin type, registered through
-Python entry points (`recallo.connectors`, `recallo.extractors`,
-`recallo.embedders`, `recallo.index`, `recallo.answerers`), so a third-party
-package can add one without changing Recallo itself.
+Python entry points (`findling.connectors`, `findling.extractors`,
+`findling.embedders`, `findling.index`, `findling.answerers`), so a third-party
+package can add one without changing Findling itself.
 
 | Interface | Built-in | Possible later |
 |---|---|---|

@@ -1,1 +1,1 @@
-# Mount point for recallo.toml (see recallo.example.toml). Contents are git-ignored.
+# Mount point for findling.toml (see findling.example.toml). Contents are git-ignored.

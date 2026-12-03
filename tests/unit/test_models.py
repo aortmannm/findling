@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from recallo.sdk import Item
+from findling.sdk import Item
 
 WHEN = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
 

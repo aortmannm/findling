@@ -3,7 +3,7 @@ from typing import ClassVar
 
 import docx
 
-from recallo.ingest.extract import Extractors, guess_mime
+from findling.ingest.extract import Extractors, guess_mime
 
 
 def minimal_pdf(text: str) -> bytes:

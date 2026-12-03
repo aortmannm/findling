@@ -82,5 +82,5 @@ built-in model:
 
 The default keeps every right answer the search found before and cuts the lists
 from 20 to about 3 results. Stricter floors also empty the no-answer lists, but
-start to drop right answers. Both values are in `[search]` in `recallo.toml`;
+start to drop right answers. Both values are in `[search]` in `findling.toml`;
 similarity depends on the model, so run `bench.relevance` again after switching.

@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 
-from recallo.testing import FakeService, route
+from findling.testing import FakeService, route
 
 
 class FakeHomepage(FakeService):
