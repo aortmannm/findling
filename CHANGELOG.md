@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **No more "Search by meaning" switch.** Online search was always keyword plus
+  meaning; the switch only fetched the 235 MB model for searching the offline copy
+  by meaning, and its place in the sidebar suggested otherwise. The installed app
+  now fetches that model by itself (not over mobile data or data saver), a browser
+  tab offers "Download now" on the Kept offline page, and offline search matches
+  keywords until the model is there. The sidebar only shows the offline copy's size.
 - **Recallo is now called Findling.** Package, command, `FINDLING_*` environment
   variables, `findling.toml`, entry-point groups, headers and the web app use the
   new name. Existing installations keep working: old variables, `recallo.toml`, the

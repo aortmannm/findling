@@ -13,7 +13,8 @@ const PREFERENCE = "findling.semantic-offline";
 
 let extractor: Promise<Extractor> | undefined;
 
-export function wanted(): boolean {
+/** Whether the user asked for the model on this device (kept across visits). */
+export function requested(): boolean {
   try {
     return localStorage.getItem(PREFERENCE) === "1";
   } catch {
@@ -21,11 +22,11 @@ export function wanted(): boolean {
   }
 }
 
-export function setWanted(on: boolean): void {
+export function request(): void {
   try {
-    localStorage.setItem(PREFERENCE, on ? "1" : "0");
+    localStorage.setItem(PREFERENCE, "1");
   } catch {
-    // no storage: the choice lasts for this page only
+    // no storage: the request lasts for this page only
   }
 }
 

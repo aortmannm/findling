@@ -1,11 +1,12 @@
 /**
  * The offline copy's state on this device, shared by the search page, the
  * "Kept offline" page and the sidebar: stored items, kept originals and the
- * optional in-browser model for searching by meaning.
+ * in-browser model for searching by meaning without a connection.
  */
 
 import type { Hit, SearchResult } from "./api.ts";
 import * as embedder from "./embed.ts";
+import { loadModelNow, onConnectionChange, thisDevice } from "./modelPolicy.ts";
 import * as offline from "./offline.ts";
 import { withTimeout } from "./searchFlow.ts";
 
@@ -18,7 +19,6 @@ export type ModelState = "off" | "loading" | "ready" | "failed";
 class OfflineCopy {
   stored = $state(0);
   synced = $state<string | undefined>(undefined);
-  semantic = $state(false);
   modelState = $state<ModelState>("off");
   kept = $state<offline.Pin[]>([]);
   /** "<source>:<id>" of the item being downloaded, if any. */
@@ -39,8 +39,8 @@ class OfflineCopy {
       this.stored = await offline.load();
       this.kept = await offline.pins();
       this.synced = await offline.lastSynced();
-      this.semantic = embedder.wanted();
-      if (this.semantic && this.secure) void this.loadModel();
+      this.loadModelIfDue();
+      onConnectionChange(() => this.loadModelIfDue());
       await this.refresh();
     })();
     setInterval(() => void this.refresh(), SYNC_EVERY_MS);
@@ -70,6 +70,19 @@ class OfflineCopy {
     }
   }
 
+  /** Fetch the model where offline use is likely (see modelPolicy.ts). */
+  loadModelIfDue(): void {
+    if (this.modelState === "loading" || this.modelState === "ready") return;
+    if (loadModelNow(thisDevice(this.secure, embedder.requested()))) void this.loadModel();
+  }
+
+  /** The user asked for the model on this device; it stays wanted on later visits. */
+  requestModel(): void {
+    embedder.request();
+    void this.keepStorage();
+    void this.loadModel();
+  }
+
   async loadModel(): Promise<void> {
     this.modelState = "loading";
     try {
@@ -77,29 +90,6 @@ class OfflineCopy {
       this.modelState = "ready";
     } catch {
       this.modelState = "failed";
-    }
-  }
-
-  setSemantic(on: boolean): void {
-    this.semantic = on;
-    embedder.setWanted(on);
-    if (on) {
-      void this.keepStorage();
-      void this.loadModel();
-    }
-  }
-
-  /** One line about the model, empty when it is off. */
-  get modelText(): string {
-    switch (this.modelState) {
-      case "loading":
-        return "Downloading the model…";
-      case "ready":
-        return "Ready.";
-      case "failed":
-        return "The model could not be loaded.";
-      default:
-        return "";
     }
   }
 

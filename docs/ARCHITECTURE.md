@@ -59,9 +59,13 @@ server can't be reached.
 - **Semantic search offline:** the query is embedded on the phone with
   `paraphrase-multilingual-MiniLM-L12-v2` through transformers.js, the same ONNX
   file the server used for the stored vectors, so both sides produce the same
-  vectors. Findling serves the model files (about 235 MB, downloaded once when the
-  user switches this on) and the ONNX WebAssembly runtime itself; no third-party
-  host is involved. On the benchmark queries the offline search finds the right
+  vectors. Findling serves the model files (about 235 MB, downloaded once) and the
+  ONNX WebAssembly runtime itself; no third-party host is involved. There is no
+  switch: the installed app fetches the model by itself unless the browser reports
+  mobile data or data saver (it retries when the connection changes), and a browser
+  tab fetches it only after "Download now" on the Kept offline page. Until the model
+  is there, offline search matches keywords. Online search is always hybrid on the
+  server and never needs this model. On the benchmark queries the offline search finds the right
   note first in 79% of cases, like the model does on the server.
 - **Originals offline:** only on demand. "Keep offline" on a hit downloads the
   original through `/api/v1/items/<source>/<id>/original` (connectors that

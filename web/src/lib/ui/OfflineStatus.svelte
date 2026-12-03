@@ -1,14 +1,12 @@
 <script lang="ts">
 import { formatDateTime } from "../format.ts";
 import { offlineCopy } from "../offlineCopy.svelte.ts";
-import { uid } from "./field.ts";
+import Button from "./Button.svelte";
 import StatusDot from "./StatusDot.svelte";
-import Switch from "./Switch.svelte";
 
 /** `compact` is the sidebar version: shorter texts, same state. */
 let { compact = false }: { compact?: boolean } = $props();
 
-const switchId = uid("semantic");
 const tone = $derived(
   !offlineCopy.secure ? "warn" : offlineCopy.stored > 0 ? "good" : ("off" as const),
 );
@@ -20,6 +18,18 @@ const line = $derived.by(() => {
   const when = formatDateTime(offlineCopy.synced);
   if (compact) return `Offline copy · ${items}`;
   return `Offline copy on this device: ${items}${when ? `, updated ${when}` : ""}.`;
+});
+const model = $derived.by(() => {
+  switch (offlineCopy.modelState) {
+    case "ready":
+      return "This device can search the copy by meaning too.";
+    case "loading":
+      return "Downloading the language model for searching by meaning…";
+    case "failed":
+      return "The language model could not be downloaded, so the copy is searched by keyword.";
+    default:
+      return "The copy is searched by keyword for now.";
+  }
 });
 </script>
 
@@ -35,23 +45,21 @@ const line = $derived.by(() => {
         : "The browser may clear it when space runs low; installing Findling usually prevents that."}
     </p>
   {/if}
-  {#if offlineCopy.secure && offlineCopy.stored > 0}
-    <div class="option">
-      <Switch
-        checked={offlineCopy.semantic}
-        onchange={(on) => offlineCopy.setSemantic(on)}
-        id={switchId}
-      />
-      <label for={switchId} class="text">
-        {#if compact}
-          Search by meaning<span class="visually-hidden"> when offline</span>
-        {:else}
-          Search by meaning when offline (downloads a 240 MB model once)
-        {/if}
-      </label>
-    </div>
-    <!-- Reserved height, so nothing jumps when the line fills or wraps. -->
-    <p class="state" aria-live="polite">{offlineCopy.modelText}</p>
+  {#if !compact && offlineCopy.secure && offlineCopy.stored > 0}
+    <p class="muted explain">
+      Online, Findling always searches by keyword and by meaning. Without a connection, this
+      device searches its copy; to search it by meaning as well, it needs a language model
+      (about 235 MB, downloaded once). The installed app fetches it by itself on Wi-Fi.
+    </p>
+    <!-- Reserved height, so nothing jumps when the line changes or wraps. -->
+    <p class="state" aria-live="polite">{model}</p>
+    {#if offlineCopy.modelState === "off" || offlineCopy.modelState === "failed"}
+      <div>
+        <Button variant="secondary" size="sm" onclick={() => offlineCopy.requestModel()}>
+          {offlineCopy.modelState === "failed" ? "Try again" : "Download now (235 MB)"}
+        </Button>
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -72,16 +80,8 @@ const line = $derived.by(() => {
   .compact .line {
     color: var(--muted);
   }
-  .option {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sp-3);
-  }
-  .text {
-    padding-top: 1px;
-    cursor: default;
-  }
-  .storage {
+  .storage,
+  .explain {
     margin: var(--sp-2) 0 0;
     font-size: var(--t-sm);
   }
@@ -89,9 +89,5 @@ const line = $derived.by(() => {
     min-height: calc(2 * 1.5em);
     color: var(--muted);
     font-size: var(--t-sm);
-  }
-  .compact .state {
-    min-height: 1.5em;
-    font-size: var(--t-xs);
   }
 </style>
