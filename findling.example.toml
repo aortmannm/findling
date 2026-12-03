@@ -13,6 +13,8 @@
 backend = "meilisearch"
 # url = "http://localhost:7700"
 # api_key = "${MEILI_MASTER_KEY}"
+# batch_documents = 1000     # chunks per write request while syncing
+# max_queued_tasks = 4       # writes waiting in Meilisearch before syncing pauses
 
 [embedder]
 backend = "builtin"          # CPU, in-process; or "ollama", "openai"

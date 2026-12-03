@@ -191,3 +191,24 @@ def test_an_expired_cursor_leads_to_a_full_sync(setup: Setup) -> None:
     report = engine.sync("notes", connector)
     assert (report.ok, report.mode) == (True, "full")
     assert state.cursor("notes") == "1"
+
+
+def test_a_failed_index_write_stops_the_sync_and_the_next_one_redoes_it(setup: Setup) -> None:
+    engine, index, connector, state = setup
+    index.fail_flush = True
+    report = engine.sync("notes", connector)
+    assert not report.ok
+    assert state.cursor("notes") is None
+    assert state.item_ids("notes") == set()
+    report = engine.sync("notes", connector)
+    assert (report.mode, report.indexed, report.ok) == ("full", 2, True)
+    assert state.item_ids("notes") == {"a", "b"}
+
+
+def test_index_writes_are_confirmed_in_batches(setup: Setup) -> None:
+    engine, index, connector, _ = setup
+    for n in range(10):
+        connector.put(f"n{n}", f"Notiz {n}")
+    engine.flush_every = 4
+    engine.sync("notes", connector)
+    assert index.flushes == 4  # after 4, 8 and 12 items, then at the end

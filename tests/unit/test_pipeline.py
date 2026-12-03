@@ -154,3 +154,33 @@ def test_huge_texts_are_cut_before_embedding() -> None:
     pipeline.prepare()
     pipeline.upsert("notes", note("Zeile mit Text. " * 100_000))
     assert len(embedder.embedded) <= 6, "about 2000 characters, not 1.6 million"
+
+
+def test_an_item_counts_as_indexed_only_once_the_index_confirmed_it(parts: Parts) -> None:
+    pipeline, index, embedder, state = parts
+    pipeline.upsert("notes", note())
+    assert state.content_hash("notes", "7") is None  # written, not confirmed yet
+    assert not pipeline.upsert("notes", note())  # the same version twice is still unchanged
+    pipeline.flush()
+    restarted = Pipeline(index, embedder, state, chunk_size=500, chunk_overlap=50)
+    assert not restarted.upsert("notes", note())
+
+
+def test_a_failed_index_write_leaves_the_item_to_be_written_again(parts: Parts) -> None:
+    pipeline, index, _, state = parts
+    pipeline.upsert("notes", note())
+    index.fail_flush = True
+    with pytest.raises(RuntimeError):
+        pipeline.flush()
+    assert state.content_hash("notes", "7") is None
+    assert pipeline.upsert("notes", note())
+
+
+def test_a_removal_is_recorded_once_confirmed(parts: Parts) -> None:
+    pipeline, _, _, state = parts
+    pipeline.upsert("notes", note())
+    pipeline.flush()
+    pipeline.delete("notes", "7")
+    assert state.item_ids("notes") == {"7"}
+    pipeline.flush()
+    assert state.item_ids("notes") == set()

@@ -51,7 +51,7 @@ def main() -> None:
                 updated=datetime(2026, 1, 1, tzinfo=UTC),
             ),
         )
-    index.wait_for_tasks()
+    pipeline.flush()
 
     def hits(text: str) -> list[Any]:
         query = SearchQuery(text=text, vector=embedder.embed_query(text), limit=20)

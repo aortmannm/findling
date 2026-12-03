@@ -84,6 +84,9 @@ class StateStore:
         self._lock = threading.Lock()
         with self._lock, self._db:
             self._db.execute("PRAGMA journal_mode=WAL")
+            # With WAL, NORMAL stays consistent after a crash and saves an fsync per
+            # commit; at worst the last commits are lost, and a sync redoes them.
+            self._db.execute("PRAGMA synchronous=NORMAL")
             migrate(self._db, _MIGRATIONS, name="state")
 
     # -- meta ----------------------------------------------------------------------------
@@ -156,16 +159,18 @@ class StateStore:
             "SELECT content_hash FROM items WHERE source = ? AND item_id = ?", source, item_id
         )
 
-    def set_item(self, source: str, item_id: str, content_hash: str) -> None:
-        self._write(
-            "INSERT OR REPLACE INTO items (source, item_id, content_hash) VALUES (?, ?, ?)",
-            source,
-            item_id,
-            content_hash,
-        )
-
-    def forget_item(self, source: str, item_id: str) -> None:
-        self._write("DELETE FROM items WHERE source = ? AND item_id = ?", source, item_id)
+    def set_items(self, changes: Iterable[tuple[str, str, str | None]]) -> None:
+        """Store ``(source, item_id, content_hash)`` in one transaction; ``None`` forgets."""
+        rows = list(changes)
+        with self._lock, self._db:
+            self._db.executemany(
+                "INSERT OR REPLACE INTO items (source, item_id, content_hash) VALUES (?, ?, ?)",
+                [r for r in rows if r[2] is not None],
+            )
+            self._db.executemany(
+                "DELETE FROM items WHERE source = ? AND item_id = ?",
+                [(source, item_id) for source, item_id, h in rows if h is None],
+            )
 
     def item_ids(self, source: str) -> set[str]:
         with self._lock:

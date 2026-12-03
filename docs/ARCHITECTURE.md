@@ -44,6 +44,14 @@ service no longer accepts (`CursorExpiredError`) leads to a full sync. Sources s
 (`ingest.parallel_sources`, default 3), so a long first sync doesn't hold up the
 others; embedding runs one batch at a time, and search queries never wait for it.
 
+Index writes are batched: the Meilisearch backend sends the chunks of many items
+in one request and cuts the surplus chunks of changed items in one delete, with
+at most a few tasks queued (`index.max_queued_tasks`), so a slow index slows the
+sync instead of piling up work. An item counts as indexed only after the index
+confirmed its batch (`Index.flush`), which happens before every bookmark and
+cursor is stored and every 500 items. A failed batch stops that sync with an
+error, and the next sync writes those items again.
+
 ## Upgrades: schema versions
 
 Each stored format carries a version, so an update can change it safely:

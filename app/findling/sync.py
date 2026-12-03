@@ -4,6 +4,10 @@ A long full sync that yields bookmarks survives a restart: the next full sync
 continues from the last bookmark, and what was yielded before it still counts for
 reconcile. A cursor the service no longer accepts leads to a full sync.
 
+Index writes are confirmed in batches: before a bookmark or cursor is stored, and
+every ``flush_every`` items. A failed batch stops the sync with an error; nothing
+since the previous confirmation counts as done, so the next sync redoes it.
+
 Errors are contained: one failing item is logged and skipped, one failing connector
 is reported and never stops the others.
 """
@@ -65,9 +69,10 @@ class Progress:
 
 
 class SyncEngine:
-    def __init__(self, pipeline: Pipeline, state: StateStore) -> None:
+    def __init__(self, pipeline: Pipeline, state: StateStore, *, flush_every: int = 500) -> None:
         self.pipeline = pipeline
         self.state = state
+        self.flush_every = flush_every
         #: Syncs running right now, by source (for progress in /api/v1/status).
         self.progress: dict[str, Progress] = {}
 
@@ -105,13 +110,19 @@ class SyncEngine:
         return report
 
     def apply(self, source: str, changes: Iterable[Item | Delete], report: SyncReport) -> None:
-        """Apply changes from a webhook or an incremental sync."""
+        """Apply changes from a webhook, and wait until the index has them."""
         for change in changes:
-            if isinstance(change, Delete):
-                self.pipeline.delete(source, change.id)
-                report.deleted += 1
-            else:
-                self._upsert(source, change, report)
+            self._change(source, change, report)
+        self.pipeline.flush()
+
+    def _change(self, source: str, change: Item | Delete, report: SyncReport) -> None:
+        if isinstance(change, Delete):
+            self.pipeline.delete(source, change.id)
+            report.deleted += 1
+        else:
+            self._upsert(source, change, report)
+        if self.pipeline.unconfirmed >= self.flush_every:
+            self.pipeline.flush()
 
     def _full(self, source: str, connector: AnyConnector, report: SyncReport) -> None:
         seen: set[str] = set()  # since the last bookmark
@@ -124,15 +135,16 @@ class SyncEngine:
             if isinstance(event, Checkpoint):
                 cursor = event.cursor  # only valid once the whole pass is through
             elif isinstance(event, Bookmark):
+                self.pipeline.flush()
                 self.state.set_bookmark(source, event.position, seen)
                 earlier |= seen
                 seen = set()
             else:
                 seen.add(event.id)
-                self._upsert(source, event, report)
+                self._change(source, event, report)
         for gone in self.state.item_ids(source) - seen - earlier:
-            self.pipeline.delete(source, gone)
-            report.deleted += 1
+            self._change(source, Delete(gone), report)
+        self.pipeline.flush()
         self.state.set_cursor(source, cursor)
         self.state.clear_bookmark(source)
 
@@ -156,13 +168,15 @@ class SyncEngine:
     ) -> None:
         for event in connector.changes(cursor):
             if isinstance(event, Checkpoint):
+                self.pipeline.flush()
                 self.state.set_cursor(source, event.cursor)
             elif isinstance(event, Reconcile):
+                self.pipeline.flush()  # items added since are in the state now
                 for gone in self.state.item_ids(source) - event.ids:
-                    self.pipeline.delete(source, gone)
-                    report.deleted += 1
+                    self._change(source, Delete(gone), report)
             else:
-                self.apply(source, [event], report)
+                self._change(source, event, report)
+        self.pipeline.flush()
 
     def _estimate(self, source: str, connector: AnyConnector) -> int | None:
         """How many items a full sync will see: the connector's count, else last time's."""

@@ -4,7 +4,9 @@ import functools
 import hashlib
 import json
 import logging
+import threading
 import time
+from collections import deque
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
@@ -43,8 +45,23 @@ class MeilisearchIndex:
             description='The Meilisearch index to use. Default: "findling", or "recallo" '
             "if only that one exists (an installation from before the rename).",
         )
-        timeout: float = 10.0
+        timeout: float = 30.0
         task_timeout: float = 600.0
+        batch_documents: int = Field(
+            1000, ge=1, description="Chunks sent in one request while syncing."
+        )
+        batch_bytes: int = Field(
+            8_000_000, ge=1, description="A batch is sent once its JSON reaches this size."
+        )
+        max_queued_tasks: int = Field(
+            4,
+            ge=1,
+            description="Writes queued in Meilisearch at most; syncing waits for the oldest "
+            "beyond that, so a slow index slows the sync instead of piling up work.",
+        )
+        retries: int = Field(
+            3, ge=0, description="Retries of a request that failed to connect or got a 5xx."
+        )
 
     def __init__(self, config: Config, *, transport: httpx.BaseTransport | None = None) -> None:
         self.config = config
@@ -56,6 +73,15 @@ class MeilisearchIndex:
         self._http = httpx.Client(
             base_url=config.url, headers=headers, timeout=config.timeout, transport=transport
         )
+        #: Writes not sent yet, tasks not confirmed yet, and the first write error
+        #: since the last flush. Sources sync in parallel threads.
+        self._buffer: list[dict[str, Any]] = []
+        self._buffer_bytes = 0
+        self._surplus: dict[int, list[str]] = {}  # chunk count -> items to cut there
+        self._batched: set[str] = set()  # item keys in the buffer
+        self._queued: deque[int] = deque()
+        self._error: Exception | None = None
+        self._writes = threading.RLock()
 
     @functools.cached_property
     def _uid(self) -> str:
@@ -113,15 +139,70 @@ class MeilisearchIndex:
         self, source: str, item_id: str, chunks: Sequence[IndexChunk], *, existing: bool = True
     ) -> None:
         key = item_key(source, item_id)
-        documents = f"/indexes/{self._uid}/documents"
-        # Adding first overwrites chunks 0..n-1 in place; then only surplus chunks of a
-        # longer old version are deleted. Tasks on one index run in order. A new item
-        # needs no delete at all, so Meilisearch can batch a full sync's additions.
-        if chunks:
-            self._call("POST", documents, json=[self._document(key, c) for c in chunks])
-        if existing:
-            surplus = f"item_key = '{key}' AND chunk_no >= {len(chunks)}"
-            self._call("POST", f"{documents}/delete", json={"filter": surplus})
+        # Writes are buffered and sent in batches: one task adds the chunks of every
+        # item in the batch (overwriting chunks 0..n-1 in place), one more deletes the
+        # surplus chunks of items that were longer before. Within a batch the two never
+        # touch the same document, as each item is in a batch at most once.
+        with self._writes:
+            if key in self._batched:
+                self._send()
+            self._batched.add(key)
+            for c in chunks:
+                document = self._document(key, c)
+                self._buffer.append(document)
+                self._buffer_bytes += len(json.dumps(document))
+            if existing:
+                self._surplus.setdefault(len(chunks), []).append(key)
+            if (
+                len(self._batched) >= self.config.batch_documents
+                or len(self._buffer) >= self.config.batch_documents
+                or self._buffer_bytes >= self.config.batch_bytes
+            ):
+                self._send()
+
+    def flush(self) -> None:
+        with self._writes:
+            try:
+                self._send()
+                while self._queued:
+                    self._wait({"taskUid": self._queued[0]})
+                    self._queued.popleft()
+            except Exception as exc:
+                self._error = self._error or exc
+            error, self._error = self._error, None
+            self._buffer, self._buffer_bytes, self._surplus, self._batched = [], 0, {}, set()
+            self._queued.clear()
+        if error is not None:
+            raise MeilisearchError(f"Writing to the index failed: {error}") from error
+
+    def _send(self) -> None:
+        documents, surplus = self._buffer, self._surplus
+        self._buffer, self._buffer_bytes, self._surplus, self._batched = [], 0, {}, set()
+        if documents:
+            self._enqueue("POST", f"/indexes/{self._uid}/documents", documents)
+        if surplus:
+            where = " OR ".join(
+                f"(item_key IN {json.dumps(keys)} AND chunk_no >= {n})"
+                for n, keys in sorted(surplus.items())
+            )
+            self._enqueue("POST", f"/indexes/{self._uid}/documents/delete", {"filter": where})
+
+    def _enqueue(self, method: str, path: str, body: Any) -> None:
+        """Queue a write task; beyond ``max_queued_tasks``, wait for the oldest first.
+
+        A failure is kept for ``flush`` to report, so one bad batch fails the whole
+        set of writes since the last flush, never silently.
+        """
+        if self._error is not None:
+            return  # this set of writes is lost anyway; flush reports why
+        try:
+            task = self._call(method, path, json=body)
+            self._queued.append(task["taskUid"])
+            while len(self._queued) > self.config.max_queued_tasks:
+                self._wait({"taskUid": self._queued[0]})
+                self._queued.popleft()
+        except (httpx.HTTPError, MeilisearchError) as exc:
+            self._error = exc
 
     @staticmethod
     def _document(key: str, c: IndexChunk) -> dict[str, Any]:
@@ -206,7 +287,7 @@ class MeilisearchIndex:
 
     def health(self) -> Health:
         try:
-            self._call("GET", "/health")
+            self._call("GET", "/health", retry=False)
         except (httpx.HTTPError, MeilisearchError) as exc:
             return Health.failing(f"Meilisearch at {self.config.url} is not reachable: {exc}")
         return Health.healthy()
@@ -216,8 +297,20 @@ class MeilisearchIndex:
 
     # -- plumbing ------------------------------------------------------------------------
 
-    def _call(self, method: str, path: str, **kwargs: Any) -> Any:
-        response = self._http.request(method, path, **kwargs)
+    def _call(self, method: str, path: str, *, retry: bool = True, **kwargs: Any) -> Any:
+        """One request. Retried with backoff on connection errors and 5xx answers, as
+        every write here is idempotent (documents are replaced by id)."""
+        attempts = self.config.retries + 1 if retry else 1
+        for attempt in range(1, attempts + 1):
+            try:
+                response = self._http.request(method, path, **kwargs)
+            except httpx.TransportError:
+                if attempt == attempts:
+                    raise
+            else:
+                if response.status_code < 500 or attempt == attempts:
+                    break
+            time.sleep(min(0.5 * 2 ** (attempt - 1), 8.0))
         if response.is_error:
             raise MeilisearchError(
                 f"Meilisearch {method} {path} failed ({response.status_code}): {response.text}"
@@ -226,6 +319,7 @@ class MeilisearchIndex:
 
     def wait_for_tasks(self) -> None:
         """Block until every queued task on this index is done (for tests and CLI runs)."""
+        self.flush()
         tasks = self._call(
             "GET", "/tasks", params={"indexUids": self._uid, "statuses": "enqueued,processing"}
         )

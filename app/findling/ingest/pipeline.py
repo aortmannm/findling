@@ -1,4 +1,9 @@
-"""From connector item to index: chunk, embed what is new, replace the item in the index."""
+"""From connector item to index: chunk, embed what is new, replace the item in the index.
+
+Index writes may be buffered by the backend. An item counts as indexed (its content
+hash is stored) only after ``flush`` confirms the write, so a crash or a failed
+write never leaves an item marked as indexed that the index does not have.
+"""
 
 import json
 import logging
@@ -41,6 +46,15 @@ class Pipeline:
         #: Sources sync in parallel, but embedding is CPU- or GPU-bound: one batch at a
         #: time keeps parallel syncs from thrashing. Search queries don't take this lock.
         self._embedding = threading.Lock()
+        #: Written to the index but not confirmed yet: (source, item id) -> content
+        #: hash, or None for a removal. Stored in the state by ``flush``.
+        self._unconfirmed: dict[tuple[str, str], str | None] = {}
+        self._unconfirmed_lock = threading.Lock()
+
+    @property
+    def unconfirmed(self) -> int:
+        """How many writes ``flush`` has yet to confirm."""
+        return len(self._unconfirmed)
 
     def prepare(self, *, reindex: bool = False) -> None:
         """Set up the index. A new embedder, a new ``INDEX_SCHEMA`` (or ``reindex``)
@@ -75,7 +89,7 @@ class Pipeline:
             chunks = chunk_text(item.title, size=size, overlap=overlap)
         inputs = [f"{item.title}\n\n{c.text}" for c in chunks]
         key = _content_hash(item, inputs)
-        previous = self.state.content_hash(source, item.id)
+        previous = self._content_hash(source, item.id)
         if previous == key:
             if self.offline and not self.offline.has(source, item.id):
                 self.offline.record(source, item)  # offline copy switched on later
@@ -103,16 +117,40 @@ class Pipeline:
             ],
             existing=previous is not None,
         )
-        self.state.set_item(source, item.id, key)
+        with self._unconfirmed_lock:
+            self._unconfirmed[(source, item.id)] = key
         if self.offline:
             self.offline.record(source, item)
         return True
 
     def delete(self, source: str, item_id: str) -> None:
         self.index.replace_item(source, item_id, [])
-        self.state.forget_item(source, item_id)
+        with self._unconfirmed_lock:
+            self._unconfirmed[(source, item_id)] = None
         if self.offline:
             self.offline.forget(source, item_id)
+
+    def flush(self) -> None:
+        """Wait for the index to apply every write so far, then record them as indexed.
+
+        If the index reports a failed write, nothing since the last flush is recorded:
+        those items still look new or changed, and the next sync writes them again.
+        """
+        with self._unconfirmed_lock:
+            done, self._unconfirmed = self._unconfirmed, {}
+        try:
+            self.index.flush()
+        except Exception:
+            log.warning("index writes failed; they are retried on the next sync")
+            raise
+        self.state.set_items((source, item_id, key) for (source, item_id), key in done.items())
+
+    def _content_hash(self, source: str, item_id: str) -> str | None:
+        """The hash last written for the item, confirmed or not."""
+        with self._unconfirmed_lock:
+            if (source, item_id) in self._unconfirmed:
+                return self._unconfirmed[(source, item_id)]
+        return self.state.content_hash(source, item_id)
 
     def _vectors(self, inputs: Sequence[str]) -> list[list[float]]:
         # The embedder's id is part of the key: two models never share a cached vector.

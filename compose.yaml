@@ -42,6 +42,10 @@ services:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
       MEILI_ENV: production
       MEILI_NO_ANALYTICS: "true"
+      # Indexing would otherwise take two thirds of the RAM and every core, and
+      # compete with Findling's embedding on a small box (.env.example).
+      MEILI_MAX_INDEXING_MEMORY: ${MEILI_MAX_INDEXING_MEMORY:-1GiB}
+      MEILI_MAX_INDEXING_THREADS: ${MEILI_MAX_INDEXING_THREADS:-2}
     volumes:
       - meili-data:/meili_data
     healthcheck:

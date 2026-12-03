@@ -16,6 +16,8 @@ class MemoryIndex:
         self.dimensions: int | None = None
         self.items: dict[tuple[str, str], list[IndexChunk]] = {}
         self.resets = 0
+        self.flushes = 0
+        self.fail_flush = False  # the next flush raises once, like a failed write
 
     def setup(self, dimensions: int, *, reset: bool = False) -> None:
         if reset:
@@ -30,6 +32,12 @@ class MemoryIndex:
             self.items[(source, item_id)] = list(chunks)
         else:
             self.items.pop((source, item_id), None)
+
+    def flush(self) -> None:
+        self.flushes += 1
+        if self.fail_flush:
+            self.fail_flush = False
+            raise RuntimeError("index write failed")
 
     def search(self, query: SearchQuery) -> list[SearchHit]:
         q = query.text.lower()

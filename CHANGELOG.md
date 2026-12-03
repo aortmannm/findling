@@ -8,6 +8,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Index writes go out in batches, and only confirmed writes count.** Syncing
+  sent one request (and often one delete) per item to Meilisearch and never
+  checked whether it was applied, so a failed write went unnoticed and the item
+  was never retried. Now up to 1,000 chunks go out per request, surplus chunks of
+  changed items are cut in one delete, at most 4 writes queue in Meilisearch, and
+  requests are retried on connection errors and 5xx answers. An item is recorded
+  as indexed only once Meilisearch has applied its batch; a failed batch stops
+  the sync with an error and is redone by the next one. On 1,000 invented mails
+  the index path went from 22 to 65 mails/s, with half the Meilisearch CPU. The
+  default `index.timeout` rises from 10 to 30 s. For index plugins, `Index` gains
+  a `flush()` method (a backend that writes at once implements it as a no-op).
+  `compose.yaml` caps Meilisearch's indexing at 1 GiB and 2 threads by default
+  (`MEILI_MAX_INDEXING_MEMORY`, `MEILI_MAX_INDEXING_THREADS` in `.env`).
+
 - **One error shape for the API (breaking for API clients).** Every error is now
   `{"error": {"code": "<stable_code>", "message": "..."}}` instead of
   `{"detail": "..."}`, including validation errors, unknown paths and the sign-in

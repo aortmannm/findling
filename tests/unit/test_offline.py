@@ -79,6 +79,7 @@ def test_switching_the_offline_copy_on_later_fills_it_on_the_next_full_sync() ->
     pipeline = Pipeline(MemoryIndex(), CountingEmbedder(), state)
     pipeline.prepare()
     pipeline.upsert("notes", item("1", "Old note"))
+    pipeline.flush()
     offline = OfflineStore(state, CountingEmbedder("small"))
     pipeline = Pipeline(pipeline.index, pipeline.embedder, state, offline=offline)
     assert not pipeline.upsert("notes", item("1", "Old note"))  # unchanged in the index

@@ -72,7 +72,7 @@ def main() -> None:
                     updated=datetime(2026, 1, 1, tzinfo=UTC),
                 ),
             )
-        index.wait_for_tasks()
+        pipeline.flush()
         print(f"indexed {args.items} items in {time.perf_counter() - started:.0f}s")
 
         runtime = Runtime(

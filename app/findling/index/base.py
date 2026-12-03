@@ -76,6 +76,16 @@ class Index(Protocol):
 
         ``existing=False`` promises the item is not in the index yet, so nothing has
         to be removed first; that keeps a first full sync to pure additions.
+
+        A backend may buffer writes and send them in batches; ``flush`` makes them
+        durable.
+        """
+
+    def flush(self) -> None:
+        """Send buffered writes and wait until the index has applied all of them.
+
+        Raises if any write since the last flush failed. The caller then treats every
+        item since that flush as not indexed, so the next sync writes it again.
         """
 
     def search(self, query: SearchQuery) -> list[SearchHit]: ...
