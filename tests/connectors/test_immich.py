@@ -1,5 +1,7 @@
 """Immich connector: conformance plus album and people mapping."""
 
+from datetime import UTC, datetime
+
 from findling.connectors.immich import ImmichConfig, ImmichConnector
 from findling.sdk import Item
 from findling.testing import ConnectorConformance
@@ -38,6 +40,9 @@ def test_albums_including_shared_and_only_named_people() -> None:
     assert "Trolltunga" in trip.text
     assert "2025-06-01 to 2025-06-14" in trip.text
     assert trip.extra == {"photos": 412}
+    assert trip.date == datetime(2025, 6, 1, 8, tzinfo=UTC), "the first photo's day"
+    person = next(i for i in items if i.kind == "person")
+    assert person.date is None
 
 
 def test_a_key_with_only_album_and_person_read_is_enough() -> None:

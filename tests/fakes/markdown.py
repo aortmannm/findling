@@ -21,7 +21,7 @@ class FakeNotesFolder(FakeService):
             "Runbooks/Backup.md",
             "# Backup wiederherstellen\n\nSnapshot auswählen, Restore starten.",
         )
-        self.write("Fahrrad.md", "---\ntags: [bike]\n---\nFedergabel: 80 psi.")
+        self.write("Fahrrad.md", "---\ntags: [bike]\ndate: 2024-05-01\n---\nFedergabel: 80 psi.")
         self.write(".git/config", "[core]")
 
     def write(self, rel: str, text: str) -> str:

@@ -18,6 +18,7 @@ export interface Hit {
   snippet: string;
   url: string;
   updated: string;
+  date: string | null; // when the thing happened, else `updated`; null if unknown
   score: number | null;
   /** The item in its service's own app, if it has one (older servers omit it). */
   app?: AppLink | null;

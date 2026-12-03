@@ -1,5 +1,7 @@
 """Paperless connector: the conformance suite plus Paperless-specific behaviour."""
 
+from datetime import UTC, datetime
+
 from findling.connectors.paperless import PaperlessConfig, PaperlessConnector
 from findling.sdk import Checkpoint, Delete, Item
 from findling.testing import ConnectorConformance
@@ -45,6 +47,7 @@ def test_maps_ocr_text_tags_and_metadata() -> None:
         "created": "2026-01-02",
     }
     assert doc.url == "http://paperless.example:8000/documents/2/details"
+    assert doc.date == datetime(2026, 1, 2, tzinfo=UTC), "the document date, not 'modified'"
 
 
 def test_reads_every_page() -> None:

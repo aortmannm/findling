@@ -38,3 +38,4 @@ def test_services_and_bookmarks_link_to_themselves() -> None:
     assert items["Paperless"].url == "http://paperless.example:8000"
     assert items["Paperless"].text == "Scans und Rechnungen\nDokumente"
     assert items["Proxmox wiki"].kind == "bookmark"
+    assert all(i.effective_date is None for i in items.values()), "no 1970 dates"

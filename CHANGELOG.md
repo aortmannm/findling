@@ -40,6 +40,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Item date.** Connectors can set `Item.date`, when the thing itself happened
+  (document date, mail `Date` header), next to `updated`, which keeps noticing
+  changes. The index stores it as a filterable, sortable `date` (else `updated`;
+  none for items without any time, so Homepage entries no longer carry 1970), the
+  search API and the offline copy return it, and results show it. Paperless (the
+  document date), Gmail and Gmail IMAP (`Date` header), Immich albums (first day)
+  and Markdown (`date:` in front matter) fill it in. The index schema goes to 2, so
+  the first start after the update re-indexes everything.
 - **Schema versions for safe upgrades.** `state.sqlite` and `auth.sqlite` carry
   a `PRAGMA user_version` and apply an ordered list of migrations at start, in one
   transaction; existing files are adopted as version 1, and a file from a newer

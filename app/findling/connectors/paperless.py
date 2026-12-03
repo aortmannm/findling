@@ -140,6 +140,7 @@ class PaperlessConnector(Connector[PaperlessConfig]):
             updated=_modified(doc),
             tags=tags,
             extra=extra,
+            date=_created(doc),
         )
 
 
@@ -151,3 +152,15 @@ def _filename(response: httpx.Response, fallback: str) -> str:
 
 def _modified(doc: dict[str, Any]) -> datetime:
     return datetime.fromisoformat(doc["modified"]).astimezone(UTC)
+
+
+def _created(doc: dict[str, Any]) -> datetime | None:
+    """The document's own date. Paperless sends a plain date (newer) or a datetime."""
+    value = doc.get("created")
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        created = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return created if created.tzinfo else created.replace(tzinfo=UTC)

@@ -108,6 +108,7 @@ class ImmichConnector(SnapshotConnector[ImmichConfig]):
             url=f"{self.config.url}/albums/{album['id']}",
             updated=_parse(album.get("updatedAt")),
             extra={"photos": int(album.get("assetCount") or 0)},
+            date=_parse(start) if start else None,  # the first photo's day
         )
 
 

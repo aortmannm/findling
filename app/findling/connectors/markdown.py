@@ -21,6 +21,7 @@ from findling.sdk import ConnectorConfig, Item, Original, SnapshotConnector
 
 _HEADING = re.compile(r"^#\s+(.+?)\s*#*\s*$", re.MULTILINE)
 _FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
+_FRONT_MATTER_DATE = re.compile(r"^date:\s*[\"']?([0-9][0-9T:.+\- Z]*?)[\"']?\s*$", re.MULTILINE)
 
 
 class MarkdownConfig(ConnectorConfig):
@@ -85,7 +86,9 @@ class MarkdownConnector(SnapshotConnector[MarkdownConfig]):
         return any(fnmatch.fnmatch(name, pattern) for pattern in self.config.patterns)
 
     def _item(self, file: Path, rel: str, mtime: float) -> Item:
-        text = _FRONT_MATTER.sub("", file.read_text(encoding="utf-8", errors="replace"))
+        raw = file.read_text(encoding="utf-8", errors="replace")
+        front = _FRONT_MATTER.match(raw)
+        text = raw[front.end() :] if front else raw
         heading = _HEADING.search(text)
         folder = rel.rsplit("/", 1)[0] if "/" in rel else ""
         return Item(
@@ -97,4 +100,17 @@ class MarkdownConnector(SnapshotConnector[MarkdownConfig]):
             updated=datetime.fromtimestamp(mtime, UTC),
             tags=[folder] if folder else [],
             extra={"path": rel},
+            date=_front_matter_date(front.group(0)) if front else None,
         )
+
+
+def _front_matter_date(front_matter: str) -> datetime | None:
+    """``date:`` from YAML front matter (Hugo, Jekyll, Obsidian), if it is a date."""
+    match = _FRONT_MATTER_DATE.search(front_matter)
+    if not match:
+        return None
+    try:
+        when = datetime.fromisoformat(match.group(1).strip().replace(" ", "T", 1))
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=UTC)

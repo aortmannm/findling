@@ -92,8 +92,16 @@ class MeilisearchIndex:
                 )
         settings = {
             "searchableAttributes": ["title", "text", "tags"],
-            "filterableAttributes": ["source", "kind", "tags", "updated", "item_key", "chunk_no"],
-            "sortableAttributes": ["updated"],
+            "filterableAttributes": [
+                "source",
+                "kind",
+                "tags",
+                "updated",
+                "date",
+                "item_key",
+                "chunk_no",
+            ],
+            "sortableAttributes": ["updated", "date"],
             "distinctAttribute": "item_key",
             "embedders": {EMBEDDER: {"source": "userProvided", "dimensions": dimensions}},
         }
@@ -128,6 +136,7 @@ class MeilisearchIndex:
             "text": c.text,
             "url": c.url,
             "updated": int(c.updated.timestamp()),
+            "date": int(c.date.timestamp()) if c.date else None,
             "tags": list(c.tags),
             "extra": dict(c.extra),
             "_vectors": {EMBEDDER: list(c.vector)},
@@ -146,6 +155,7 @@ class MeilisearchIndex:
                 "title",
                 "url",
                 "updated",
+                "date",
                 "text",
                 "extra",
             ],
@@ -189,6 +199,7 @@ class MeilisearchIndex:
                     text=h.get("text", ""),
                     keyword_match=keyword,
                     extra=h.get("extra") or {},
+                    date=datetime.fromtimestamp(h["date"], UTC) if h.get("date") else None,
                 )
             )
         return hits

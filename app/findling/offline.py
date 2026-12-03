@@ -83,6 +83,7 @@ class OfflineStore:
             "text": text,
             "url": item.url,
             "updated": item.updated.isoformat(),
+            "date": date.isoformat() if (date := item.effective_date) else None,
             "tags": item.tags,
             "extra": item.extra,
         }

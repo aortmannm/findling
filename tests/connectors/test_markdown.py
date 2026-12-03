@@ -1,5 +1,7 @@
 """Markdown folder connector: conformance plus titles and exclusions."""
 
+from datetime import UTC, datetime
+
 import pytest
 
 from findling.connectors.markdown import MarkdownConfig, MarkdownConnector
@@ -40,6 +42,8 @@ def test_titles_front_matter_links_and_exclusions() -> None:
     assert backup.url == "http://git.example/me/notes/src/branch/main/Runbooks/Backup.md"
     bike = items["Fahrrad.md"]
     assert (bike.title, bike.text) == ("Fahrrad", "Federgabel: 80 psi.")
+    assert bike.date == datetime(2024, 5, 1, tzinfo=UTC), "from the front matter"
+    assert backup.date is None
 
 
 def test_original_stays_inside_the_folder() -> None:

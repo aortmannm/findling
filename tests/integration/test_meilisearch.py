@@ -10,6 +10,7 @@
 import os
 import uuid
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -53,6 +54,7 @@ def chunk(
         updated=WHEN,
         vector=vector,
         extra=extra,
+        date=WHEN,
     )
 
 
@@ -125,3 +127,23 @@ def test_weak_meaning_only_hits_are_cut_but_keyword_hits_stay(index: Meilisearch
         SearchQuery("Zelt", vector=[1, 0, 0], semantic_ratio=0.5, limit=10, max_semantic=1)
     )
     assert {h.item_id for h in capped} == {"kw", "close"}
+
+
+def test_the_date_comes_back_and_can_be_filtered_and_sorted(index: MeilisearchIndex) -> None:
+    happened = datetime(2024, 5, 1, tzinfo=UTC)
+    index.replace_item(
+        "notes", "old", [replace(chunk("old", 0, "Zelt", "Zelt", [1, 0, 0]), date=happened)]
+    )
+    index.replace_item("notes", "new", [chunk("new", 0, "Zelt", "Zelt", [1, 0, 0])])
+    index.replace_item(
+        "notes", "none", [replace(chunk("none", 0, "Zelt", "Zelt", [1, 0, 0]), date=None)]
+    )
+    index.wait_for_tasks()
+    dates = {h.item_id: h.date for h in index.search(SearchQuery("Zelt"))}
+    assert dates == {"old": happened, "new": WHEN, "none": None}
+    found = index._call(
+        "POST",
+        f"/indexes/{index.config.index_name}/search",
+        json={"q": "", "filter": f"date < {int(WHEN.timestamp())}", "sort": ["date:asc"]},
+    )
+    assert [h["item_id"] for h in found["hits"]] == ["old"]

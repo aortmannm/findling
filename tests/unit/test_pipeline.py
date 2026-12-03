@@ -45,6 +45,21 @@ def test_indexes_every_chunk_with_its_deep_link(parts: Parts) -> None:
     assert all(len(c.vector) == 8 for c in chunks)
 
 
+def test_chunks_carry_the_items_date(parts: Parts) -> None:
+    pipeline, index, _, _ = parts
+    happened = datetime(2024, 5, 1, tzinfo=UTC)
+    pipeline.upsert("notes", note(date=happened))
+    assert {c.date for c in index.items[("notes", "7")]} == {happened}
+    pipeline.upsert("notes", note(id="8"))
+    assert {c.date for c in index.items[("notes", "8")]} == {WHEN}, "falls back to updated"
+
+
+def test_a_new_date_alone_re_indexes_the_item(parts: Parts) -> None:
+    pipeline, _, _, _ = parts
+    pipeline.upsert("notes", note())
+    assert pipeline.upsert("notes", note(date=datetime(2024, 5, 1, tzinfo=UTC)))
+
+
 def test_an_unchanged_item_is_skipped(parts: Parts) -> None:
     pipeline, _, embedder, _ = parts
     pipeline.upsert("notes", note())

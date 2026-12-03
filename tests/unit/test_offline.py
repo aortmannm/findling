@@ -38,6 +38,7 @@ def test_indexed_items_land_in_the_bundle_with_a_small_vector() -> None:
     assert (doc["source"], doc["id"], doc["title"]) == ("notes", "1", "Packliste")
     assert doc["text"] == "Zelt, Koch", "text is cut at max_text_chars"
     assert len(base64.b64decode(doc["vector"])) == 8  # one int8 per dimension
+    assert doc["date"] == "2026-01-01T00:00:00+00:00"
     assert bundle.seq > 0
     assert not bundle.more
 

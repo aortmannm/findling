@@ -54,6 +54,7 @@ def test_search_returns_hits_with_deep_links(client: TestClient, runtime: Runtim
     [hit] = response.json()["hits"]
     assert (hit["source"], hit["id"], hit["url"]) == ("notes", "a", "http://list.example/a")
     assert (hit["type_label"], hit["file_type"], hit["doc_type"]) == ("PDF", "PDF", None)
+    assert hit["date"].startswith("2026-01-01"), "no date of its own: when it was updated"
     assert "embed;dur=" in response.headers["Server-Timing"]
 
 

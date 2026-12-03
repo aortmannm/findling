@@ -290,7 +290,7 @@ const askable = $derived(app.canAsk && !usingOffline);
         {#each hits as hit (`${hit.source}:${hit.id}`)}
           {@const pin = offlineCopy.pinFor(hit)}
           {@const key = `${hit.source}:${hit.id}`}
-          {@const date = formatDate(hit.updated)}
+          {@const date = formatDate(hit.date ?? hit.updated)}
           <li class="hit">
             <div class="head">
               <a class="title" {...linkAttributes(hit, platform)}>{hit.title}</a>

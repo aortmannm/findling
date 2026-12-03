@@ -13,6 +13,8 @@ import httpx
 from findling.health import Health
 from findling.sdk import HttpConnectorConfig, Item, SnapshotConnector
 
+#: Homepage has no times at all: the epoch as ``updated`` and no ``date``, so search
+#: shows no date for these items instead of 1970.
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 

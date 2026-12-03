@@ -97,6 +97,7 @@ class Pipeline:
                     vector=v,
                     tags=tuple(item.tags),
                     extra=dict(item.extra),
+                    date=item.effective_date,
                 )
                 for c, v in zip(chunks, vectors, strict=True)
             ],
@@ -129,7 +130,14 @@ class Pipeline:
 
 def _content_hash(item: Item, inputs: Sequence[str]) -> str:
     meta = json.dumps(
-        [item.kind, item.url, item.updated.isoformat(), list(item.tags), dict(item.extra)],
+        [
+            item.kind,
+            item.url,
+            item.updated.isoformat(),
+            item.date.isoformat() if item.date else None,
+            list(item.tags),
+            dict(item.extra),
+        ],
         sort_keys=True,
         default=str,
     )

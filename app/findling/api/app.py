@@ -120,6 +120,10 @@ class HitOut(BaseModel):
     snippet: str
     url: str
     updated: datetime
+    date: datetime | None = Field(
+        description="When the thing happened (document date, mail date), else `updated`; "
+        "None if unknown."
+    )
     score: float | None
     app: AppLinkOut | None = Field(
         None,
@@ -198,6 +202,7 @@ class OfflineItemOut(BaseModel):
     text: str
     url: str
     updated: str
+    date: str | None = None
     tags: list[str]
     extra: dict[str, Any] = {}
     vector: str  # base64 of int8 values
@@ -243,6 +248,7 @@ def _hit(h: SearchHit, url: str, app: tuple[str, str | None] | None = None) -> H
         snippet=h.snippet,
         url=url,
         updated=h.updated,
+        date=h.date,
         score=h.score,
         app=AppLinkOut(url=app[0], android_package=app[1]) if app else None,
     )

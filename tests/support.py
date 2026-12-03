@@ -45,6 +45,7 @@ class MemoryIndex:
                 None,
                 c.text,
                 extra=c.extra,
+                date=c.date,
             )
             for chunks in self.items.values()
             for c in chunks[:1]

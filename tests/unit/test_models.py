@@ -33,3 +33,15 @@ def test_updated_must_carry_a_timezone() -> None:
 def test_id_must_not_be_empty() -> None:
     with pytest.raises(ValueError, match="id"):
         item(id="")
+
+
+def test_date_must_carry_a_timezone() -> None:
+    with pytest.raises(ValueError, match="date must be timezone-aware"):
+        item(date=datetime(2024, 5, 1))
+
+
+def test_the_date_falls_back_to_updated_but_never_to_the_epoch() -> None:
+    happened = datetime(2024, 5, 1, tzinfo=UTC)
+    assert item(date=happened).effective_date == happened
+    assert item().effective_date == WHEN
+    assert item(updated=datetime(1970, 1, 1, tzinfo=UTC)).effective_date is None

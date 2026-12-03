@@ -80,8 +80,13 @@ What the SDK gives you: `self.http` (read-only `HttpClient` with `get_json`,
 configured), `self.log`, cursor storage, scheduling, chunking, embedding and indexing.
 
 `Item` fields: `id` (stable inside the source), `kind`, `title`, `text` (plain,
-already extracted), `url` (deep link), `updated` (timezone-aware), `tags`,
-`extra` (small filterable metadata). The source name comes from the config
+already extracted), `url` (deep link), `updated` (timezone-aware; when the item
+last changed, used to notice changes), `tags`, `extra` (small filterable
+metadata), and optionally `date` (timezone-aware; when the thing itself happened:
+a document's date, a mail's `Date` header, the first day of a photo album). Set
+`date` only when the service knows it; search falls back to `updated`, and a
+connector without any time puts the Unix epoch in `updated` and leaves `date`
+`None`, so no 1970 date is shown. The source name comes from the config
 section, so one connector type can run twice (two Nextcloud accounts).
 
 How a result shows its type is derived when results leave the API, never stored,
@@ -143,12 +148,17 @@ Steps:
 3. Run `uv run pytest tests/connectors/test_<name>.py` until it's green. The
    test class subclasses `findling.testing.ConnectorConformance`, which checks
    the contract: items with titles, unique and stable ids, a working deep link
-   per item, no write requests, incremental changes (add, edit, delete) and an
+   per item, no 1970 `date`, no write requests, incremental changes (add, edit, delete) and an
    empty change set when nothing changed. Set `reports_deletes = False` if the
    service can't report deletions, and list the paths of read-only `POST`
    endpoints (search, template rendering) in `readonly_posts`.
 4. Open a PR, or publish it as your own package with a `findling.connectors`
    entry point.
+
+**Migration note (`date`, connector API):** `Item.date` is new and optional, so
+existing connectors keep working unchanged; set it where the service has a real
+date. The index stores it as a filterable, sortable `date` (Unix seconds,
+`date` else `updated`), so an update re-indexes once (`INDEX_SCHEMA` 2).
 
 **Migration note (rename):** the package was called `recallo` before. Connectors
 that `import recallo.sdk` or register a `recallo.connectors` entry point keep

@@ -18,6 +18,8 @@ export interface OfflineItem {
   text: string;
   url: string;
   updated: string;
+  /** When the thing happened; missing in copies made before the server sent it. */
+  date?: string | null;
   tags: string[];
   /** Missing in copies made before the server sent it. */
   extra?: Record<string, unknown>;
@@ -205,6 +207,7 @@ export function search(query: string, queryVector?: Float32Array, limit = 20): H
           snippet: snippet(item.text, terms),
           url: item.url,
           updated: item.updated,
+          date: item.date ?? null,
           score,
         },
       ];

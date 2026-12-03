@@ -112,6 +112,15 @@ class ConnectorConformance:
             "two full syncs of the same data must give the same ids"
         )
 
+    def test_dates_are_real_or_absent(self) -> None:
+        _, connector = self._setup()
+        items, _ = self._full(connector)
+        for item in items:
+            if item.date is not None:
+                assert item.date.timestamp() > 0, (
+                    f"item {item.id!r}: date is the Unix epoch; leave it None when unknown"
+                )
+
     def test_deep_links_open_the_item(self) -> None:
         fake, connector = self._setup()
         items, _ = self._full(connector)

@@ -57,4 +57,6 @@ class ${Name}Connector(Connector[${Name}Config]):
             url=f"{self.config.url}/notes/{note['id']}",
             updated=datetime.fromisoformat(note["modified"]),
             tags=note.get("tags", []),
+            # If the service knows when the thing itself happened (a document's date,
+            # a mail's Date header), pass it as `date`; search then uses it, not `updated`.
         )

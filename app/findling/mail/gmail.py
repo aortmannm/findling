@@ -149,6 +149,7 @@ def mail_item(
         text="\n\n".join(p for p in parts if p.strip()),
         url=thread_link(settings.account_index, thread_hex, mail.message_id or gmail_id),
         updated=when,
+        date=mail.date or received,
         tags=shown,
         extra={
             "from": mail.sender,

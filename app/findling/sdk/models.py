@@ -14,6 +14,11 @@ class Item:
     ``id`` must stay the same when the item is renamed or edited, so an edit is an
     update and not a delete plus an add. ``url`` must open the item itself in its own
     app, never a list or a search page. ``extra`` holds small, filterable metadata.
+
+    ``updated`` is when the item last changed in the service; Findling uses it to
+    notice changes. ``date`` is when the thing itself happened, if the service knows:
+    a document's date, a mail's Date header, a photo album's first day. Leave it
+    ``None`` otherwise; search then uses ``updated``.
     """
 
     id: str
@@ -24,6 +29,7 @@ class Item:
     updated: datetime
     tags: list[str] = field(default_factory=list)
     extra: dict[str, Scalar] = field(default_factory=dict)
+    date: datetime | None = None
 
     def __post_init__(self) -> None:
         if not self.id:
@@ -33,6 +39,16 @@ class Item:
             raise ValueError(f"Item {self.id!r}: url must be absolute http(s), got {self.url!r}")
         if self.updated.tzinfo is None:
             raise ValueError(f"Item {self.id!r}: updated must be timezone-aware")
+        if self.date is not None and self.date.tzinfo is None:
+            raise ValueError(f"Item {self.id!r}: date must be timezone-aware")
+
+    @property
+    def effective_date(self) -> datetime | None:
+        """``date``, else ``updated``; None if neither is known. Connectors that have no
+        time at all put the Unix epoch in ``updated``, which is no date to show."""
+        if self.date is not None:
+            return self.date
+        return self.updated if self.updated.timestamp() > 0 else None
 
 
 @dataclass(frozen=True, slots=True)

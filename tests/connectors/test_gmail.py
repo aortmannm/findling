@@ -64,6 +64,7 @@ def test_indexes_headers_labels_body_and_attachments() -> None:
     assert "Labels: Inbox, Steuer" in mail.text
     assert "Attachment: bescheinigung.txt\nBruttoarbeitslohn 42.000 EUR" in mail.text
     assert mail.tags == ["Inbox", "Steuer"]
+    assert mail.date is not None, "from the Date header"
     assert mail.url == f"https://mail.google.com/mail/u/0/#all/{mail.extra['thread']}"
 
 
