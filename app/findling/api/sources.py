@@ -3,9 +3,8 @@
 import time
 from typing import Any
 
-from fastapi import HTTPException
-
 from findling import setup
+from findling.api.errors import ApiError, Code
 from findling.runtime import Runtime
 from findling.scheduler import RELOAD_KEY
 
@@ -28,10 +27,12 @@ def keep_secrets(
 def store(runtime: Runtime, type_name: str, source: str, settings: dict[str, Any]) -> None:
     """Test the settings and, if they work, save them (secrets encrypted) and sync now."""
     if source in runtime.settings.connectors:
-        raise HTTPException(409, f"{source!r} is already defined in findling.toml")
+        raise ApiError(
+            409, Code.DEFINED_IN_CONFIG, f"{source!r} is already defined in findling.toml"
+        )
     result = setup.check_connection(type_name, source, settings, types=runtime.registry.types)
     if not result.ok:
-        raise HTTPException(400, result.detail)
+        raise ApiError(400, Code.INVALID_REQUEST, result.detail)
     cls = runtime.registry.types[type_name]
     runtime.saved.save(source, type_name, settings, setup.secret_fields(cls))
     runtime.reload_connectors()

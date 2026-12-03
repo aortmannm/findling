@@ -83,7 +83,7 @@ def test_webhooks_accept_the_old_secret_header(client: TestClient, runtime: Runt
     response = client.post(
         "/api/v1/hooks/notes", json={}, headers={"X-Recallo-Secret": "hook-secret"}
     )
-    assert "no webhook support" in response.json()["detail"]  # past the secret check
+    assert "no webhook support" in response.json()["error"]["message"]  # past the secret check
 
 
 @pytest.mark.parametrize(

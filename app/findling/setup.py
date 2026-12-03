@@ -71,6 +71,10 @@ class ScanError(ValueError):
     """The scan can't run as asked; the message says why."""
 
 
+class ScanBusyError(ScanError):
+    """Another scan is running; only one runs at a time."""
+
+
 def expand_hosts(entries: Iterable[str]) -> list[str]:
     """Hosts and networks (``192.0.2.0/24``) to a list of hosts, refusing large ranges.
 
@@ -173,7 +177,7 @@ class Scanner:
         with self._lock:
             self._forget_old()
             if any(j.status == "running" for j in self._jobs.values()):
-                raise ScanError("a scan is already running; wait for it to finish")
+                raise ScanBusyError("a scan is already running; wait for it to finish")
             job = ScanJob(id=secrets.token_hex(8), hosts=targets, started=time.monotonic())
             self._jobs[job.id] = job
         threading.Thread(target=self._run, args=(job, dict(types), on_done), daemon=True).start()

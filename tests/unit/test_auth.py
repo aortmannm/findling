@@ -197,7 +197,7 @@ def test_totp_setup_login_and_recovery_codes(
     ]
     assert len(recovery) == 10
 
-    assert login(anonymous).json()["detail"] == "totp_required"
+    assert login(anonymous).json()["error"]["code"] == "totp_required"
     assert login(anonymous, code=now_code).status_code == 401, "a code works only once"
     next_code = totp.code_at(secret, int(time.time() // 30) + 1)
     assert login(anonymous, code=next_code).status_code == 200

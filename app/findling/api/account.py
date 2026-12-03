@@ -3,10 +3,11 @@
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Body, HTTPException, Request, Response
+from fastapi import APIRouter, Body, Request, Response
 from pydantic import BaseModel, Field
 
 from findling.api.auth import COOKIE, LEGACY_COOKIES, SECURE_COOKIE, Client, session_cookie
+from findling.api.errors import ApiError, Code
 from findling.auth import passwords, totp
 from findling.auth.service import DAY, Auth, Outcome, Principal
 from findling.auth.store import ApiToken, Scope, User
@@ -118,7 +119,7 @@ def _client(request: Request) -> Client:
 def _me(request: Request) -> Principal:
     principal: Principal | None = request.state.principal
     if principal is None:
-        raise HTTPException(401, "sign in required")
+        raise ApiError(401, Code.SIGN_IN_REQUIRED, "sign in required")
     return principal
 
 
@@ -129,8 +130,9 @@ def _when(timestamp: float) -> datetime:
 def _require_secure_transport(request: Request) -> None:
     client = _client(request)
     if not (client.https or client.local or _auth(request).settings.allow_insecure_http):
-        raise HTTPException(
+        raise ApiError(
             403,
+            Code.HTTPS_REQUIRED,
             "Passwords are only sent over HTTPS. Put Findling behind an HTTPS proxy, or, on a "
             "network you trust, set FINDLING_AUTH__ALLOW_INSECURE_HTTP=true.",
         )
@@ -215,13 +217,15 @@ def configure(request: Request, response: Response, body: ConfigureIn) -> StateO
     else:
         allowed = _admin_confirms(request, body)
     if not allowed:
-        raise HTTPException(
+        raise ApiError(
             403,
+            Code.SETUP_CODE_REQUIRED,
             "Sign in as admin, or use a setup code: `findling auth setup-code` on the server.",
         )
     if body.mode == "open" and not auth.in_open_networks(client.known_address):
-        raise HTTPException(
+        raise ApiError(
             400,
+            Code.OUTSIDE_OPEN_NETWORKS,
             "No-login mode answers only the networks in auth.open_networks, and you are not "
             "on one.",
         )
@@ -229,7 +233,7 @@ def configure(request: Request, response: Response, body: ConfigureIn) -> StateO
         _require_secure_transport(request)
     result = auth.configure(body.mode, username=body.username, password=body.password)
     if isinstance(result, str):
-        raise HTTPException(400, result)
+        raise ApiError(400, Code.INVALID_REQUEST, result)
     if isinstance(result, User):
         _start_session(request, response, result)
     return state(request)
@@ -259,15 +263,16 @@ def login(request: Request, response: Response, body: LoginIn) -> MeOut:
     auth = _auth(request)
     result = auth.login(body.username, body.password, body.code, address=_client(request).address)
     if result.outcome is Outcome.THROTTLED:
-        raise HTTPException(
+        raise ApiError(
             429,
+            Code.THROTTLED,
             "Too many failed attempts. Try again later.",
             headers={"Retry-After": str(int(result.retry_after) + 1)},
         )
     if result.outcome is Outcome.TOTP_REQUIRED:
-        raise HTTPException(401, "totp_required")
+        raise ApiError(401, Code.TOTP_REQUIRED, "Enter the two-factor code.")
     if result.outcome is Outcome.FAILED or result.user is None:
-        raise HTTPException(401, "Wrong user name, password or code.")
+        raise ApiError(401, Code.WRONG_CREDENTIALS, "Wrong user name, password or code.")
     _start_session(request, response, result.user)
     user = result.user
     return MeOut(
@@ -331,7 +336,7 @@ def sessions(request: Request) -> list[SessionOut]:
 def revoke_session(request: Request, session_id: str) -> dict[str, bool]:
     p = _me(request)
     if not _auth(request).store.delete_session(session_id, user_id=p.user.id):
-        raise HTTPException(404, "no such session")
+        raise ApiError(404, Code.NOT_FOUND, "no such session")
     return {"ok": True}
 
 
@@ -340,12 +345,12 @@ def change_password(request: Request, body: PasswordIn) -> dict[str, bool]:
     p = _me(request)
     auth = _auth(request)
     if not passwords.verify_password(p.user.password_hash, body.current):
-        raise HTTPException(400, "The current password is wrong.")
+        raise ApiError(400, Code.WRONG_PASSWORD, "The current password is wrong.")
     problem = passwords.password_problem(
         body.new, p.user.username, auth.settings.password_min_length
     )
     if problem:
-        raise HTTPException(400, problem)
+        raise ApiError(400, Code.INVALID_REQUEST, problem)
     auth.store.set_password(p.user.id, passwords.hash_password(body.new))
     auth.store.delete_sessions(p.user.id, keep=p.session_hash)  # sign out other devices
     return {"ok": True}
@@ -358,7 +363,9 @@ def change_password(request: Request, body: PasswordIn) -> dict[str, bool]:
 def totp_start(request: Request) -> TotpStartOut:
     p = _me(request)
     if p.user.totp_enabled:
-        raise HTTPException(400, "Two-factor codes are already on; turn them off first.")
+        raise ApiError(
+            400, Code.TOTP_ALREADY_ENABLED, "Two-factor codes are already on; turn them off first."
+        )
     secret = _auth(request).start_totp(p.user)
     return TotpStartOut(secret=secret, uri=totp.uri(secret, p.user.username))
 
@@ -367,7 +374,9 @@ def totp_start(request: Request) -> TotpStartOut:
 def totp_enable(request: Request, body: CodeIn) -> RecoveryOut:
     codes = _auth(request).enable_totp(_me(request).user, body.code)
     if codes is None:
-        raise HTTPException(400, "That code doesn't match. Check the phone's clock and try again.")
+        raise ApiError(
+            400, Code.WRONG_CODE, "That code doesn't match. Check the phone's clock and try again."
+        )
     return RecoveryOut(recovery_codes=codes)
 
 
@@ -377,7 +386,7 @@ def totp_disable(
 ) -> dict[str, bool]:
     p = _me(request)
     if not passwords.verify_password(p.user.password_hash, password):
-        raise HTTPException(400, "The password is wrong.")
+        raise ApiError(400, Code.WRONG_PASSWORD, "The password is wrong.")
     _auth(request).disable_totp(p.user)
     return {"ok": True}
 
@@ -394,7 +403,11 @@ def tokens(request: Request) -> list[TokenOut]:
 def create_token(request: Request, body: TokenIn) -> NewTokenOut:
     p = _me(request)
     if not set(body.scopes) <= p.user.scopes:
-        raise HTTPException(403, f"you can grant only: {', '.join(sorted(p.user.scopes))}")
+        raise ApiError(
+            403,
+            Code.MISSING_PERMISSION,
+            f"you can grant only: {', '.join(sorted(p.user.scopes))}",
+        )
     token, value = _auth(request).store.create_token(p.user.id, body.name, body.scopes)
     return NewTokenOut(**_token_out(token).model_dump(), token=value)
 
@@ -402,7 +415,7 @@ def create_token(request: Request, body: TokenIn) -> NewTokenOut:
 @router.delete("/auth/tokens/{token_id}")
 def delete_token(request: Request, token_id: int) -> dict[str, bool]:
     if not _auth(request).store.delete_token(token_id, _me(request).user.id):
-        raise HTTPException(404, "no such token")
+        raise ApiError(404, Code.NOT_FOUND, "no such token")
     return {"ok": True}
 
 
@@ -418,13 +431,13 @@ def users(request: Request) -> list[UserOut]:
 def add_user(request: Request, body: UserIn) -> UserOut:
     result = _auth(request).create_user(body.username, body.password, body.role)
     if isinstance(result, str):
-        raise HTTPException(400, result)
+        raise ApiError(400, Code.INVALID_REQUEST, result)
     return _user_out(result)
 
 
 @router.delete("/admin/users/{user_id}")
 def delete_user(request: Request, user_id: int) -> dict[str, bool]:
     if user_id == _me(request).user.id:
-        raise HTTPException(400, "You can't delete your own account.")
+        raise ApiError(400, Code.INVALID_REQUEST, "You can't delete your own account.")
     _auth(request).store.delete_user(user_id)
     return {"ok": True}

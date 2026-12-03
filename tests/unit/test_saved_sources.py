@@ -59,7 +59,7 @@ def test_a_failing_test_saves_nothing(
 ) -> None:
     response = client.post("/api/v1/sources", json=body(notes_dir / "missing"))
     assert response.status_code == 400
-    assert "is not a folder" in response.json()["detail"]
+    assert "is not a folder" in response.json()["error"]["message"]
     assert runtime.saved.load() == {}
 
 

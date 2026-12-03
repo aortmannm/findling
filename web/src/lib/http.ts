@@ -24,14 +24,36 @@ export async function postJson(path: string, body: unknown, method = "POST"): Pr
   });
 }
 
+/** A failed request: the server's stable `code` (branch on it) and its `message` (show it). */
+export interface ApiProblem {
+  status: number;
+  code: string;
+  message: string;
+}
+
+/** Read the server's `{"error": {"code", "message"}}`; anything else becomes `http_<status>`. */
+export async function apiProblem(response: Response): Promise<ApiProblem> {
+  const fallback = {
+    status: response.status,
+    code: `http_${response.status}`,
+    message: `Error ${response.status}`,
+  };
+  try {
+    const body = (await response.json()) as { error?: { code?: unknown; message?: unknown } };
+    const { code, message } = body.error ?? {};
+    return {
+      status: response.status,
+      code: typeof code === "string" ? code : fallback.code,
+      message: typeof message === "string" && message ? message : fallback.message,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 /** The server's error text for a failed request. */
 export async function problem(response: Response): Promise<string> {
-  try {
-    const body = (await response.json()) as { detail?: unknown };
-    return typeof body.detail === "string" ? body.detail : `Error ${response.status}`;
-  } catch {
-    return `Error ${response.status}`;
-  }
+  return (await apiProblem(response)).message;
 }
 
 export interface Me {

@@ -336,7 +336,7 @@ async function saveSource(): Promise<void> {
   });
   saving = false;
   if (!response.ok) {
-    saveMessage = ((await response.json()) as { detail: string }).detail;
+    saveMessage = await problem(response);
     return;
   }
   useStatus(await response.json());

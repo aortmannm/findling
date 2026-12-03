@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **One error shape for the API (breaking for API clients).** Every error is now
+  `{"error": {"code": "<stable_code>", "message": "..."}}` instead of
+  `{"detail": "..."}`, including validation errors, unknown paths and the sign-in
+  check. Branch on `code` (listed in docs/API.md), never on the message. Migration:
+  read `error.message` where you read `detail`; a two-factor prompt is
+  `code == "totp_required"`, a second network scan is `scan_running`.
 - **The built-in model no longer takes over every CPU.** It counted the host's
   CPUs, so in a container or LXC limited to 4 of 12 cores it ran 12 threads per
   model and kept all cores busy while indexing. It now counts the CPUs the process

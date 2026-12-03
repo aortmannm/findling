@@ -8,7 +8,7 @@ export interface AccessState {
 <script lang="ts">
 import { tick } from "svelte";
 import { app } from "#lib/app.svelte.ts";
-import { apiFetch, me } from "#lib/http.ts";
+import { apiFetch, me, problem } from "#lib/http.ts";
 import Badge from "#lib/ui/Badge.svelte";
 import Button from "#lib/ui/Button.svelte";
 import Card from "#lib/ui/Card.svelte";
@@ -85,7 +85,7 @@ async function submit(event: SubmitEvent): Promise<void> {
       body: JSON.stringify({ mode: target, ...form }),
     });
     if (!response.ok) {
-      error = ((await response.json()) as { detail: string }).detail;
+      error = await problem(response);
       // The disabled submit button dropped focus; put it back where the retry starts.
       await tick();
       panel?.querySelector("input")?.focus();

@@ -1,6 +1,6 @@
 <script lang="ts">
 import { onMount } from "svelte";
-import { postJson, problem } from "#lib/http.ts";
+import { apiProblem, postJson } from "#lib/http.ts";
 import Button from "#lib/ui/Button.svelte";
 import Field from "#lib/ui/Field.svelte";
 import Input from "#lib/ui/Input.svelte";
@@ -40,17 +40,17 @@ async function submit(event: SubmitEvent): Promise<void> {
     location.assign(next());
     return;
   }
-  const detail = await problem(response);
-  if (detail === "totp_required") {
+  const failure = await apiProblem(response);
+  if (failure.code === "totp_required") {
     needCode = true;
     return;
   }
-  if (response.status === 429) {
+  if (failure.code === "throttled") {
     const wait = response.headers.get("Retry-After");
     error = `Too many failed attempts. Try again in ${wait ?? "a few"} seconds.`;
     return;
   }
-  error = detail;
+  error = failure.message;
 }
 </script>
 

@@ -12,15 +12,16 @@ from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 import httpx
-from fastapi import Body, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import Body, FastAPI, Header, Query, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from findling import __version__, setup
 from findling.answer.base import Passage
-from findling.api import account, oauth, sources
+from findling.api import account, errors, oauth, sources
 from findling.api.auth import Client, guard, inline_script_hashes, security_headers
+from findling.api.errors import ApiError, Code, ErrorOut
 from findling.display import display_type, source_label
 from findling.embed.builtin import BuiltinEmbedder
 from findling.errors import FindlingError
@@ -320,7 +321,9 @@ def create_app(
         docs_url=None,  # the interactive docs load scripts from a CDN; the schema is enough
         redoc_url=None,
         openapi_url="/api/v1/openapi.json",  # admins only (see api/auth.py)
+        responses={"4XX": {"model": ErrorOut}, "5XX": {"model": ErrorOut}},
     )
+    errors.install(app)
 
     # Registered last runs first: headers wrap everything, then the sign-in check.
     app.middleware("http")(
@@ -419,7 +422,9 @@ def create_app(
             )
         except FindlingError as exc:
             log.warning("search failed", extra={"error": str(exc)})
-            raise HTTPException(503, "The index is not ready; see /api/v1/status.") from None
+            raise ApiError(
+                503, Code.INDEX_NOT_READY, "The index is not ready; see /api/v1/status."
+            ) from None
         done = time.perf_counter()
         response.headers["Server-Timing"] = (
             f"embed;dur={(embedded - started) * 1000:.1f}, index;dur={(done - embedded) * 1000:.1f}"
@@ -450,16 +455,18 @@ def create_app(
         expected = connector.config.webhook_secret if connector else None
         given = x_findling_secret or x_recallo_secret or secret or ""
         if connector is None or expected is None:
-            raise HTTPException(404, f"no webhook for source {source!r}")
+            raise ApiError(404, Code.NOT_FOUND, f"no webhook for source {source!r}")
         if not hmac.compare_digest(given.encode(), expected.get_secret_value().encode()):
-            raise HTTPException(403, "wrong or missing webhook secret")
+            raise ApiError(403, Code.WRONG_WEBHOOK_SECRET, "wrong or missing webhook secret")
         report = SyncReport(source, mode="webhook")
         try:
             changes = list(connector.handle_webhook(payload))
         except WebhooksNotSupportedError:
-            raise HTTPException(404, f"{connector.name} has no webhook support") from None
+            raise ApiError(
+                404, Code.NOT_FOUND, f"{connector.name} has no webhook support"
+            ) from None
         except ValueError as exc:
-            raise HTTPException(422, str(exc)) from None
+            raise ApiError(422, Code.INVALID_REQUEST, str(exc)) from None
         runtime.engine.apply(source, changes, report)
         return HookOut(indexed=report.indexed, deleted=report.deleted, failed=report.failed_items)
 
@@ -474,7 +481,11 @@ def create_app(
         runtime = runtime_of(request)
         answerer = runtime.answerer
         if answerer is None:
-            raise HTTPException(404, "no answer model configured ([answerer] in findling.toml)")
+            raise ApiError(
+                404,
+                Code.FEATURE_DISABLED,
+                "no answer model configured ([answerer] in findling.toml)",
+            )
         question = body.question.strip()
         scope = tuple(body.sources)
         hybrid = runtime.index.search(
@@ -532,7 +543,11 @@ def create_app(
         """What changed in the offline copy after ``since`` (all of it for a new ``epoch``)."""
         runtime = runtime_of(request)
         if runtime.offline is None:
-            raise HTTPException(404, "the offline copy is disabled (offline.enabled = false)")
+            raise ApiError(
+                404,
+                Code.FEATURE_DISABLED,
+                "the offline copy is disabled (offline.enabled = false)",
+            )
         bundle = runtime.offline.bundle(epoch=epoch, since=since, limit=limit)
         return BundleOut(
             format=bundle.format,
@@ -553,10 +568,10 @@ def create_app(
         runtime = runtime_of(request)
         embedder = runtime.offline.embedder if runtime.offline else None
         if not isinstance(embedder, BuiltinEmbedder):
-            raise HTTPException(404, "no offline model")
+            raise ApiError(404, Code.NOT_FOUND, "no offline model")
         found = model_file(embedder.model_dir, path)
         if found is None:
-            raise HTTPException(404, f"{path} is not part of the offline model")
+            raise ApiError(404, Code.NOT_FOUND, f"{path} is not part of the offline model")
         return FileResponse(found, headers={"Cache-Control": "public, max-age=604800"})
 
     @app.get("/api/v1/items/{source}/{item_id}/original")
@@ -565,14 +580,16 @@ def create_app(
         runtime = runtime_of(request)
         connector = runtime.connectors.get(source)
         if connector is None or not connector.has_originals:
-            raise HTTPException(404, f"{source!r} has no originals to download")
+            raise ApiError(404, Code.NOT_FOUND, f"{source!r} has no originals to download")
         extra = runtime.offline.item_extra(source, item_id) if runtime.offline else None
         if extra is None:
-            raise HTTPException(404, f"{source}:{item_id} is not in the offline copy")
+            raise ApiError(404, Code.NOT_FOUND, f"{source}:{item_id} is not in the offline copy")
         try:
             file = connector.original(item_id, extra)
         except (httpx.HTTPStatusError, ValueError) as exc:
-            raise HTTPException(404, f"could not fetch the original: {exc}") from None
+            raise ApiError(
+                404, Code.ORIGINAL_UNAVAILABLE, f"could not fetch the original: {exc}"
+            ) from None
         disposition = f"inline; filename*=UTF-8''{quote(file.filename)}"
         return Response(
             file.data, media_type=file.mime, headers={"Content-Disposition": disposition}
@@ -583,7 +600,7 @@ def create_app(
         """Switch a source on or off (admins). Off: it isn't synced; its items stay found."""
         runtime = runtime_of(request)
         if name not in runtime.settings.connectors and name not in runtime.saved.load():
-            raise HTTPException(404, f"no source {name!r}")
+            raise ApiError(404, Code.NOT_FOUND, f"no source {name!r}")
         runtime.state.set_source_enabled(name, body.enabled)
         return status(request)
 
@@ -605,7 +622,7 @@ def create_app(
         saved = runtime.saved.load().get(name)
         cls = runtime.registry.types.get(saved["type"]) if saved else None
         if saved is None or cls is None:
-            raise HTTPException(404, f"no saved source {name!r} with a loaded connector")
+            raise ApiError(404, Code.NOT_FOUND, f"no saved source {name!r} with a loaded connector")
         secrets = setup.secret_fields(cls)
         settings: dict[str, Any] = saved.get("settings", {})
         return SourceSettingsOut(
@@ -619,7 +636,9 @@ def create_app(
         """Remove a source saved from the setup page, and its items from the index (admins)."""
         runtime = runtime_of(request)
         if not runtime.saved.remove(name):
-            raise HTTPException(404, f"no saved source {name!r} (sources in findling.toml stay)")
+            raise ApiError(
+                404, Code.NOT_FOUND, f"no saved source {name!r} (sources in findling.toml stay)"
+            )
         for item_id in runtime.state.item_ids(name):
             runtime.engine.pipeline.delete(name, item_id)
         runtime.state.set_cursor(name, None)
@@ -638,7 +657,9 @@ def create_app(
 
     def setup_allowed(request: Request) -> None:
         if not runtime_of(request).settings.setup_enabled:
-            raise HTTPException(404, "the setup API is disabled (setup_enabled = false)")
+            raise ApiError(
+                404, Code.FEATURE_DISABLED, "the setup API is disabled (setup_enabled = false)"
+            )
 
     @app.get("/api/v1/connectors")
     def connector_types(request: Request) -> list[ConnectorInfoOut]:
@@ -685,8 +706,10 @@ def create_app(
         hosts = [*runtime_of(request).settings.discovery_hosts, *body.hosts]
         try:
             found = setup.discover(hosts, types=runtime_of(request).registry.types)
+        except setup.ScanBusyError as exc:
+            raise ApiError(429, Code.SCAN_RUNNING, str(exc)) from None
         except setup.ScanError as exc:
-            raise HTTPException(429 if "already running" in str(exc) else 400, str(exc)) from None
+            raise ApiError(400, Code.INVALID_REQUEST, str(exc)) from None
         return [FoundOut(type=f.type, url=f.url) for f in found]
 
     def scan_out(job: setup.ScanJob) -> ScanJobOut:
@@ -715,8 +738,10 @@ def create_app(
                     ((f.type, f.url) for f in j.found), time.time()
                 ),
             )
+        except setup.ScanBusyError as exc:
+            raise ApiError(429, Code.SCAN_RUNNING, str(exc)) from None
         except setup.ScanError as exc:
-            raise HTTPException(429 if "already running" in str(exc) else 400, str(exc)) from None
+            raise ApiError(400, Code.INVALID_REQUEST, str(exc)) from None
         return scan_out(job)
 
     @app.get("/api/v1/discover/jobs/{job_id}")
@@ -724,7 +749,9 @@ def create_app(
         setup_allowed(request)
         job = setup.SCANNER.get(job_id)
         if job is None:
-            raise HTTPException(404, "no such scan (finished scans are kept for ten minutes)")
+            raise ApiError(
+                404, Code.NOT_FOUND, "no such scan (finished scans are kept for ten minutes)"
+            )
         return scan_out(job)
 
     @app.get("/api/v1/discover/found")
@@ -751,7 +778,7 @@ def create_app(
         """Hide a found service from the list for good (a new scan won't bring it back)."""
         setup_allowed(request)
         if not runtime_of(request).state.dismiss_discovered(body.type, body.url):
-            raise HTTPException(404, "no such found service")
+            raise ApiError(404, Code.NOT_FOUND, "no such found service")
         return {"ok": True}
 
     @app.delete("/api/v1/discover/jobs/{job_id}")
@@ -759,7 +786,7 @@ def create_app(
         setup_allowed(request)
         job = setup.SCANNER.get(job_id)
         if job is None:
-            raise HTTPException(404, "no such scan")
+            raise ApiError(404, Code.NOT_FOUND, "no such scan")
         job.cancel.set()
         return scan_out(job)
 

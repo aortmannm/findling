@@ -1,7 +1,7 @@
 <script lang="ts">
 import QRCode from "qrcode";
 import { onMount } from "svelte";
-import { postJson, problem } from "#lib/http.ts";
+import { apiProblem, postJson, problem } from "#lib/http.ts";
 import Button from "#lib/ui/Button.svelte";
 import Card from "#lib/ui/Card.svelte";
 import Field from "#lib/ui/Field.svelte";
@@ -25,6 +25,7 @@ let totpQr = $state("");
 let totpCode = $state("");
 let recovery = $state<string[]>([]);
 let error = $state("");
+let errorCode = "";
 let busy = $state(false);
 
 onMount(async () => {
@@ -44,7 +45,8 @@ async function configure(body: Record<string, string>): Promise<boolean> {
   error = "";
   const response = await postJson("/api/v1/auth/configure", { code, ...body });
   busy = false;
-  if (!response.ok) error = await problem(response);
+  errorCode = "";
+  if (!response.ok) ({ message: error, code: errorCode } = await apiProblem(response));
   return response.ok;
 }
 
@@ -55,7 +57,7 @@ async function chooseMode(event: SubmitEvent): Promise<void> {
     return;
   }
   if (await configure({ mode: "open" })) location.assign("/");
-  else if (error.includes("setup code")) step = "code";
+  else if (errorCode === "setup_code_required") step = "code";
 }
 
 async function createAdmin(event: SubmitEvent): Promise<void> {
@@ -65,7 +67,7 @@ async function createAdmin(event: SubmitEvent): Promise<void> {
     return;
   }
   if (!(await configure({ mode: "accounts", username, password }))) {
-    if (error.includes("setup code")) step = "code";
+    if (errorCode === "setup_code_required") step = "code";
     return;
   }
   if (mode === "password") {

@@ -20,11 +20,12 @@ from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from findling.api import sources
+from findling.api.errors import ApiError, Code
 from findling.oauth import FlowError
 from findling.runtime import Runtime
 from findling.sdk.oauth import SignInRequiredError
@@ -72,17 +73,21 @@ def start(request: Request, body: StartIn) -> StartOut:
     runtime = _runtime(request)
     cls = runtime.registry.types.get(body.type)
     if cls is None or cls.oauth is None:
-        raise HTTPException(404, f"{body.type!r} doesn't sign in with OAuth")
+        raise ApiError(404, Code.NOT_FOUND, f"{body.type!r} doesn't sign in with OAuth")
     if body.source in runtime.settings.connectors:
-        raise HTTPException(409, f"{body.source!r} is already defined in findling.toml")
+        raise ApiError(
+            409, Code.DEFINED_IN_CONFIG, f"{body.source!r} is already defined in findling.toml"
+        )
     if body.redirect_uri != LOOPBACK and not _REDIRECT.match(body.redirect_uri):
-        raise HTTPException(400, f"redirect_uri must be <address>{CALLBACK} or {LOOPBACK}")
+        raise ApiError(
+            400, Code.INVALID_REQUEST, f"redirect_uri must be <address>{CALLBACK} or {LOOPBACK}"
+        )
     settings = sources.keep_secrets(runtime, body.type, body.source, body.settings)
     try:
         cls.Config.model_validate(settings)
     except ValidationError as exc:
         problems = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
-        raise HTTPException(400, f"Invalid settings: {problems}") from None
+        raise ApiError(400, Code.INVALID_REQUEST, f"Invalid settings: {problems}") from None
     try:
         url = runtime.oauth.start(
             cls.oauth,
@@ -92,7 +97,7 @@ def start(request: Request, body: StartIn) -> StartOut:
             redirect_uri=body.redirect_uri,
         )
     except FlowError as exc:
-        raise HTTPException(400, str(exc)) from None
+        raise ApiError(400, Code.INVALID_REQUEST, str(exc)) from None
     return StartOut(authorize_url=url)
 
 
@@ -104,8 +109,8 @@ def callback(request: Request) -> HTMLResponse:
         source = _complete(
             _runtime(request), query.get("state"), query.get("code"), query.get("error")
         )
-    except HTTPException as exc:
-        return _back({"sign_in_error": str(exc.detail)})
+    except ApiError as exc:
+        return _back({"sign_in_error": exc.message})
     return _back({"signed_in": source})
 
 
@@ -122,18 +127,20 @@ def finish(request: Request, body: FinishIn) -> FinishOut:
 
 def _complete(runtime: Runtime, state: str | None, code: str | None, error: str | None) -> str:
     if error:
-        raise HTTPException(400, f"The provider reported: {error}")
+        raise ApiError(400, Code.PROVIDER_ERROR, f"The provider reported: {error}")
     if not state or not code:
-        raise HTTPException(400, "That address has no code and state; copy the whole address")
+        raise ApiError(
+            400, Code.INVALID_REQUEST, "That address has no code and state; copy the whole address"
+        )
     try:
         signed_in = runtime.oauth.finish(state, code)
-    except FlowError as exc:
-        raise HTTPException(400, str(exc)) from None
-    except SignInRequiredError as exc:
-        raise HTTPException(400, str(exc)) from None
+    except (FlowError, SignInRequiredError) as exc:
+        raise ApiError(400, Code.INVALID_REQUEST, str(exc)) from None
     except httpx.HTTPError as exc:
         log.warning("token exchange failed", extra={"error": str(exc)})
-        raise HTTPException(502, f"The provider's token endpoint failed: {exc}") from None
+        raise ApiError(
+            502, Code.UPSTREAM_ERROR, f"The provider's token endpoint failed: {exc}"
+        ) from None
     sources.store(runtime, signed_in.type_name, signed_in.source, signed_in.settings)
     return signed_in.source
 

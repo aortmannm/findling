@@ -73,7 +73,7 @@ def test_webhooks_need_the_configured_secret(client: TestClient, runtime: Runtim
         "/api/v1/hooks/notes", json={}, headers={"X-Findling-Secret": "hook-secret"}
     )
     assert response.status_code == 404  # ListConnector has no webhook support
-    assert "no webhook support" in response.json()["detail"]
+    assert "no webhook support" in response.json()["error"]["message"]
 
 
 def test_serves_the_built_web_app(runtime: Runtime, tmp_path: Path) -> None:
@@ -91,7 +91,8 @@ def test_search_says_when_the_index_is_not_ready(client: TestClient, runtime: Ru
     runtime.index.search = broken  # type: ignore[method-assign,assignment]
     response = client.get("/api/v1/search", params={"q": "zelt"})
     assert response.status_code == 503
-    assert "/api/v1/status" in response.json()["detail"]
+    assert response.json()["error"]["code"] == "index_not_ready"
+    assert "/api/v1/status" in response.json()["error"]["message"]
 
 
 def test_setup_api_lists_types_and_checks_settings(client: TestClient) -> None:

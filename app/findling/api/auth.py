@@ -20,6 +20,7 @@ from pathlib import Path
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 
+from findling.api.errors import Code, error_response
 from findling.auth.service import Auth, Principal
 from findling.auth.store import Scope
 
@@ -143,8 +144,8 @@ def csrf_ok(request: Request) -> bool:
     return re.sub(r"^https?://", "", origin) == host
 
 
-def _deny(status: int, detail: str) -> JSONResponse:
-    return JSONResponse({"detail": detail}, status_code=status)
+def _deny(status: int, code: Code, message: str) -> JSONResponse:
+    return error_response(status, code, message)
 
 
 def guard(auth: Callable[[Request], Auth], trusted: Callable[[Request], list[str]]) -> Middleware:
@@ -162,6 +163,7 @@ def guard(auth: Callable[[Request], Auth], trusted: Callable[[Request], list[str
         ):
             return _deny(
                 403,
+                Code.OUTSIDE_OPEN_NETWORKS,
                 "This Findling runs without login and answers only the networks in "
                 "auth.open_networks. Behind a reverse proxy, list it in auth.trusted_proxies.",
             )
@@ -169,16 +171,16 @@ def guard(auth: Callable[[Request], Auth], trusted: Callable[[Request], list[str
             return await call_next(request)
         if (method, path) in _PUBLIC or path.startswith(_PUBLIC_PREFIXES):
             if method not in _SAFE and path.startswith("/api/v1/auth/") and not csrf_ok(request):
-                return _deny(403, "missing or foreign X-Findling-CSRF / Origin")
+                return _deny(403, Code.CSRF_FAILED, "missing or foreign X-Findling-CSRF / Origin")
             return await call_next(request)
 
         if mode is None:
-            return _deny(401, "Findling is not set up yet: open it in a browser")
+            return _deny(401, Code.NOT_SET_UP, "Findling is not set up yet: open it in a browser")
         if mode == "open":
             if path.startswith("/api/v1/auth/") and path != "/api/v1/auth/me":
-                return _deny(404, "there are no accounts in no-login mode")
+                return _deny(404, Code.NO_ACCOUNTS, "there are no accounts in no-login mode")
             if method not in _SAFE and not csrf_ok(request):
-                return _deny(403, "missing or foreign X-Findling-CSRF / Origin")
+                return _deny(403, Code.CSRF_FAILED, "missing or foreign X-Findling-CSRF / Origin")
             request.state.principal = service.open_principal()
             return await call_next(request)
         principal: Principal | None = None
@@ -190,17 +192,23 @@ def guard(auth: Callable[[Request], Auth], trusted: Callable[[Request], list[str
             if session_id:
                 principal = service.from_session(session_id, local=client.local)
                 if principal and method not in _SAFE and not csrf_ok(request):
-                    return _deny(403, "missing or foreign X-Findling-CSRF / Origin")
+                    return _deny(
+                        403, Code.CSRF_FAILED, "missing or foreign X-Findling-CSRF / Origin"
+                    )
         if principal is None:
-            return _deny(401, "sign in required")
+            return _deny(401, Code.SIGN_IN_REQUIRED, "sign in required")
         if principal.must_enroll and not path.startswith(_ENROLL):
-            return _deny(403, "set up two-factor codes first (required for admins)")
+            return _deny(
+                403,
+                Code.TOTP_ENROLLMENT_REQUIRED,
+                "set up two-factor codes first (required for admins)",
+            )
         needed = _scope_for(path)
         if needed is not None and needed not in principal.scopes:
-            return _deny(403, f"needs the {needed!r} permission")
+            return _deny(403, Code.MISSING_PERMISSION, f"needs the {needed!r} permission")
         account = path.startswith("/api/v1/auth/") and path != "/api/v1/auth/me"
         if account and principal.via == "token":
-            return _deny(403, "API tokens can't manage accounts; sign in")
+            return _deny(403, Code.TOKEN_NOT_ALLOWED, "API tokens can't manage accounts; sign in")
         request.state.principal = principal
         return await call_next(request)
 
