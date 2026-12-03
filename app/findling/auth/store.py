@@ -16,12 +16,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from findling.migrations import Migration, migrate
+
 Role = Literal["admin", "user"]
 Scope = Literal["search", "ask", "offline", "admin"]
 SCOPES: tuple[Scope, ...] = ("search", "ask", "offline", "admin")
 TOKEN_PREFIX = "rct_"  # noqa: S105 - a marker that makes leaked tokens easy to spot
 
-_SCHEMA = """
+_MIGRATIONS: list[Migration] = [
+    # 1: the schema from before versioning; IF NOT EXISTS adopts those files.
+    [
+        """
 CREATE TABLE IF NOT EXISTS users (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     username         TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -32,7 +37,9 @@ CREATE TABLE IF NOT EXISTS users (
     totp_last        INTEGER NOT NULL DEFAULT -1,
     recovery_hashes  TEXT NOT NULL DEFAULT '[]',
     created          REAL NOT NULL
-);
+)
+""",
+        """
 CREATE TABLE IF NOT EXISTS sessions (
     id_hash    TEXT PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -40,7 +47,9 @@ CREATE TABLE IF NOT EXISTS sessions (
     last_seen  REAL NOT NULL,
     agent      TEXT NOT NULL DEFAULT '',
     address    TEXT NOT NULL DEFAULT ''
-);
+)
+""",
+        """
 CREATE TABLE IF NOT EXISTS api_tokens (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -50,17 +59,23 @@ CREATE TABLE IF NOT EXISTS api_tokens (
     scopes     TEXT NOT NULL,
     created    REAL NOT NULL,
     last_used  REAL
-);
+)
+""",
+        """
 CREATE TABLE IF NOT EXISTS failures (
     key    TEXT PRIMARY KEY,
     count  INTEGER NOT NULL,
     until  REAL NOT NULL
-);
+)
+""",
+        """
 CREATE TABLE IF NOT EXISTS meta (
     key    TEXT PRIMARY KEY,
     value  TEXT NOT NULL
-);
-"""
+)
+""",
+    ],
+]
 
 
 def digest(value: str) -> str:
@@ -115,7 +130,7 @@ class AuthStore:
         with self._lock, self._db:
             self._db.execute("PRAGMA foreign_keys = ON")
             self._db.execute("PRAGMA journal_mode = WAL")
-            self._db.executescript(_SCHEMA)
+            migrate(self._db, _MIGRATIONS, name="auth")
 
     # -- users -----------------------------------------------------------------------------
 

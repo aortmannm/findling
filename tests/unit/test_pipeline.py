@@ -2,6 +2,8 @@ from datetime import UTC, datetime
 
 import pytest
 
+from findling.index.base import INDEX_SCHEMA
+from findling.ingest import pipeline as pipeline_module
 from findling.ingest.pipeline import Pipeline
 from findling.sdk import Item
 from findling.state import StateStore
@@ -97,6 +99,36 @@ def test_a_new_embedder_rebuilds_the_index() -> None:
     assert state.cursor("notes") is None, "the next sync must be a full one"
     assert second.upsert("notes", note())
     assert second_embedder.embedded, "cached vectors of the old model must not be reused"
+
+
+def test_a_new_index_schema_rebuilds_the_index(monkeypatch: pytest.MonkeyPatch) -> None:
+    index, state = MemoryIndex(), StateStore(":memory:")
+    first = Pipeline(index, CountingEmbedder(), state)
+    first.prepare()
+    first.upsert("notes", note())
+    state.set_cursor("notes", "2026-03-01")
+    first.prepare()
+    assert index.resets == 0, "same schema: nothing to do"
+
+    monkeypatch.setattr(pipeline_module, "INDEX_SCHEMA", INDEX_SCHEMA + 1)
+    Pipeline(index, CountingEmbedder(), state).prepare()
+    assert index.resets == 1
+    assert not index.items
+    assert state.cursor("notes") is None, "the next sync must be a full one"
+
+
+def test_an_index_from_before_schema_versions_counts_as_version_1(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    index, state = MemoryIndex(), StateStore(":memory:")
+    state.set_meta("embedder", CountingEmbedder().id)  # indexed, but no index_schema yet
+    monkeypatch.setattr(pipeline_module, "INDEX_SCHEMA", 1)
+    Pipeline(index, CountingEmbedder(), state).prepare()
+    assert index.resets == 0
+    monkeypatch.setattr(pipeline_module, "INDEX_SCHEMA", 2)
+    state.set_meta("index_schema", "")  # as if this start were the first with versions
+    Pipeline(index, CountingEmbedder(), state).prepare()
+    assert index.resets == 1
 
 
 def test_huge_texts_are_cut_before_embedding() -> None:

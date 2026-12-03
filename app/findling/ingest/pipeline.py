@@ -6,7 +6,7 @@ import threading
 from collections.abc import Sequence
 
 from findling.embed.base import Embedder
-from findling.index.base import Index, IndexChunk
+from findling.index.base import INDEX_SCHEMA, Index, IndexChunk
 from findling.ingest.chunk import chunk_text, text_hash
 from findling.offline import OfflineStore
 from findling.sdk.models import Item
@@ -15,6 +15,7 @@ from findling.state import StateStore
 log = logging.getLogger("findling.ingest")
 
 _EMBEDDER_KEY = "embedder"
+_SCHEMA_KEY = "index_schema"
 
 
 class Pipeline:
@@ -42,17 +43,28 @@ class Pipeline:
         self._embedding = threading.Lock()
 
     def prepare(self, *, reindex: bool = False) -> None:
-        """Set up the index. A new embedder (or ``reindex``) drops all indexed content."""
-        changed = self.state.meta(_EMBEDDER_KEY) not in (None, self.embedder.id)
-        reset = reindex or changed
-        if changed:
+        """Set up the index. A new embedder, a new ``INDEX_SCHEMA`` (or ``reindex``)
+        drops all indexed content, so every source syncs again in full."""
+        embedder = self.state.meta(_EMBEDDER_KEY)
+        new_embedder = embedder not in (None, self.embedder.id)
+        # An index from before the schema was versioned holds version 1 documents.
+        schema = self.state.meta(_SCHEMA_KEY) or ("1" if embedder else None)
+        new_schema = schema not in (None, str(INDEX_SCHEMA))
+        reset = reindex or new_embedder or new_schema
+        if new_embedder:
             log.info(
                 "embedder changed, re-indexing everything", extra={"embedder": self.embedder.id}
+            )
+        if new_schema:
+            log.info(
+                "index schema changed, re-indexing everything",
+                extra={"from": schema, "to": INDEX_SCHEMA},
             )
         self.index.setup(self.embedder.dimensions, reset=reset)
         if reset:
             self.state.reset_index_state()
         self.state.set_meta(_EMBEDDER_KEY, self.embedder.id)
+        self.state.set_meta(_SCHEMA_KEY, str(INDEX_SCHEMA))
 
     def upsert(self, source: str, item: Item) -> bool:
         """Index ``item``. Returns False if it was unchanged and nothing was done."""

@@ -44,6 +44,22 @@ service no longer accepts (`CursorExpiredError`) leads to a full sync. Sources s
 (`ingest.parallel_sources`, default 3), so a long first sync doesn't hold up the
 others; embedding runs one batch at a time, and search queries never wait for it.
 
+## Upgrades: schema versions
+
+Each stored format carries a version, so an update can change it safely:
+
+- **SQLite files** (`state.sqlite`, `auth.sqlite`): `PRAGMA user_version` counts
+  the migrations applied. Each store keeps an ordered `_MIGRATIONS` list
+  (`findling.migrations`); at start the missing ones run in one transaction, so a
+  failed upgrade leaves the file as it was. A file from a newer Findling is
+  refused. Migration 1 is the schema from before versioning, so old files are
+  adopted as they are. To change a schema, append a migration; never edit one
+  that has shipped. No Alembic: two small files don't need it.
+- **Index documents:** `INDEX_SCHEMA` (`findling.index.base`) is stored in the
+  state database. When an update bumps it, the index is emptied and every source
+  syncs again in full, as after a new embedder.
+- **Offline bundle:** `offline.FORMAT`, part of the epoch (see below).
+
 ## Offline on the phone
 
 The PWA keeps a copy of the index in IndexedDB and searches it locally when the
@@ -73,7 +89,8 @@ server can't be reached.
   IndexedDB. Everything else opens via its link once online.
 - **Sync:** `/api/v1/offline/bundle?since=<seq>&epoch=<id>` returns changes and
   deletions after a sequence number, in pages. The epoch changes when the server
-  rebuilds its index; a phone that sees a new epoch starts over. The app syncs on
+  rebuilds its index or the bundle's item shape changes (`offline.FORMAT`, sent
+  as `format`); a phone that sees a new epoch starts over. The app syncs on
   start and every ten minutes; a service worker keeps the app shell available.
 - **Surviving restarts and updates:** the copy and kept originals live in
   IndexedDB, the model in transformers.js's Cache Storage, the app shell and the

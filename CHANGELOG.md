@@ -40,6 +40,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Schema versions for safe upgrades.** `state.sqlite` and `auth.sqlite` carry
+  a `PRAGMA user_version` and apply an ordered list of migrations at start, in one
+  transaction; existing files are adopted as version 1, and a file from a newer
+  Findling is refused with a message. The index records an `index_schema`; when an
+  update bumps it, the index is rebuilt by a full sync. The offline bundle has a
+  `format` that is part of its epoch, so phones fetch their copy anew when it changes.
 - Gmail connectors: `gmail` signs in with your own Google OAuth client (read-only
   scope, PKCE, refresh token kept on the server) and follows Gmail's history feed;
   `gmail_imap` uses an app password and reads All Mail strictly read-only. Both

@@ -1,6 +1,9 @@
 import base64
 from datetime import UTC, datetime
 
+import pytest
+
+from findling import offline as offline_module
 from findling.ingest.pipeline import Pipeline
 from findling.offline import OfflineStore
 from findling.sdk import Item
@@ -79,3 +82,14 @@ def test_switching_the_offline_copy_on_later_fills_it_on_the_next_full_sync() ->
     pipeline = Pipeline(pipeline.index, pipeline.embedder, state, offline=offline)
     assert not pipeline.upsert("notes", item("1", "Old note"))  # unchanged in the index
     assert [d["title"] for d in offline.bundle(epoch=None, since=0).items] == ["Old note"]
+
+
+def test_a_new_bundle_format_starts_every_copy_over(monkeypatch: pytest.MonkeyPatch) -> None:
+    pipeline, offline, _ = setup()
+    pipeline.upsert("notes", item("1", "Old note"))
+    first = offline.bundle(epoch=None, since=0)
+    monkeypatch.setattr(offline_module, "FORMAT", offline_module.FORMAT + 1)
+    after = offline.bundle(epoch=first.epoch, since=first.seq)
+    assert after.epoch != first.epoch
+    assert after.format == first.format + 1
+    assert [d["title"] for d in after.items] == ["Old note"], "sent again in full"

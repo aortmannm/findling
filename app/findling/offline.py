@@ -7,7 +7,8 @@ too, so the phone can embed a query without the server. They are normalised and
 stored as int8 (384 bytes per item).
 
 An ``epoch`` identifies the current copy. It changes when the server rebuilds its
-state, and a phone that sees a new epoch starts over instead of applying deltas.
+state or the bundle ``FORMAT`` changes, and a phone that sees a new epoch starts
+over instead of applying deltas.
 """
 
 import base64
@@ -23,6 +24,11 @@ from findling.embed.base import Embedder
 from findling.ingest.chunk import text_hash
 from findling.sdk.models import Item
 from findling.state import StateStore
+
+#: Version of the bundle's item shape. Bump it when an item's fields change in a way
+#: old copies can't be patched with deltas: it is part of the epoch, so every phone
+#: then fetches its copy anew.
+FORMAT = 1
 
 DEFAULT_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
@@ -48,6 +54,7 @@ class OfflineSettings(BaseModel):
 
 @dataclass(frozen=True, slots=True)
 class Bundle:
+    format: int
     epoch: str
     seq: int
     items: list[dict[str, Any]]
@@ -94,7 +101,7 @@ class OfflineStore:
         self.state.delete_offline(source, item_id)
 
     def bundle(self, *, epoch: str | None, since: int, limit: int = 500) -> Bundle:
-        current = self.state.offline_epoch()
+        current = f"{FORMAT}.{self.state.offline_epoch()}"
         if epoch != current:
             since = 0  # a new copy: the phone starts over
         rows = self.state.offline_since(since, limit + 1)
@@ -109,7 +116,9 @@ class OfflineStore:
                 data["vector"] = base64.b64encode(vector or b"").decode()
                 items.append(data)
             since = seq
-        return Bundle(epoch=current, seq=since, items=items, deleted=deleted, more=more)
+        return Bundle(
+            format=FORMAT, epoch=current, seq=since, items=items, deleted=deleted, more=more
+        )
 
     def _vector(self, text: str) -> list[float]:
         key = text_hash(f"{self.embedder.id}\0{text}")

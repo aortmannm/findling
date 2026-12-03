@@ -9,6 +9,11 @@ from findling.health import Health
 
 Scalar = str | int | float | bool
 
+#: Version of what an indexed document holds (the fields of ``IndexChunk`` and how
+#: backends store them). Bump it when that changes: at the next start the index is
+#: emptied and every source syncs again in full, so no document lacks the new field.
+INDEX_SCHEMA = 1
+
 
 @dataclass(frozen=True, slots=True)
 class IndexChunk:

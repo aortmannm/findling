@@ -29,6 +29,7 @@ interface BundleItem extends Omit<OfflineItem, "key" | "vector"> {
 }
 
 interface Bundle {
+  format: number; // the item shape's version; a new one comes with a new epoch
   epoch: string;
   seq: number;
   model: string;

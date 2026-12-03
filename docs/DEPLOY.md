@@ -96,6 +96,11 @@ Back up `data/auth.sqlite` (accounts, two-factor secrets, API tokens) and your
 `config/` and `.env`. Everything else (`state.sqlite`, the Meilisearch volume,
 models) is rebuilt by a full sync.
 
+Updates migrate the databases at start. Back up `auth.sqlite` before updating:
+a newer Findling's database can't be opened by an older one, so going back means
+restoring the backup. An update that changes the index's document format empties
+the index and syncs every source again in full; search fills up as it goes.
+
 ## Upgrading from Recallo
 
 Findling was called Recallo before. An instance set up under the old name keeps

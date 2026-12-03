@@ -209,6 +209,7 @@ class OfflineDeleteOut(BaseModel):
 
 
 class BundleOut(BaseModel):
+    format: int = Field(description="Version of the item shape; part of the epoch.")
     epoch: str
     seq: int
     model: str
@@ -528,6 +529,7 @@ def create_app(
             raise HTTPException(404, "the offline copy is disabled (offline.enabled = false)")
         bundle = runtime.offline.bundle(epoch=epoch, since=since, limit=limit)
         return BundleOut(
+            format=bundle.format,
             epoch=bundle.epoch,
             seq=bundle.seq,
             model=runtime.settings.offline.model,

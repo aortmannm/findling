@@ -10,21 +10,32 @@ from array import array
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
-_SCHEMA = """
+from findling.migrations import Migration, migrate
+
+_MIGRATIONS: list[Migration] = [
+    # 1: the schema from before versioning; IF NOT EXISTS adopts those files.
+    [
+        """
 CREATE TABLE IF NOT EXISTS meta (
     key    TEXT PRIMARY KEY,
     value  TEXT NOT NULL
-);
+)
+""",
+        """
 CREATE TABLE IF NOT EXISTS cursors (
     source  TEXT PRIMARY KEY,
     cursor  TEXT NOT NULL
-);
+)
+""",
+        """
 CREATE TABLE IF NOT EXISTS items (
     source        TEXT NOT NULL,
     item_id       TEXT NOT NULL,
     content_hash  TEXT NOT NULL,
     PRIMARY KEY (source, item_id)
-);
+)
+""",
+        """
 CREATE TABLE IF NOT EXISTS offline (
     seq      INTEGER PRIMARY KEY AUTOINCREMENT,
     source   TEXT NOT NULL,
@@ -32,7 +43,9 @@ CREATE TABLE IF NOT EXISTS offline (
     doc      TEXT,            -- NULL marks a deletion
     vector   BLOB,
     UNIQUE (source, item_id)
-);
+)
+""",
+        """
 CREATE TABLE IF NOT EXISTS discovered (
     type        TEXT NOT NULL,
     url         TEXT NOT NULL,
@@ -40,17 +53,23 @@ CREATE TABLE IF NOT EXISTS discovered (
     last_seen   REAL NOT NULL,
     dismissed   INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (type, url)
-);
+)
+""",
+        """
 CREATE TABLE IF NOT EXISTS pass_seen (  -- items an unfinished full sync has yielded
     source   TEXT NOT NULL,
     item_id  TEXT NOT NULL,
     PRIMARY KEY (source, item_id)
-);
+)
+""",
+        """
 CREATE TABLE IF NOT EXISTS vectors (
     hash    TEXT PRIMARY KEY,
     vector  BLOB NOT NULL
-);
-"""
+)
+""",
+    ],
+]
 
 _BATCH = 500  # stays below SQLite's limit on bound parameters
 
@@ -65,7 +84,7 @@ class StateStore:
         self._lock = threading.Lock()
         with self._lock, self._db:
             self._db.execute("PRAGMA journal_mode=WAL")
-            self._db.executescript(_SCHEMA)
+            migrate(self._db, _MIGRATIONS, name="state")
 
     # -- meta ----------------------------------------------------------------------------
 
