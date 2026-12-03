@@ -4,6 +4,10 @@ A long full sync that yields bookmarks survives a restart: the next full sync
 continues from the last bookmark, and what was yielded before it still counts for
 reconcile. A cursor the service no longer accepts leads to a full sync.
 
+A full sync can be throttled (``full_sync_share``): after each item it pauses in
+proportion to the time the item took, so a large import uses a fraction of the
+CPU. A source's ``max_age_days`` keeps older items out of the index.
+
 Index writes are confirmed in batches: before a bookmark or cursor is stored, and
 every ``flush_every`` items. A failed batch stops the sync with an error; nothing
 since the previous confirmation counts as done, so the next sync redoes it.
@@ -14,9 +18,9 @@ is reported and never stops the others.
 
 import logging
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from findling.ingest.pipeline import Pipeline
@@ -69,10 +73,21 @@ class Progress:
 
 
 class SyncEngine:
-    def __init__(self, pipeline: Pipeline, state: StateStore, *, flush_every: int = 500) -> None:
+    def __init__(
+        self,
+        pipeline: Pipeline,
+        state: StateStore,
+        *,
+        flush_every: int = 500,
+        full_sync_share: float = 1.0,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self.pipeline = pipeline
         self.state = state
         self.flush_every = flush_every
+        #: Pause after each item of a full sync: this many times as long as it took.
+        self._pause = 1 / full_sync_share - 1
+        self._sleep = sleep
         #: Syncs running right now, by source (for progress in /api/v1/status).
         self.progress: dict[str, Progress] = {}
 
@@ -125,6 +140,7 @@ class SyncEngine:
             self.pipeline.flush()
 
     def _full(self, source: str, connector: AnyConnector, report: SyncReport) -> None:
+        oldest = _oldest(connector)
         seen: set[str] = set()  # since the last bookmark
         cursor: str | None = None
         events = self._full_events(source, connector)
@@ -139,9 +155,14 @@ class SyncEngine:
                 self.state.set_bookmark(source, event.position, seen)
                 earlier |= seen
                 seen = set()
+            elif oldest is not None and _when(event) < oldest:
+                continue  # too old: not seen, so reconcile removes it if indexed
             else:
                 seen.add(event.id)
+                started = time.monotonic()
                 self._change(source, event, report)
+                if self._pause > 0:
+                    self._sleep((time.monotonic() - started) * self._pause)
         for gone in self.state.item_ids(source) - seen - earlier:
             self._change(source, Delete(gone), report)
         self.pipeline.flush()
@@ -166,7 +187,12 @@ class SyncEngine:
     def _incremental(
         self, source: str, connector: AnyConnector, cursor: str, report: SyncReport
     ) -> None:
+        oldest = _oldest(connector)
         for event in connector.changes(cursor):
+            if isinstance(event, Item) and oldest is not None and _when(event) < oldest:
+                if self.state.content_hash(source, event.id) is None:
+                    continue  # changed, but older than the source keeps
+                event = Delete(event.id)  # aged out since it was indexed
             if isinstance(event, Checkpoint):
                 self.pipeline.flush()
                 self.state.set_cursor(source, event.cursor)
@@ -201,6 +227,17 @@ class SyncEngine:
             report.indexed += 1
         else:
             report.unchanged += 1
+
+
+def _oldest(connector: AnyConnector) -> datetime | None:
+    """Items before this are not indexed (the source's ``max_age_days``)."""
+    days = getattr(connector.config, "max_age_days", None)
+    return datetime.now(UTC) - timedelta(days=days) if days else None
+
+
+def _when(item: Item) -> datetime:
+    """The item's own date for ``max_age_days``, else when it last changed."""
+    return item.date or item.updated
 
 
 def _summary(report: SyncReport) -> dict[str, object]:

@@ -13,7 +13,7 @@ Results open the conversation in Gmail. Setup guide: docs/connectors/gmail.md.
 import base64
 import json
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from typing import Any
 
@@ -131,6 +131,10 @@ class GmailConnector(Connector[GmailConfig]):
         )
 
     def estimated_total(self) -> int | None:
+        if self.config.max_age_days:  # Gmail's estimate for the query; good enough for an ETA
+            params = {"q": self._since(), "maxResults": 1}
+            found = self.api.get_json(f"{_ME}/messages", params=params).get("resultSizeEstimate")
+            return int(found) if found is not None else None
         total = self.api.get_json(f"{_ME}/profile").get("messagesTotal")
         return int(total) if total is not None else None
 
@@ -177,8 +181,9 @@ class GmailConnector(Connector[GmailConfig]):
         """Every message, newest first, with a bookmark every ``bookmark_every``."""
         names = self._label_names()
         params: dict[str, Any] = {"maxResults": 500}
-        if before is not None:
-            params["q"] = f"before:{before}"
+        query = [f"before:{before}" if before is not None else "", self._since()]
+        if any(query):
+            params["q"] = " ".join(q for q in query if q)
         oldest: int | None = None  # seconds; the list runs from new to old
         for count, ref in enumerate(
             self.api.paginate_token(f"{_ME}/messages", params=params, results="messages"), 1
@@ -192,6 +197,13 @@ class GmailConnector(Connector[GmailConfig]):
                 position = {"history": history, "before": oldest + _OVERLAP_SECONDS}
                 yield Bookmark(json.dumps(position))
         yield Checkpoint(json.dumps({"history": history}))
+
+    def _since(self) -> str:
+        """Gmail's search for the mail ``max_age_days`` keeps; "" for all of it."""
+        if not self.config.max_age_days:
+            return ""
+        oldest = datetime.now(UTC) - timedelta(days=self.config.max_age_days)
+        return f"after:{int(oldest.timestamp())}"
 
     def _history_pages(self, start: str) -> Iterator[dict[str, Any]]:
         params: dict[str, Any] = {"startHistoryId": start, "maxResults": 500}

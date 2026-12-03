@@ -1,6 +1,7 @@
 """Gmail API connector: the conformance suite plus mail-specific behaviour."""
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -163,3 +164,12 @@ def test_cursor_is_json_with_the_history_id() -> None:
     *_, checkpoint = make(fake).full_sync()
     assert isinstance(checkpoint, Checkpoint)
     assert json.loads(checkpoint.cursor) == {"history": str(fake.box.history_id)}
+
+
+def test_max_age_days_fetches_only_recent_mail() -> None:
+    box = Mailbox.sample()
+    box.clock = datetime.now(UTC) - timedelta(days=2)
+    box.add("Neue Rechnung", "Frisch", labels=["INBOX"])
+    connector = make(FakeGmail(box), max_age_days=30)
+    assert set(items(connector)) == {"Neue Rechnung"}
+    assert connector.estimated_total() == 1

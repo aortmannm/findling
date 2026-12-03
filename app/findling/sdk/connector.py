@@ -22,6 +22,13 @@ class ConnectorConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     poll_interval: int = Field(60, ge=5, description="Seconds between incremental syncs.")
+    max_age_days: int | None = Field(
+        None,
+        ge=1,
+        title="Only the last days",
+        description="Index only items from the last this many days (by their date), e.g. "
+        "1095 for three years of mail. Empty: everything.",
+    )
     webhook_secret: SecretStr | None = Field(
         None,
         description="Enables /api/v1/hooks/<source>; callers send it as X-Findling-Secret "

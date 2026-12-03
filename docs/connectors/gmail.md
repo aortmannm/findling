@@ -25,6 +25,7 @@ can switch later: add the other connector as a new source, then remove the old o
 | `exclude_labels` | `["SPAM", "TRASH"]` | Mail with any of these labels is not indexed, e.g. add `"Private"` |
 | `account_index` | `0` | The `0` in `mail.google.com/mail/u/0/`: which signed-in Google account opens results. If your browser has several Google accounts and results open the wrong one, set the number Gmail shows in its address bar for this account |
 | `poll_interval` | `300` | Seconds between checks for new mail |
+| `max_age_days` | empty | Index only mail from the last this many days, e.g. `1095` for three years. The API connector doesn't even fetch older mail |
 
 ## First sync
 

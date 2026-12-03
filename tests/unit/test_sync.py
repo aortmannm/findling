@@ -212,3 +212,28 @@ def test_index_writes_are_confirmed_in_batches(setup: Setup) -> None:
     engine.flush_every = 4
     engine.sync("notes", connector)
     assert index.flushes == 4  # after 4, 8 and 12 items, then at the end
+
+
+def test_a_full_sync_pauses_for_its_share_and_updates_never_do(setup: Setup) -> None:
+    _, _, connector, state = setup
+    pauses: list[float] = []
+    pipeline = Pipeline(MemoryIndex(), CountingEmbedder(), state)
+    engine = SyncEngine(pipeline, state, full_sync_share=0.25, sleep=pauses.append)
+    engine.sync("notes", connector)
+    assert len(pauses) == 2  # one per item, three times as long as it took
+    connector.put("c", "Federgabel")
+    engine.sync("notes", connector)
+    assert len(pauses) == 2
+
+
+def test_a_source_keeps_only_items_from_its_last_days(setup: Setup) -> None:
+    engine, index, connector, state = setup
+    engine.sync("notes", connector)
+    connector.config.max_age_days = 30  # the test items are from January 2026
+    report = engine.sync("notes", connector, full=True)
+    assert (report.indexed, report.deleted) == (0, 2)
+    assert index.items == {}
+    connector.put("c", "Federgabel")
+    report = engine.sync("notes", connector)
+    assert (report.mode, report.indexed, report.deleted) == ("incremental", 0, 0)
+    assert state.item_ids("notes") == set()

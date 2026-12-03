@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A large import can run in the background.** `ingest.full_sync_share` (default
+  1.0) lets a full sync spend only that share of its time indexing and pause for
+  the rest, so a first import of a big mailbox leaves CPU for everything else;
+  incremental syncs and webhooks never pause. Every source gets `max_age_days`
+  to index only recent items (e.g. three years of mail); the Gmail API connector
+  doesn't even fetch older mail, and the progress estimate counts only what it
+  will import. Mail already imports newest first, so recent mail is searchable
+  early.
+
 ### Changed
 
 - **The offline copy no longer slows down indexing.** Every indexed item was also

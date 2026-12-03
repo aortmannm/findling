@@ -130,11 +130,16 @@ an afternoon. What you write versus what Findling does for you:
 
 | You write | Findling provides |
 |---|---|
-| A config model (Pydantic): URL, token, filters | Setup page, validation and docs generated from it |
+| A config model (Pydantic): URL, token, filters | Setup page, validation and docs generated from it; the common settings `poll_interval`, `max_age_days` and `webhook_secret` |
 | `full_sync()`: yield `Item`s | Chunking, embedding, indexing, offline bundle |
 | `changes(cursor)`: yield changes since the cursor | Cursor storage, scheduling, retries, backoff |
 | The deep link for each item | Link check in the conformance tests |
 | A fake of the service's API for tests | The conformance test suite |
+
+Every source has `max_age_days`: the sync engine leaves out items whose `date` (else
+`updated`) is older, so a connector needs no code for it. If the service can filter by
+date, apply it in `full_sync()` too (the Gmail connector adds `after:` to its
+query), so old items aren't even fetched.
 
 Steps:
 

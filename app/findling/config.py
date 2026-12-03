@@ -99,6 +99,14 @@ class IngestSettings(BaseModel):
         description="How many sources sync at the same time, so one long sync doesn't "
         "hold up the others. Embedding still runs one batch at a time.",
     )
+    full_sync_share: float = Field(
+        1.0,
+        gt=0,
+        le=1,
+        description="Share of the time a full sync (a first import, a nightly pass) may "
+        "spend indexing; it pauses for the rest. 0.5 halves the CPU a large import takes "
+        "and doubles how long it runs. Incremental syncs and webhooks never pause.",
+    )
 
 
 class Settings(BaseSettings):

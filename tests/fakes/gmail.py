@@ -219,11 +219,13 @@ class FakeGmail(FakeService):
             return httpx.Response(401)
         q = request.url.params.get("q", "")
         before = re.search(r"before:(\d+)", q)
+        after = re.search(r"after:(\d+)", q)
         found = [
             m
             for m in self.box.newest_first()
             if not {"SPAM", "TRASH"} & set(m.labels)
             and (before is None or m.internal.timestamp() < int(before.group(1)))
+            and (after is None or m.internal.timestamp() > int(after.group(1)))
         ]
         start = int(request.url.params.get("pageToken", "0"))
         page = found[start : start + self.page_size]

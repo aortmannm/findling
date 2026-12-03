@@ -142,7 +142,7 @@ def build_runtime(settings: Settings) -> Runtime:
         embedder=embedder,
         extractors=extractors,
         connectors=connectors,
-        engine=SyncEngine(pipeline, state),
+        engine=SyncEngine(pipeline, state, full_sync_share=settings.ingest.full_sync_share),
         offline=offline,
         answerer=answerer,
         saved=saved,

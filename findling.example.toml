@@ -38,6 +38,7 @@ backend = "builtin"          # CPU, in-process; or "ollama", "openai"
 # [ingest]
 # max_text_chars = 200000
 # parallel_sources = 3
+# full_sync_share = 0.5      # a large import pauses half the time: less CPU, takes longer
 
 # [extractors.tika]
 # url = "http://localhost:9998"
