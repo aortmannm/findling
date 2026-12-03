@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The built-in model no longer takes over every CPU.** It counted the host's
+  CPUs, so in a container or LXC limited to 4 of 12 cores it ran 12 threads per
+  model and kept all cores busy while indexing. It now counts the CPUs the process
+  may really use (CPU affinity and the cgroup quota), takes about half of them and
+  leaves at least one for search. ONNX threads sleep instead of spinning when idle,
+  the offline copy's second model runs on one thread, and the default
+  `embedder.batch_size` drops from 32 to 16 to use less memory. Set
+  `embedder.threads` to choose the count yourself.
 - **No more "Search by meaning" switch.** Online search was always keyword plus
   meaning; the switch only fetched the 235 MB model for searching the offline copy
   by meaning, and its place in the sidebar suggested otherwise. The installed app

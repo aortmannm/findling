@@ -4,13 +4,16 @@ No GPU and no model server needed. The model is downloaded once into
 ``cache_dir`` on first use.
 """
 
-import os
-from collections.abc import Sequence
+import threading
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from functools import cached_property
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from findling.embed.cpus import indexing_threads, usable_cpus
 
 DEFAULT_MODEL = "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
 
@@ -31,8 +34,12 @@ class BuiltinEmbedder:
         cache_dir: Path | None = Field(
             None, description="Where the model is stored; default data_dir/models."
         )
-        threads: int | None = Field(None, ge=1, description="CPU threads; default: all.")
-        batch_size: int = Field(32, ge=1)
+        threads: int | None = Field(
+            None,
+            ge=1,
+            description="CPU threads; default: about half the CPUs this process may use.",
+        )
+        batch_size: int = Field(16, ge=1)
         query_prefix: str | None = None
         document_prefix: str | None = None
 
@@ -65,8 +72,9 @@ class BuiltinEmbedder:
                 model_file=onnx_file,
             )
         cache = self.config.cache_dir or Path("data/models")
-        threads = self.config.threads or os.cpu_count() or 1
-        return TextEmbedding(name, cache_dir=str(cache), threads=threads)
+        threads = self.config.threads or indexing_threads(usable_cpus())
+        with _no_spinning():
+            return TextEmbedding(name, cache_dir=str(cache), threads=threads)
 
     @property
     def model_dir(self) -> Path:
@@ -84,3 +92,33 @@ class BuiltinEmbedder:
     def embed_query(self, text: str) -> list[float]:
         vector: list[float] = next(iter(self._model.embed([self._query_prefix + text]))).tolist()
         return vector
+
+
+_session_options_lock = threading.Lock()
+
+
+@contextmanager
+def _no_spinning() -> Iterator[None]:
+    """Make the ONNX sessions created inside this block sleep instead of spin when idle.
+
+    ONNX Runtime's worker threads busy-wait between operations by default, which keeps
+    cores at 100% around every batch. fastembed builds the session options itself and
+    doesn't expose this switch, so its ``SessionOptions`` is swapped for the duration.
+    (Sessions run sequentially, so the inter-op pool fastembed sizes is never started.)
+    """
+    import onnxruntime as ort
+
+    original = ort.SessionOptions
+
+    class QuietSessionOptions(original):  # type: ignore[misc, valid-type]
+        def __init__(self) -> None:
+            super().__init__()
+            self.add_session_config_entry("session.intra_op.allow_spinning", "0")
+            self.add_session_config_entry("session.inter_op.allow_spinning", "0")
+
+    with _session_options_lock:
+        ort.SessionOptions = QuietSessionOptions
+        try:
+            yield
+        finally:
+            ort.SessionOptions = original

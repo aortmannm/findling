@@ -198,7 +198,11 @@ def _offline(settings: Settings, state: StateStore, embedder: Embedder) -> Offli
     if isinstance(embedder, BuiltinEmbedder) and embedder.config.model == options.model:
         small = embedder
     else:
+        # A second model on the same CPUs: keep it to one thread so it never crowds
+        # out the main model or search.
         small = BuiltinEmbedder(
-            BuiltinEmbedder.Config(model=options.model, cache_dir=settings.data_dir / "models")
+            BuiltinEmbedder.Config(
+                model=options.model, cache_dir=settings.data_dir / "models", threads=1
+            )
         )
     return OfflineStore(state, small, max_text_chars=options.max_text_chars)

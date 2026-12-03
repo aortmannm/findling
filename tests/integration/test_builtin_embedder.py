@@ -31,3 +31,9 @@ def test_an_english_query_finds_the_german_note(embedder: BuiltinEmbedder) -> No
         ["Federgabel Einstellungen: Luftdruck 80 psi", "Rezept für Apfelkuchen mit Zimt"]
     )
     assert cosine(query, match) > cosine(query, other)
+
+
+def test_the_session_sleeps_instead_of_spinning_when_idle(embedder: BuiltinEmbedder) -> None:
+    embedder.embed_query("load the model")
+    options = embedder._model.model.model.get_session_options()
+    assert options.get_session_config_entry("session.intra_op.allow_spinning") == "0"

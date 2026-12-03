@@ -86,7 +86,7 @@ packages = ["findling", "recallo", "tests", "bench"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["fastembed.*", "docx.*"]
+module = ["fastembed.*", "docx.*", "onnxruntime.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
