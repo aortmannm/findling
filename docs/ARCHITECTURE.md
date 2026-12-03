@@ -78,6 +78,10 @@ server can't be reached.
   item from the small model below, normalised and stored as int8 (384 bytes per
   item; 3,000 items are about 1 MB of vectors). Binary quantisation was the first
   plan; int8 keeps the small model's quality at a size that doesn't matter.
+  Indexing only queues an item for the copy; its vector is computed in batches
+  when no sync is running, so a first import isn't slowed by a second model and
+  the copy catches up once the index is current. An item enters the bundle with
+  its vector. `offline.max_age_days` keeps only recent items in the copy.
 - **Keyword search offline:** MiniSearch in the browser (prefix and small typos;
   all words must match).
 - **Semantic search offline:** the query is embedded on the phone with

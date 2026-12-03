@@ -6,6 +6,11 @@ Vectors come from a small multilingual model that the PWA runs in the browser
 too, so the phone can embed a query without the server. They are normalised and
 stored as int8 (384 bytes per item).
 
+Indexing only queues an item for the copy. Its vector is computed later, in
+batches, when no sync is running (``catch_up``), so a large first import embeds
+each item once and the second model isn't even loaded until the index is done.
+An item enters the bundle once it has its vector.
+
 An ``epoch`` identifies the current copy. It changes when the server rebuilds its
 state or the bundle ``FORMAT`` changes, and a phone that sees a new epoch starts
 over instead of applying deltas.
@@ -14,7 +19,9 @@ over instead of applying deltas.
 import base64
 import json
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +57,12 @@ class OfflineSettings(BaseModel):
     max_text_chars: int = Field(
         20_000, ge=0, description="Text per item in the offline copy; longer text is cut."
     )
+    max_age_days: int | None = Field(
+        None,
+        ge=1,
+        description="Only items from the last this many days go into the offline copy "
+        "(by their date); default: all.",
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,31 +77,55 @@ class Bundle:
 
 class OfflineStore:
     def __init__(
-        self, state: StateStore, embedder: Embedder, *, max_text_chars: int = 20_000
+        self,
+        state: StateStore,
+        embedder: Embedder,
+        *,
+        max_text_chars: int = 20_000,
+        max_age_days: int | None = None,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.state = state
         self.embedder = embedder
         self.max_text_chars = max_text_chars
+        self.max_age = timedelta(days=max_age_days) if max_age_days else None
+        self._clock = clock
 
     def has(self, source: str, item_id: str) -> bool:
         return self.state.has_offline(source, item_id)
 
     def record(self, source: str, item: Item) -> None:
-        text = item.text[: self.max_text_chars]
+        """Queue the item for the copy (its vector follows in ``catch_up``)."""
+        if self.max_age is not None and item.updated < self._clock() - self.max_age:
+            if self.has(source, item.id):
+                self.forget(source, item.id)  # changed, but now too old for the copy
+            return
         doc = {
             "source": source,
             "id": item.id,
             "kind": item.kind,
             "title": item.title,
-            "text": text,
+            "text": item.text[: self.max_text_chars],
             "url": item.url,
             "updated": item.updated.isoformat(),
             "date": date.isoformat() if (date := item.effective_date) else None,
             "tags": item.tags,
             "extra": item.extra,
         }
-        vector = _int8(self._vector(f"{item.title}\n\n{text[:2000]}"))
-        self.state.put_offline(source, item.id, json.dumps(doc, ensure_ascii=False), vector)
+        self.state.put_offline(source, item.id, json.dumps(doc, ensure_ascii=False), None)
+
+    def catch_up(self, batch: int = 64) -> int:
+        """Embed up to ``batch`` queued items in one go; returns how many were waiting."""
+        waiting = self.state.offline_waiting(batch)
+        if not waiting:
+            return 0
+        texts = [_embedded_text(doc) for _, _, doc in waiting]
+        vectors = self._vectors(texts)
+        self.state.set_offline_vectors(
+            (source, item_id, doc, _int8(vector))
+            for (source, item_id, doc), vector in zip(waiting, vectors, strict=True)
+        )
+        return len(waiting)
 
     def item_extra(self, source: str, item_id: str) -> dict[str, Any] | None:
         """The stored item's ``extra``, or ``None`` if the item is not in the copy."""
@@ -121,14 +158,22 @@ class OfflineStore:
             format=FORMAT, epoch=current, seq=since, items=items, deleted=deleted, more=more
         )
 
-    def _vector(self, text: str) -> list[float]:
-        key = text_hash(f"{self.embedder.id}\0{text}")
-        cached = self.state.cached_vectors([key])
-        if key in cached:
-            return cached[key]
-        [vector] = self.embedder.embed_documents([text])
-        self.state.cache_vectors({key: vector})
-        return vector
+    def _vectors(self, texts: list[str]) -> list[list[float]]:
+        keys = [text_hash(f"{self.embedder.id}\0{t}") for t in texts]
+        cached = self.state.cached_vectors(keys)
+        missing = {k: t for k, t in zip(keys, texts, strict=True) if k not in cached}
+        if missing:
+            fresh = dict(
+                zip(missing, self.embedder.embed_documents(list(missing.values())), strict=True)
+            )
+            self.state.cache_vectors(fresh)
+            cached.update(fresh)
+        return [cached[k] for k in keys]
+
+
+def _embedded_text(doc: str) -> str:
+    data = json.loads(doc)
+    return f"{data['title']}\n\n{data['text'][:2000]}"
 
 
 def _int8(vector: list[float]) -> bytes:

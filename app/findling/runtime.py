@@ -205,4 +205,6 @@ def _offline(settings: Settings, state: StateStore, embedder: Embedder) -> Offli
                 model=options.model, cache_dir=settings.data_dir / "models", threads=1
             )
         )
-    return OfflineStore(state, small, max_text_chars=options.max_text_chars)
+    return OfflineStore(
+        state, small, max_text_chars=options.max_text_chars, max_age_days=options.max_age_days
+    )

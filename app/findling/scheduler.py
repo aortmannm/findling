@@ -180,6 +180,21 @@ class Scheduler:
                 self._running.discard(name)
             self._wake.set()
 
+    def _catch_up_offline(self) -> bool:
+        """While no sync runs, give one batch of the offline copy its vectors.
+
+        Returns True if there may be more. Syncs come first: the copy catches up
+        once the index is current, so a first import embeds each item only once.
+        """
+        offline = self._runtime.offline
+        if offline is None or not self.idle:
+            return False
+        try:
+            return offline.catch_up() > 0
+        except Exception:
+            log.exception("offline copy: computing vectors failed")
+            return False
+
     def _run(self) -> None:
         try:
             self._runtime.engine.pipeline.prepare()
@@ -189,6 +204,8 @@ class Scheduler:
         while not self._stop.is_set():
             self.check_reload()
             self.run_due()
+            if self._catch_up_offline():
+                continue  # more waiting: next batch, unless a sync is due first
             skip = self._runtime.state.disabled_sources()
             with self._lock:
                 next_due = self.schedule.next_due(skip | self._running)

@@ -205,8 +205,11 @@ class StateStore:
             item_id,
         )
 
-    def put_offline(self, source: str, item_id: str, doc: str, vector: bytes) -> None:
-        """Store (or replace) an item; it gets the next sequence number."""
+    def put_offline(self, source: str, item_id: str, doc: str, vector: bytes | None) -> None:
+        """Store (or replace) an item; it gets the next sequence number.
+
+        Without a vector the item waits for one (``offline_waiting``) and is not in
+        bundles yet."""
         with self._lock, self._db:
             self._db.execute(
                 "DELETE FROM offline WHERE source = ? AND item_id = ?", (source, item_id)
@@ -215,6 +218,33 @@ class StateStore:
                 "INSERT INTO offline (source, item_id, doc, vector) VALUES (?, ?, ?, ?)",
                 (source, item_id, doc, vector),
             )
+
+    def offline_waiting(self, limit: int) -> list[tuple[str, str, str]]:
+        """Items in the offline copy still without a vector: (source, item id, doc)."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT source, item_id, doc FROM offline"
+                " WHERE doc IS NOT NULL AND vector IS NULL ORDER BY seq LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [(str(r[0]), str(r[1]), str(r[2])) for r in rows]
+
+    def set_offline_vectors(self, rows: Iterable[tuple[str, str, str, bytes]]) -> None:
+        """Give waiting items ``(source, item id, doc, vector)`` their vector, which
+        publishes them under a new sequence number. An item whose doc changed
+        meanwhile keeps waiting for a vector of its new text."""
+        with self._lock, self._db:
+            for source, item_id, doc, vector in rows:
+                gone = self._db.execute(
+                    "DELETE FROM offline WHERE source = ? AND item_id = ? AND doc = ?"
+                    " AND vector IS NULL",
+                    (source, item_id, doc),
+                ).rowcount
+                if gone:
+                    self._db.execute(
+                        "INSERT INTO offline (source, item_id, doc, vector) VALUES (?, ?, ?, ?)",
+                        (source, item_id, doc, vector),
+                    )
 
     def delete_offline(self, source: str, item_id: str) -> None:
         """Replace an item with a deletion marker, so phones learn it is gone."""
@@ -233,7 +263,7 @@ class StateStore:
         with self._lock:
             rows = self._db.execute(
                 "SELECT seq, source, item_id, doc, vector FROM offline WHERE seq > ?"
-                " ORDER BY seq LIMIT ?",
+                " AND (doc IS NULL OR vector IS NOT NULL) ORDER BY seq LIMIT ?",
                 (seq, limit),
             ).fetchall()
         return [(int(r[0]), str(r[1]), str(r[2]), r[3], r[4]) for r in rows]

@@ -119,6 +119,7 @@ def test_offline_bundle_endpoint(client: TestClient, runtime: Runtime) -> None:
     connector.put("a", "Packliste")
     runtime.engine.pipeline.prepare()
     runtime.engine.sync("notes", connector)
+    runtime.offline.catch_up()
     body = client.get("/api/v1/offline/bundle").json()
     assert [i["title"] for i in body["items"]] == ["Packliste"]
     again = client.get(

@@ -60,6 +60,9 @@ def _sync(args: argparse.Namespace) -> int:
                 + (f" ERROR {report.error}" if report.error else "")
             )
             failed |= not report.ok
+        if runtime.offline is not None:
+            while runtime.offline.catch_up():
+                pass
     finally:
         runtime.close()
     return 1 if failed else 0

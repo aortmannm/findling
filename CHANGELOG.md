@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The offline copy no longer slows down indexing.** Every indexed item was also
+  embedded right away by the offline copy's second model, one item per call, so
+  an import ran two models and held both in memory. Indexing now only queues the
+  item; its vector is computed in batches of 64 once no sync is running (and at
+  the end of `findling sync`), and the item enters the phone's bundle with it.
+  The second model isn't loaded until then. New `offline.max_age_days` keeps only
+  items from the last N days in the copy.
+
 - **Index writes go out in batches, and only confirmed writes count.** Syncing
   sent one request (and often one delete) per item to Meilisearch and never
   checked whether it was applied, so a failed write went unnoticed and the item

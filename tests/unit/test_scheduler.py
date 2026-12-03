@@ -58,8 +58,11 @@ class _Engine:
         return SyncReport(source, mode="full")
 
 
-def _scheduler(engine: _Engine, names: list[str], workers: int) -> Scheduler:
+def _scheduler(
+    engine: _Engine, names: list[str], workers: int, offline: object = None
+) -> Scheduler:
     runtime = SimpleNamespace(
+        offline=offline,
         connectors={n: SimpleNamespace(config=SimpleNamespace(poll_interval=60)) for n in names},
         state=StateStore(":memory:"),
         engine=engine,
@@ -104,3 +107,31 @@ def test_parallel_syncs_stay_within_the_worker_limit_and_never_overlap() -> None
     _wait_for(lambda: scheduler.idle)
     scheduler.run_due()
     _wait_for(lambda: len(engine.synced) == 2)
+
+
+class _Offline:
+    """Stands in for the offline copy: three items wait for their vectors."""
+
+    def __init__(self) -> None:
+        self.waiting = 3
+
+    def catch_up(self) -> int:
+        done = min(1, self.waiting)
+        self.waiting -= done
+        return done
+
+
+def test_the_offline_copy_catches_up_only_while_no_sync_runs() -> None:
+    engine = _Engine()
+    engine.pipeline = SimpleNamespace(prepare=lambda: None)  # type: ignore[attr-defined]
+    offline = _Offline()
+    scheduler = _scheduler(engine, ["slow"], workers=1, offline=offline)
+    scheduler.start()
+    try:
+        _wait_for(lambda: not scheduler.idle)
+        time.sleep(0.05)
+        assert offline.waiting == 3
+        engine.release.set()
+        _wait_for(lambda: offline.waiting == 0)
+    finally:
+        scheduler.stop()
