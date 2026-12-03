@@ -1,11 +1,11 @@
-"""The built-in model, downloaded on first run (about 1 GB): `uv run pytest -m model`."""
+"""The built-in model, downloaded on first run (about 280 MB): `uv run pytest -m model`."""
 
 import math
 from pathlib import Path
 
 import pytest
 
-from findling.embed.builtin import BuiltinEmbedder
+from findling.embed.builtin import FLOAT32_MODEL, BuiltinEmbedder
 
 pytestmark = pytest.mark.model
 
@@ -37,3 +37,10 @@ def test_the_session_sleeps_instead_of_spinning_when_idle(embedder: BuiltinEmbed
     embedder.embed_query("load the model")
     options = embedder._model.model.model.get_session_options()
     assert options.get_session_config_entry("session.intra_op.allow_spinning") == "0"
+
+
+def test_the_default_is_the_int8_model_with_its_own_id(embedder: BuiltinEmbedder) -> None:
+    # A different id than the float32 model: an installation that used it re-indexes once.
+    float32 = BuiltinEmbedder(BuiltinEmbedder.Config(model=FLOAT32_MODEL))
+    assert embedder.id != float32.id
+    assert embedder.model_dir.joinpath("onnx", "model_quantized.onnx").is_file()

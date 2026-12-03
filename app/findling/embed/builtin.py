@@ -15,10 +15,22 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from findling.embed.cpus import indexing_threads, usable_cpus
 
-DEFAULT_MODEL = "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
+#: The default: paraphrase-multilingual-mpnet-base-v2 with int8 weights. Same
+#: retrieval quality as the float32 original on the EN/DE benchmark, a third of
+#: the CPU time and less than half the memory (docs/BENCHMARKS.md).
+DEFAULT_MODEL = "paraphrase-multilingual-mpnet-base-v2-int8"
+#: The float32 original, still selectable as ``model``.
+FLOAT32_MODEL = "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
 
-# Models fastembed does not ship a description for: (dimensions, ONNX file in the HF repo).
-_EXTRA_MODELS = {"intfloat/multilingual-e5-small": (384, "onnx/model.onnx")}
+# Models fastembed does not ship a description for: (dimensions, HF repo, ONNX file).
+_EXTRA_MODELS = {
+    DEFAULT_MODEL: (
+        768,
+        "Xenova/paraphrase-multilingual-mpnet-base-v2",
+        "onnx/model_quantized.onnx",
+    ),
+    "intfloat/multilingual-e5-small": (384, "intfloat/multilingual-e5-small", "onnx/model.onnx"),
+}
 
 
 def _default_prefixes(model: str) -> tuple[str, str]:
@@ -62,12 +74,12 @@ class BuiltinEmbedder:
         if name in _EXTRA_MODELS and name not in {
             m["model"] for m in TextEmbedding.list_supported_models()
         }:
-            dim, onnx_file = _EXTRA_MODELS[name]
+            dim, repo, onnx_file = _EXTRA_MODELS[name]
             TextEmbedding.add_custom_model(
                 model=name,
                 pooling=PoolingType.MEAN,
                 normalization=True,
-                sources=ModelSource(hf=name),
+                sources=ModelSource(hf=repo),
                 dim=dim,
                 model_file=onnx_file,
             )

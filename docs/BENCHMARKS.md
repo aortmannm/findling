@@ -25,7 +25,27 @@ Measured 2026-11-29 on a 6-core x86 CPU, no GPU.
 | `paraphrase-multilingual-MiniLM-L12-v2` | built in | 384 | 0.22 GB | 0.79 | 0.83 | 0.83 | 3.1 ms |
 | `multilingual-e5-small` | built in | 384 | 0.47 GB | 0.54 | 0.79 | 0.68 | 4.4 ms |
 
-**Decision:** the built-in default is `paraphrase-multilingual-mpnet-base-v2`. It
+### int8 weights (2026-12-03)
+
+The same model with int8 weights (`onnx/model_quantized.onnx` from the
+Xenova repository) against the float32 original. Quality: `bench.quality` on all
+44 notes and queries. Speed and memory: 64 invented chunks of about 1,000
+characters, 2 ONNX threads, the same machine.
+
+| Model | Recall@1 | Recall@3 | MRR | Query p50 | CPU per chunk | Peak RAM | Download |
+|---|---|---|---|---|---|---|---|
+| mpnet-base float32 | 0.89 | 0.98 | 0.932 | 11.4 ms | 0.49 s | 1.8 GB | 1.1 GB |
+| **mpnet-base int8** | **0.89** | **0.98** | **0.927** | **5.2 ms** | **0.15 s** | **0.7 GB** | **0.28 GB** |
+| multilingual-e5-small int8 | 0.59 | 0.75 | 0.685 | — | 0.07 s | 0.6 GB | 0.12 GB |
+
+**Decision:** the default is now the int8 build
+(`paraphrase-multilingual-mpnet-base-v2-int8`): the same retrieval quality, a
+third of the CPU time per chunk, which is most of what indexing costs, and less
+than half the memory. The float32 model stays selectable as
+`sentence-transformers/paraphrase-multilingual-mpnet-base-v2`. The table above
+was measured with float32.
+
+**Earlier decision:** the built-in default is `paraphrase-multilingual-mpnet-base-v2`. It
 needs no model server, matches `bge-m3` on this set and embeds a query in about
 13 ms on a CPU. `bge-m3` through Ollama stays the option for a GPU and for longer
 chunks (8k tokens versus 512). `MiniLM-L12` is the candidate for the phone's

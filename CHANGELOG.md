@@ -32,6 +32,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The built-in model now runs with int8 weights.** Same retrieval quality on
+  the EN/DE benchmark (recall@1 0.89, MRR 0.927 vs 0.932), a third of the CPU
+  time per chunk, half the query time and 0.7 instead of 1.8 GB of memory; the
+  download shrinks from 1.1 GB to 0.28 GB. Embedding is most of what indexing
+  costs, so a large import takes about a third as long. Existing installations
+  re-index once on the next start, as the model changed. To keep the float32
+  model, set `[embedder] model =
+  "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"`.
 - **Mail is indexed without quoted replies and signatures.** A reply carried the
   whole thread before it, so a long thread was embedded over and over (ten
   replies of 300 characters each held 16,500 characters of text; now 3,000) and

@@ -18,7 +18,8 @@ backend = "meilisearch"
 
 [embedder]
 backend = "builtin"          # CPU, in-process; or "ollama", "openai"
-# model = "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
+# model = "paraphrase-multilingual-mpnet-base-v2-int8"   # default; the float32 original:
+#   "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
 # threads = 2                # default: about half the CPUs Findling may use
 
 # "Ask": answers from a local chat model, citing the items they come from.

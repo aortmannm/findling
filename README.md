@@ -101,7 +101,7 @@ server (`data/sources.json`, mode 600, encrypted), never shown again. Prefer fil
 page also shows the section for `config/findling.toml`.
 
 No GPU and no model server needed: a small multilingual embedding model runs
-inside Findling (downloaded once, about 1 GB). The web app listens on
+inside Findling (downloaded once, about 280 MB). The web app listens on
 `127.0.0.1:8080` by default; `/api/v1/status` shows the index and every source.
 Images for amd64 and arm64 will be published with the first release; until then
 compose builds the image locally.
