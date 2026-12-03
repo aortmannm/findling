@@ -83,9 +83,10 @@ docker compose --profile ollama up -d     # plus Ollama for a GPU and "Ask"
 docker compose --profile tika up -d       # plus Apache Tika for more formats and OCR
 ```
 
-Then open `http://127.0.0.1:8080` right away: the first visitor chooses how
-Findling is protected (password and two-factor codes, password only, or no login
-for a private network or VPN) and becomes its admin. To reach Findling from your phone, put it behind HTTPS
+Then open `http://127.0.0.1:8080`: the first visitor chooses how Findling is
+protected (password and two-factor codes, password only, or no login for a private
+network or VPN) and becomes its admin. From outside your private networks the
+wizard asks for a one-time setup code from the log (`docker compose logs findling`). To reach Findling from your phone, put it behind HTTPS
 (a reverse proxy with Let's Encrypt, or Tailscale): [docs/DEPLOY.md](docs/DEPLOY.md).
 Turn on two-factor codes on the account page if it faces the internet; see
 [SECURITY.md](SECURITY.md).

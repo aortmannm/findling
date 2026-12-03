@@ -291,14 +291,10 @@ def create_app(
         app.state.runtime = runtime
         if code := runtime.auth.setup_code():
             log.warning(
-                "Findling is not set up yet. Open it in a browser and enter this one-time "
-                "setup code to choose how it is protected: %s",
+                "Findling is not set up yet. Open it in a browser to choose how it is "
+                "protected. From outside this machine's private networks (or always, with "
+                "auth.require_setup_code) the wizard asks for this one-time setup code: %s",
                 code,
-            )
-        elif runtime.auth.mode is None:
-            log.warning(
-                "Findling is not set up yet. Open it in a browser now: the first visitor "
-                "chooses how it is protected and becomes its admin."
             )
         scheduler = Scheduler(runtime) if background_sync else None
         if scheduler:

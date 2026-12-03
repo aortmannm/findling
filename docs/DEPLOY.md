@@ -71,12 +71,16 @@ Traefik, nginx and others work the same way: terminate TLS, forward
 
 If only you can reach Findling (a home network, a VPN), the first-start wizard
 also offers **no login**. Anyone who can reach the address then sees everything,
-so don't combine it with a public address. To keep it to private networks even
-if a port is opened by mistake, set in `config/findling.toml`:
+so don't combine it with a public address. By default it answers only private
+networks (loopback, RFC 1918, CGNAT/Tailscale, IPv6 ULA and link-local), so a port
+opened by mistake doesn't expose it. Behind a reverse proxy, list the proxy in
+`auth.trusted_proxies`, or every request through it is refused. To choose the
+networks yourself, set in `config/findling.toml`:
 
 ```toml
 [auth]
 open_networks = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"]  # privacy:allow
+# or, for everyone who can reach it: open_networks = ["0.0.0.0/0", "::/0"]
 ```
 
 ## Hardening

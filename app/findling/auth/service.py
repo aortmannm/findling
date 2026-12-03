@@ -8,7 +8,7 @@ from enum import Enum
 from typing import Literal
 
 from findling.auth import passwords, totp
-from findling.auth.settings import AccessMode, AuthSettings
+from findling.auth.settings import PRIVATE_NETWORKS, AccessMode, AuthSettings
 from findling.auth.store import AuthStore, Role, Scope, User, digest
 
 log = logging.getLogger("findling.auth")
@@ -21,6 +21,16 @@ _BASE_WAIT = 1.0
 _MAX_WAIT = 900.0
 _SETUP_CODE = "setup_code_hash"
 _MODE = "access_mode"
+
+
+def _in_networks(address: str | None, networks: list[str]) -> bool:
+    if address is None:
+        return False
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address == "testclient"  # Starlette's test client
+    return any(ip in ipaddress.ip_network(n, strict=False) for n in networks)
 
 
 class Outcome(Enum):
@@ -67,15 +77,22 @@ class Auth:
         return "accounts" if self.store.has_users() else None
 
     def setup_code(self) -> str | None:
-        """While Findling is not set up and ``require_setup_code`` is on: a fresh one-time
-        code for the first-start wizard, printed to the server log only."""
-        if self.mode is not None or not self.settings.require_setup_code:
+        """While Findling is not set up: a fresh one-time code for the first-start wizard,
+        printed to the server log only. Clients outside the private networks need it."""
+        if self.mode is not None:
             return None
         return self.new_setup_code()
 
-    def may_configure_freely(self) -> bool:
-        """The first-start wizard needs no code: Findling isn't set up and no code is asked for."""
-        return self.mode is None and not self.settings.require_setup_code
+    def may_configure_freely(self, address: str | None) -> bool:
+        """The first-start wizard needs no code: Findling isn't set up, the client at
+        ``address`` is on loopback or a private network, and no code is asked for anyway.
+
+        ``address`` is None when the client is unknown (a proxy that isn't trusted)."""
+        return (
+            self.mode is None
+            and not self.settings.require_setup_code
+            and _in_networks(address, PRIVATE_NETWORKS)
+        )
 
     def new_setup_code(self) -> str:
         """A one-time code that allows changing the access mode (``findling auth setup-code``)."""
@@ -108,15 +125,15 @@ class Auth:
         log.warning("access mode set", extra={"mode": mode})
         return created
 
-    def in_open_networks(self, address: str) -> bool:
-        if not self.settings.open_networks:
-            return True  # not limited: the owner chose no login for everyone
-        try:
-            ip = ipaddress.ip_address(address)
-        except ValueError:
-            return address == "testclient"  # Starlette's test client
-        networks = (ipaddress.ip_network(n, strict=False) for n in self.settings.open_networks)
-        return any(ip in n for n in networks)
+    def in_open_networks(self, address: str | None) -> bool:
+        """Whether no-login mode answers the client at ``address`` (None: unknown, behind
+        a proxy that isn't trusted; only an unlimited ``open_networks`` admits it)."""
+        if address is None:
+            return any(
+                ipaddress.ip_network(n, strict=False).prefixlen == 0
+                for n in self.settings.open_networks
+            )
+        return _in_networks(address, self.settings.open_networks)
 
     def open_principal(self) -> Principal:
         """Everyone allowed in no-login mode acts as this built-in admin."""

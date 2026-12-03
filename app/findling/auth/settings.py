@@ -1,13 +1,15 @@
 """The ``[auth]`` settings."""
 
+import ipaddress
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 AccessMode = Literal["accounts", "open"]
 
-#: Private address ranges, for owners who want no-login mode limited to them:
-#: loopback, RFC 1918, CGNAT (Tailscale), IPv6 ULA and link-local.
+#: Private address ranges: loopback, RFC 1918, CGNAT (Tailscale), IPv6 ULA and
+#: link-local. The first-start wizard needs no setup code from them, and no-login
+#: mode answers only them unless ``open_networks`` says otherwise.
 PRIVATE_NETWORKS = [
     "127.0.0.0/8",
     "::1/128",
@@ -19,6 +21,8 @@ PRIVATE_NETWORKS = [
     "fc00::/7",
     "fe80::/10",
 ]
+#: ``open_networks`` value for no-login mode without any network limit.
+EVERYONE = ["0.0.0.0/0", "::/0"]
 
 
 class AuthSettings(BaseModel):
@@ -31,15 +35,16 @@ class AuthSettings(BaseModel):
     )
     require_setup_code: bool = Field(
         False,
-        description="Make the first-start wizard ask for a one-time code from the server "
-        "log. Off: the first visitor sets Findling up (like Immich), so finish setup right "
-        "after starting it.",
+        description="Make the first-start wizard ask for the one-time code from the server "
+        "log from every client. Off: only clients outside loopback and the private networks "
+        "(PRIVATE_NETWORKS) need it.",
     )
     open_networks: list[str] = Field(
-        default_factory=list,
-        description="Optional: without login ('open' mode), answer only clients in these "
-        "networks (CIDR), e.g. the ranges in PRIVATE_NETWORKS. Empty: everyone who can "
-        "reach Findling; that is the owner's choice.",
+        default_factory=lambda: list(PRIVATE_NETWORKS),
+        min_length=1,
+        description="Without login ('open' mode), answer only clients in these networks "
+        '(CIDR). Default: the private networks. ["0.0.0.0/0", "::/0"] answers everyone '
+        "who can reach Findling.",
     )
     session_idle_days: int = Field(30, ge=1, description="A session ends after this long unused.")
     session_max_days: int = Field(365, ge=1, description="A session ends after this long anyway.")
@@ -59,3 +64,15 @@ class AuthSettings(BaseModel):
         description="Allow signing in over plain HTTP from other hosts. Only for networks "
         "that encrypt on their own, such as a WireGuard/Tailscale VPN.",
     )
+
+    @field_validator("open_networks", "trusted_proxies")
+    @classmethod
+    def _networks(cls, value: list[str]) -> list[str]:
+        for network in value:
+            try:
+                ipaddress.ip_network(network, strict=False)
+            except ValueError:
+                raise ValueError(
+                    f"{network!r} is not an address or network; use CIDR like 192.0.2.0/24"
+                ) from None
+        return value

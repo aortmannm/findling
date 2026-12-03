@@ -32,20 +32,26 @@ the smaller attack surface; the same login protects it there too.
 
 ### Access modes
 
-On first visit a wizard asks how Findling is protected. Like Immich or Nextcloud,
-**the first visitor of a fresh instance makes that choice and becomes its admin**,
-so finish setup right after you start Findling, before its port is reachable by
-anyone else. Afterwards the wizard is closed. To make the first visit need a
-one-time code from the server log, set `auth.require_setup_code = true`.
+On first visit a wizard asks how Findling is protected; the first visitor makes
+that choice and becomes its admin. **A visitor from outside loopback and the
+private networks needs a one-time setup code** that Findling prints to its log at
+start (`findling auth setup-code` makes a new one), so a fresh instance that is
+already reachable from the internet can't be taken over. A client behind a reverse
+proxy counts as private only if the proxy is listed in `auth.trusted_proxies`;
+otherwise the proxy's forwarding headers mark it as unknown, and it needs the code.
+To ask for the code from every client, set `auth.require_setup_code = true`.
+Afterwards the wizard is closed.
 
 1. **Password and two-factor codes**: recommended whenever Findling is reachable
    from the internet.
 2. **Password.**
 3. **No login**, for a private network or VPN. Anyone who can reach Findling then
    sees everything and may change its settings, including connecting services and
-   probing hosts. This is the owner's choice; Findling doesn't second-guess it. To
-   limit it to some networks anyway, set `auth.open_networks` (CIDR list; private
-   ranges are listed in `findling.auth.settings.PRIVATE_NETWORKS`).
+   probing hosts. It answers only the networks in `auth.open_networks` (CIDR list),
+   by default the private ranges (`findling.auth.settings.PRIVATE_NETWORKS`:
+   loopback, RFC 1918, CGNAT/Tailscale, IPv6 ULA and link-local). A client behind
+   a proxy that isn't in `auth.trusted_proxies` is refused. To serve everyone who
+   can reach it, set `open_networks = ["0.0.0.0/0", "::/0"]`.
 
 Changing the mode later needs, in accounts mode, a signed-in admin's password
 (and two-factor code); without login, a setup code from the server

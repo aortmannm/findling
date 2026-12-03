@@ -52,6 +52,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- **A fresh instance can't be taken over from the internet.** The first-start
+  wizard needs no setup code only from loopback or a private network; anyone else
+  needs the one-time code Findling prints to its log at start. A client behind a
+  reverse proxy that isn't in `auth.trusted_proxies` counts as unknown (and no
+  longer as `local`), so it needs the code too. `auth.require_setup_code = true`
+  still asks every client for it.
+- **No-login mode answers private networks only by default.** `auth.open_networks`
+  now defaults to the private ranges instead of everyone. To keep serving everyone
+  who can reach Findling, set `open_networks = ["0.0.0.0/0", "::/0"]`; behind a
+  reverse proxy, list it in `auth.trusted_proxies`. An empty list or an entry that
+  isn't a network is now a config error.
 - Secrets saved from the Sources page are encrypted at rest (`FINDLING_SECRET_KEY`
   or `data/secret.key`); existing plain-text ones are encrypted at the next start.
 - Ask tells the answer model that sources are data, never instructions.

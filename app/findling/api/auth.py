@@ -67,11 +67,23 @@ Handler = Callable[[Request], Awaitable[Response]]
 Middleware = Callable[[Request, Handler], Awaitable[Response]]
 
 
+#: Headers a reverse proxy adds to name the real client.
+_FORWARDING = ("X-Forwarded-For", "X-Real-IP", "Forwarded")
+
+
 @dataclass(frozen=True, slots=True)
 class Client:
     address: str
     https: bool
     local: bool
+    #: The request came through a proxy that isn't in ``trusted_proxies``: ``address``
+    #: is the proxy's, and the real client is unknown.
+    unverified_proxy: bool = False
+
+    @property
+    def known_address(self) -> str | None:
+        """The client's address, or None if an untrusted proxy hides it."""
+        return None if self.unverified_proxy else self.address
 
 
 def client_of(request: Request, trusted: list[str]) -> Client:
@@ -79,7 +91,12 @@ def client_of(request: Request, trusted: list[str]) -> Client:
     networks = [ipaddress.ip_network(t, strict=False) for t in trusted]
     peer = request.client.host if request.client else ""
     address, https = peer, request.url.scheme == "https"
-    if _in(peer, networks):
+    unverified = False
+    if not _in(peer, networks):
+        # A proxy we weren't told to trust: whoever it forwards for could be anywhere,
+        # so its (often private) address must not count as the client's.
+        unverified = any(h in request.headers for h in _FORWARDING)
+    else:
         hops = [
             h.strip() for h in request.headers.get("X-Forwarded-For", "").split(",") if h.strip()
         ]
@@ -89,7 +106,7 @@ def client_of(request: Request, trusted: list[str]) -> Client:
                 break
         proto = request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip()
         https = proto == "https" if proto else https
-    return Client(address, https, _loopback(address))
+    return Client(address, https, _loopback(address) and not unverified, unverified)
 
 
 def _in(address: str, networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network]) -> bool:
@@ -141,12 +158,12 @@ def guard(auth: Callable[[Request], Auth], trusted: Callable[[Request], list[str
         if (
             mode == "open"
             and path != "/api/v1/health"
-            and not service.in_open_networks(client.address)
+            and not service.in_open_networks(client.known_address)
         ):
             return _deny(
                 403,
-                "This Findling runs without login and answers only its private networks "
-                "(auth.open_networks).",
+                "This Findling runs without login and answers only the networks in "
+                "auth.open_networks. Behind a reverse proxy, list it in auth.trusted_proxies.",
             )
         if not path.startswith("/api/"):
             return await call_next(request)

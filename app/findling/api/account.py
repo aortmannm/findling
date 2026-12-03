@@ -190,8 +190,9 @@ def state(request: Request) -> StateOut:
         mode=auth.mode,
         mode_fixed=auth.settings.mode is not None,
         needs_https=insecure,
-        private_network=auth.in_open_networks(client.address),
-        setup_code_required=auth.mode is None and auth.settings.require_setup_code,
+        private_network=auth.in_open_networks(client.known_address),
+        setup_code_required=auth.mode is None
+        and not auth.may_configure_freely(client.known_address),
     )
 
 
@@ -201,12 +202,14 @@ def configure(request: Request, response: Response, body: ConfigureIn) -> StateO
 
     Needs the one-time setup code from the server log (``findling auth setup-code``
     makes a new one), or, in accounts mode, a signed-in admin's password (and
-    two-factor code). Without login, changes always need the setup code.
+    two-factor code). Without login, changes always need the setup code. The first
+    run needs no code from loopback or a private network (unless
+    ``auth.require_setup_code``); a client behind an untrusted proxy counts as public.
     """
     auth = _auth(request)
     client = _client(request)
-    if auth.may_configure_freely():
-        allowed = True  # the first visitor sets Findling up, as in Immich
+    if auth.may_configure_freely(client.known_address):
+        allowed = True  # first run, from this machine or a private network
     elif body.code:
         allowed = auth.check_setup_code(body.code)
     else:
@@ -216,9 +219,11 @@ def configure(request: Request, response: Response, body: ConfigureIn) -> StateO
             403,
             "Sign in as admin, or use a setup code: `findling auth setup-code` on the server.",
         )
-    if body.mode == "open" and not auth.in_open_networks(client.address):
+    if body.mode == "open" and not auth.in_open_networks(client.known_address):
         raise HTTPException(
-            400, "No-login mode answers private networks only, and you are not on one."
+            400,
+            "No-login mode answers only the networks in auth.open_networks, and you are not "
+            "on one.",
         )
     if body.mode == "accounts":
         _require_secure_transport(request)
