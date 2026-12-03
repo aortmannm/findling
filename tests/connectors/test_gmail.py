@@ -80,6 +80,7 @@ def test_spam_and_excluded_labels_are_skipped() -> None:
     found = items(make(FakeGmail(), exclude_labels=["SPAM", "TRASH", "steuer"]))
     assert "Lohnsteuerbescheinigung" not in found
     assert "Rechnung März" in found
+    assert "Newsletter" not in items(make(FakeGmail(), exclude_labels=["Promotions"]))
 
 
 def test_large_attachments_are_listed_by_name_only() -> None:

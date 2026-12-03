@@ -235,7 +235,11 @@ class GmailConnector(Connector[GmailConfig]):
         if excluded(labels, self.config.exclude_labels):
             return None, received
         raw = base64.urlsafe_b64decode(data["raw"] + "=" * (-len(data["raw"]) % 4))
-        mail = parse(raw, max_attachment_bytes=self.config.max_attachment_bytes)
+        mail = parse(
+            raw,
+            max_attachment_bytes=self.config.max_attachment_bytes,
+            strip_quotes=self.config.strip_quotes,
+        )
         item = mail_item(
             gmail_id=data["id"],
             thread_hex=data.get("threadId"),

@@ -19,6 +19,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Mail is indexed without quoted replies and signatures.** A reply carried the
+  whole thread before it, so a long thread was embedded over and over (ten
+  replies of 300 characters each held 16,500 characters of text; now 3,000) and
+  searches hit old quotes. Quoted text ("On … wrote:", "Am … schrieb …:",
+  Outlook's "From:/Sent:" block, `> …` lines) and a short signature after `-- `
+  are now cut; forwarded mail stays whole. HTML mail also loses its hidden
+  preview text, link-only lines and unsubscribe footers. Set the Gmail setting
+  `strip_quotes = false` to keep quotes. Mail indexed before keeps its old text
+  until it changes; `findling sync --full <source>` redoes it. `exclude_labels` now documents
+  `"Promotions"` and `"Social"` for skipping those inbox tabs.
+
 - **The offline copy no longer slows down indexing.** Every indexed item was also
   embedded right away by the offline copy's second model, one item per call, so
   an import ran two models and held both in memory. Indexing now only queues the

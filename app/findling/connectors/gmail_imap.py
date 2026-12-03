@@ -223,7 +223,11 @@ class GmailImapConnector(Connector[GmailImapConfig]):
         raw = message.get("BODY[]")
         if not isinstance(raw, bytes):
             return None
-        mail = parse(raw, max_attachment_bytes=self.config.max_attachment_bytes)
+        mail = parse(
+            raw,
+            max_attachment_bytes=self.config.max_attachment_bytes,
+            strip_quotes=self.config.strip_quotes,
+        )
         thread = message.get("X-GM-THRID")
         return mail_item(
             gmail_id=_hex(message.get("X-GM-MSGID")),

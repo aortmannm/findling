@@ -22,7 +22,8 @@ can switch later: add the other connector as a new source, then remove the old o
 | Setting | Default | Meaning |
 |---|---|---|
 | `max_attachment_mb` | `5` | Attachments up to this size are read; larger ones are listed by name only. `0`: names only |
-| `exclude_labels` | `["SPAM", "TRASH"]` | Mail with any of these labels is not indexed, e.g. add `"Private"` |
+| `exclude_labels` | `["SPAM", "TRASH"]` | Mail with any of these labels is not indexed, e.g. add `"Private"`. With the API connector, `"Promotions"` and `"Social"` skip those inbox tabs, which often hold most of a mailbox (IMAP does not see the tabs) |
+| `strip_quotes` | `true` | Index only what a mail adds: quoted earlier mails ("On … wrote:", `> …`) and a signature after `-- ` are cut, since the earlier mails are indexed themselves. Hidden preview text, link-only lines and unsubscribe footers of HTML mail are always left out |
 | `account_index` | `0` | The `0` in `mail.google.com/mail/u/0/`: which signed-in Google account opens results. If your browser has several Google accounts and results open the wrong one, set the number Gmail shows in its address bar for this account |
 | `poll_interval` | `300` | Seconds between checks for new mail |
 | `max_age_days` | empty | Index only mail from the last this many days, e.g. `1095` for three years. The API connector doesn't even fetch older mail |

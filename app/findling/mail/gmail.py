@@ -63,7 +63,14 @@ class GmailSettings(ConnectorConfig):
     exclude_labels: list[str] = Field(
         default_factory=lambda: ["SPAM", "TRASH"],
         description="Mail with any of these labels is not indexed (SPAM and TRASH, or the "
-        "names of your own labels).",
+        "names of your own labels). With 'Sign in with Google', Promotions and Social skip "
+        "those inbox tabs, which often hold most of a mailbox.",
+    )
+    strip_quotes: bool = Field(
+        True,
+        title="Leave out quoted replies",
+        description="Index only what a mail adds: quoted earlier mails and signatures are "
+        "cut, as the earlier mails are indexed themselves.",
     )
 
     @field_validator("exclude_labels")
