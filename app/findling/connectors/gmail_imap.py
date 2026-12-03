@@ -37,9 +37,13 @@ from findling.sdk import (
 )
 
 _FALLBACK_ALL_MAIL = ("[Gmail]/All Mail", "[Google Mail]/All Mail")
-_META = "(UID X-GM-MSGID X-GM-LABELS)"
+_META = "(UID X-GM-MSGID X-GM-LABELS RFC822.SIZE)"
 _FULL = "(UID X-GM-MSGID X-GM-THRID X-GM-LABELS INTERNALDATE BODY.PEEK[])"
-_BATCH = 50  # messages per FETCH
+_HEADER = "(UID X-GM-MSGID X-GM-THRID X-GM-LABELS INTERNALDATE BODY.PEEK[HEADER])"
+_BATCH = 50  # messages per FETCH at most
+#: Bytes of whole messages per FETCH at most: the answer is held in memory, so 50
+#: messages with large attachments would otherwise take gigabytes at once.
+_FETCH_BYTES = 16 * 1024 * 1024
 
 
 class GmailImapConfig(GmailSettings):
@@ -194,18 +198,44 @@ class GmailImapConnector(Connector[GmailImapConfig]):
         reported as deleted (its labels changed to an excluded one)."""
         for start in range(0, len(uids), _BATCH):
             batch = uids[start : start + _BATCH]
-            wanted: list[int] = []
+            wanted: dict[int, int] = {}  # uid -> size
             for meta in imap.fetch(batch, _META):
                 if excluded(self._labels(meta), self.config.exclude_labels):
                     if gone:
                         yield Delete(_hex(meta.get("X-GM-MSGID")))
                 else:
-                    wanted.append(int(str(meta["UID"])))
-            full = {int(str(m["UID"])): m for m in imap.fetch(wanted, _FULL)}
-            for uid in sorted(full, reverse=True):
-                item = self._item(full[uid])
-                if item is not None:
-                    yield item
+                    wanted[int(str(meta["UID"]))] = int(str(meta.get("RFC822.SIZE") or 0))
+            yield from self._read_bodies(imap, wanted)
+
+    def _read_bodies(self, imap: ReadOnlyImap, sizes: dict[int, int]) -> Iterator[Item]:
+        """Items for these messages, newest first, fetched in groups of at most
+        ``_FETCH_BYTES``; one above ``max_message_bytes`` is read by its header only."""
+        group: list[int] = []
+        group_bytes = 0
+        for uid in sorted(sizes, reverse=True):
+            size = sizes[uid]
+            if size > self.config.max_message_bytes:
+                self.log.warning(
+                    "message too large, indexing its header only", extra={"bytes": size}
+                )
+                for message in imap.fetch([uid], _HEADER):
+                    if (item := self._item(message, too_large=size)) is not None:
+                        yield item
+                continue
+            if group and group_bytes + size > _FETCH_BYTES:
+                yield from self._fetch_items(imap, group)
+                group, group_bytes = [], 0
+            group.append(uid)
+            group_bytes += size
+        if group:
+            yield from self._fetch_items(imap, group)
+
+    def _fetch_items(self, imap: ReadOnlyImap, uids: list[int]) -> Iterator[Item]:
+        full = {int(str(m["UID"])): m for m in imap.fetch(uids, _FULL)}
+        for uid in sorted(full, reverse=True):
+            item = self._item(full.pop(uid))  # each answer is freed once read
+            if item is not None:
+                yield item
 
     def _current_ids(self, imap: ReadOnlyImap) -> frozenset[str]:
         return frozenset(
@@ -219,8 +249,8 @@ class GmailImapConnector(Connector[GmailImapConfig]):
         names = raw if isinstance(raw, list) else []
         return [imap_label(decode_mutf7(_str(n))) for n in names if n is not None]
 
-    def _item(self, message: dict[str, Value]) -> Item | None:
-        raw = message.get("BODY[]")
+    def _item(self, message: dict[str, Value], *, too_large: int | None = None) -> Item | None:
+        raw = message.get("BODY[HEADER]" if too_large is not None else "BODY[]")
         if not isinstance(raw, bytes):
             return None
         mail = parse(
@@ -239,6 +269,7 @@ class GmailImapConnector(Connector[GmailImapConfig]):
             extract=lambda content, filename, mime: self.extract(
                 content, filename=filename, mime=mime
             ),
+            too_large=too_large,
         )
 
 

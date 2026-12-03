@@ -112,17 +112,21 @@ def _attachments(message: EmailMessage, limit: int) -> list[Attachment]:
     for part in message.iter_attachments():
         if part.is_multipart() or part.get_content_maintype() == "message":
             continue
-        payload = part.get_payload(decode=True)
-        data = payload if isinstance(payload, bytes) else b""
         filename = part.get_filename() or ""
         if not filename:
             continue  # inline images and the like
+        size = _decoded_size(part)
+        data: bytes | None = None
+        if size <= limit:  # a larger one is never decoded: no second copy in memory
+            payload = part.get_payload(decode=True)
+            data = payload if isinstance(payload, bytes) else b""
+            size = len(data)
         found.append(
             Attachment(
                 filename=" ".join(filename.split()),
                 mime=part.get_content_type(),
-                size=len(data),
-                data=data if len(data) <= limit else None,
+                size=size,
+                data=data,
             )
         )
     return found
@@ -192,6 +196,15 @@ _FOOTER = re.compile(
 )
 #: A footer line is short; a longer line that mentions unsubscribing is content.
 _FOOTER_MAX = 80
+
+
+def _decoded_size(part: EmailMessage) -> int:
+    """About how many bytes the part decodes to, without decoding it."""
+    encoded = part.get_payload(decode=False)
+    length = len(encoded) if isinstance(encoded, str | bytes) else 0
+    if part.get("Content-Transfer-Encoding", "").strip().lower() == "base64":
+        return length * 3 // 4  # line breaks make this a slight overestimate
+    return length
 
 
 class _TextOnly(HTMLParser):

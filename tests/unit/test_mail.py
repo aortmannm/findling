@@ -1,6 +1,7 @@
 """Mail parsing and the read-only IMAP layer, without a server."""
 
 from datetime import UTC, datetime
+from email.message import EmailMessage
 
 import pytest
 
@@ -73,3 +74,24 @@ def test_fetches_that_would_mark_mail_read_are_refused(items: str) -> None:
 
 def test_peek_and_size_are_allowed() -> None:
     ReadOnlyImap(FakeImap()).fetch([1], "(UID RFC822.SIZE BODY.PEEK[])")
+
+
+def test_an_attachment_above_the_limit_is_never_decoded(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = raw_mail(
+        "Scan",
+        "Anbei.",
+        when=datetime(2026, 1, 2, tzinfo=UTC),
+        attachments=[("scan.pdf", "application/pdf", b"%PDF" + b"0" * 3_000_000)],
+    )
+    decoded: list[bool] = []
+    original = EmailMessage.get_payload
+
+    def spy(self: EmailMessage, *args: object, **kwargs: object) -> object:
+        decoded.append(bool(kwargs.get("decode")) and self.get_filename() == "scan.pdf")
+        return original(self, *args, **kwargs)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(EmailMessage, "get_payload", spy)
+    [attachment] = parse(raw, max_attachment_bytes=1_000_000).attachments
+    assert attachment.data is None
+    assert 2_900_000 < attachment.size < 3_200_000
+    assert not any(decoded)

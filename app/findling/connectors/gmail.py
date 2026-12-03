@@ -220,29 +220,45 @@ class GmailConnector(Connector[GmailConfig]):
         return {lab["id"]: lab["name"] for lab in labels if lab.get("type") == "user"}
 
     def _message(self, message_id: str, names: dict[str, str]) -> tuple[Item | None, int | None]:
-        """The item (None if excluded or gone) and when Gmail received it (seconds)."""
+        """The item (None if excluded or gone) and when Gmail received it (seconds).
+
+        A small first request tells labels and size, so excluded mail is never
+        downloaded and a message above ``max_message_bytes`` is read by its headers.
+        """
+        path = f"{_ME}/messages/{message_id}"
         try:
-            data = self.api.get_json(f"{_ME}/messages/{message_id}", params={"format": "raw"})
+            meta = self.api.get_json(path, params={"format": "minimal"})
+            received_ms = int(meta.get("internalDate") or 0)
+            received = received_ms // 1000 or None
+            labels = [
+                Label(names[i], names[i]) if i in names else label(i)
+                for i in meta.get("labelIds", [])
+            ]
+            if excluded(labels, self.config.exclude_labels):
+                return None, received
+            size = int(meta.get("sizeEstimate") or 0)
+            too_large = size if size > self.config.max_message_bytes else None
+            if too_large is None:
+                data = self.api.get_json(path, params={"format": "raw"})
+                raw = base64.urlsafe_b64decode(data["raw"] + "=" * (-len(data["raw"]) % 4))
+            else:
+                self.log.warning(
+                    "message too large, indexing its headers only", extra={"bytes": size}
+                )
+                data = self.api.get_json(path, params={"format": "metadata"})
+                raw = _header_bytes(data)
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 404:
                 return None, None
             raise
-        received_ms = int(data.get("internalDate") or 0)
-        received = received_ms // 1000 or None
-        labels = [
-            Label(names[i], names[i]) if i in names else label(i) for i in data.get("labelIds", [])
-        ]
-        if excluded(labels, self.config.exclude_labels):
-            return None, received
-        raw = base64.urlsafe_b64decode(data["raw"] + "=" * (-len(data["raw"]) % 4))
         mail = parse(
             raw,
             max_attachment_bytes=self.config.max_attachment_bytes,
             strip_quotes=self.config.strip_quotes,
         )
         item = mail_item(
-            gmail_id=data["id"],
-            thread_hex=data.get("threadId"),
+            gmail_id=meta["id"],
+            thread_hex=meta.get("threadId"),
             labels=labels,
             mail=mail,
             received=datetime.fromtimestamp(received_ms / 1000, UTC) if received_ms else None,
@@ -250,6 +266,7 @@ class GmailConnector(Connector[GmailConfig]):
             extract=lambda content, filename, mime: self.extract(
                 content, filename=filename, mime=mime
             ),
+            too_large=too_large,
         )
         return item, received
 
@@ -257,6 +274,13 @@ class GmailConnector(Connector[GmailConfig]):
         if "api" in self.__dict__:
             self.api.close()
         super().close()
+
+
+def _header_bytes(data: dict[str, Any]) -> bytes:
+    """The message's headers (``format=metadata``) as an RFC 822 header block."""
+    headers = (data.get("payload") or {}).get("headers") or []
+    lines = [f"{h['name']}: {h['value']}" for h in headers if h.get("name")]
+    return ("\r\n".join(lines) + "\r\n\r\n").encode("utf-8", "replace")
 
 
 def _explain(exc: httpx.HTTPStatusError) -> str:

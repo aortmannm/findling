@@ -174,3 +174,13 @@ def test_max_age_days_fetches_only_recent_mail() -> None:
     connector = make(FakeGmail(box), max_age_days=30)
     assert set(items(connector)) == {"Neue Rechnung"}
     assert connector.estimated_total() == 1
+
+
+def test_a_huge_message_is_indexed_by_its_headers_without_downloading_it() -> None:
+    box = Mailbox.sample()
+    gid = box.add("Riesiger Anhang", "Fotos vom Urlaub", labels=["INBOX"])
+    box.messages[int(gid, 16)].declared_size = 200 * 1024 * 1024  # never held in memory
+    mail = items(make(FakeGmail(box)))["Riesiger Anhang"]
+    assert "Not read: the message is 200 MB." in mail.text
+    assert f"From: {SENDER}" in mail.text
+    assert "Fotos vom Urlaub" not in mail.text

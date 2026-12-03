@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A mailbox with big mail no longer runs Findling out of memory.** The IMAP
+  connector fetched 50 whole messages in one request, so a few mails with large
+  attachments took gigabytes at once (seen as an OOM crash loop on a 4 GB box).
+  Now bodies are fetched in groups of at most 16 MB, a message above the new
+  Gmail setting `max_message_mb` (default 25) is indexed by its headers only and
+  never downloaded, an attachment above `max_attachment_mb` is never decoded, and
+  no further attachments are read once a message has 200,000 characters of
+  text. The API connector asks for labels and size first, so excluded mail
+  (spam, trash, `exclude_labels`) isn't downloaded at all; that is two requests
+  per indexed message instead of one.
+
 ### Added
 
 - **A large import can run in the background.** `ingest.full_sync_share` (default

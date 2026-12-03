@@ -40,6 +40,9 @@ _SHOWN = {
     "CHAT": "Chat",
 }
 _HIDDEN = frozenset({"UNREAD"})
+#: Text per message beyond which no more attachments are read (the default of
+#: ``ingest.max_text_chars``, beyond which nothing is indexed).
+MAX_TEXT_CHARS = 200_000
 
 
 class GmailSettings(ConnectorConfig):
@@ -66,6 +69,14 @@ class GmailSettings(ConnectorConfig):
         "names of your own labels). With 'Sign in with Google', Promotions and Social skip "
         "those inbox tabs, which often hold most of a mailbox.",
     )
+    max_message_mb: float = Field(
+        25.0,
+        gt=0,
+        title="Largest message (MB)",
+        description="A larger message is indexed by its headers only (subject, sender, "
+        "date), so one huge mail can't exhaust the memory. Gmail's own limit is 25 MB for "
+        "mail you send and 50 MB for mail you receive.",
+    )
     strip_quotes: bool = Field(
         True,
         title="Leave out quoted replies",
@@ -81,6 +92,10 @@ class GmailSettings(ConnectorConfig):
     @property
     def max_attachment_bytes(self) -> int:
         return int(self.max_attachment_mb * 1024 * 1024)
+
+    @property
+    def max_message_bytes(self) -> int:
+        return int(self.max_message_mb * 1024 * 1024)
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,8 +137,14 @@ def mail_item(
     received: datetime | None,
     settings: GmailSettings,
     extract: Callable[[bytes, str, str], str],
+    too_large: int | None = None,
 ) -> Item:
-    """The searchable item for one message; ``extract(data, filename, mime)`` reads files."""
+    """The searchable item for one message; ``extract(data, filename, mime)`` reads files.
+
+    ``too_large`` is the size of a message that was not read beyond its headers.
+    Attachments are read until the text reaches ``MAX_TEXT_CHARS``; the rest are
+    listed by name, as the index would not take more text anyway.
+    """
     shown = [
         lab.shown
         for lab in labels
@@ -138,8 +159,10 @@ def mail_item(
         f"Labels: {', '.join(shown)}" if shown else "",
     ]
     parts = ["\n".join(line for line in head if line), mail.body]
+    if too_large is not None:
+        parts.append(f"Not read: the message is {too_large / 1024 / 1024:.0f} MB.")
     for attachment in mail.attachments:
-        if attachment.data is None:
+        if attachment.data is None or sum(map(len, parts)) >= MAX_TEXT_CHARS:
             size = attachment.size / 1024 / 1024
             parts.append(f"Attachment: {attachment.filename} ({size:.1f} MB, not read)")
             continue

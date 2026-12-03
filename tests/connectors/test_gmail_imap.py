@@ -1,7 +1,11 @@
 """Gmail IMAP connector: the conformance suite plus IMAP-specific behaviour."""
 
 import json
+import tracemalloc
 
+import pytest
+
+from findling.connectors import gmail_imap
 from findling.connectors.gmail_imap import GmailImapConfig, GmailImapConnector
 from findling.sdk import Bookmark, Checkpoint, CursorExpiredError, Delete, Item, Reconcile
 from findling.testing import ConnectorConformance
@@ -129,3 +133,34 @@ def test_health_explains_a_wrong_password() -> None:
     health = make(fake).health()
     assert not health.ok
     assert "app password" in health.detail
+
+
+HUGE = 200 * 1024 * 1024  # declared by the fake, never held in memory
+
+
+def huge_mailbox() -> Mailbox:
+    box = Mailbox.sample()
+    gid = box.add("Riesiger Anhang", "Fotos vom Urlaub", labels=["INBOX"])
+    box.messages[int(gid, 16)].declared_size = HUGE
+    return box
+
+
+def test_a_huge_message_is_indexed_by_its_header_without_fetching_it() -> None:
+    tracemalloc.start()
+    try:
+        found = {e.title: e for e in events(make(FakeImap(huge_mailbox()))) if isinstance(e, Item)}
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert "Not read: the message is 200 MB." in found["Riesiger Anhang"].text
+    assert "Fotos vom Urlaub" not in found["Riesiger Anhang"].text
+    assert "Rechnung März" in found  # the others are read as usual
+    assert peak < 20 * 1024 * 1024
+
+
+def test_bodies_are_fetched_in_groups_of_bounded_size(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gmail_imap, "_FETCH_BYTES", 1)  # every message alone
+    fake = FakeImap()
+    events(make(fake))
+    bodies = [c for c in fake.commands if "BODY.PEEK[]" in c]
+    assert len(bodies) == 3  # the sample's three mails outside spam, one per FETCH

@@ -5,6 +5,8 @@ same mail. Nothing here talks to Google.
 """
 
 import base64
+import email
+import email.policy
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -61,6 +63,17 @@ class Message:
     raw: bytes
     uid: int = 0
     modseq: int = 0
+    #: The size the server reports; set it far above len(raw) to play a huge message
+    #: without holding one in memory. Its body must then never be fetched.
+    declared_size: int | None = None
+
+    @property
+    def size(self) -> int:
+        return self.declared_size if self.declared_size is not None else len(self.raw)
+
+    @property
+    def header(self) -> bytes:
+        return self.raw.split(b"\n\n", 1)[0].replace(b"\r", b"") + b"\n\n"
 
 
 @dataclass
@@ -247,16 +260,21 @@ class FakeGmail(FakeService):
             return httpx.Response(
                 404, json={"error": {"message": "Requested entity was not found."}}
             )
-        return httpx.Response(
-            200,
-            json={
-                "id": gid,
-                "threadId": format(m.thread, "x"),
-                "labelIds": m.labels,
-                "internalDate": str(int(m.internal.timestamp() * 1000)),
-                "raw": base64.urlsafe_b64encode(m.raw).decode().rstrip("="),
-            },
-        )
+        body: dict[str, Any] = {
+            "id": gid,
+            "threadId": format(m.thread, "x"),
+            "labelIds": m.labels,
+            "internalDate": str(int(m.internal.timestamp() * 1000)),
+            "sizeEstimate": m.size,
+        }
+        fmt = request.url.params.get("format", "full")
+        if fmt == "raw":
+            assert m.declared_size is None, "the body of a huge message was downloaded"
+            body["raw"] = base64.urlsafe_b64encode(m.raw).decode().rstrip("=")
+        elif fmt == "metadata":
+            parsed = email.message_from_bytes(m.header, policy=email.policy.default)
+            body["payload"] = {"headers": [{"name": k, "value": str(v)} for k, v in parsed.items()]}
+        return httpx.Response(200, json=body)
 
     @route("GET", "/gmail/v1/users/me/history")
     def history(self, request: httpx.Request) -> httpx.Response:
@@ -392,12 +410,18 @@ class FakeImap(FakeService):
             if since and m.modseq <= int(since.group(1)):
                 continue
             head = f"{seq} (UID {uid} X-GM-MSGID {m.gid} X-GM-LABELS ".encode() + self._labels(m)
+            if "RFC822.SIZE" in items:
+                head += f" RFC822.SIZE {m.size}".encode()
             if "X-GM-THRID" in items:
                 head += f" X-GM-THRID {m.thread}".encode()
             if "INTERNALDATE" in items:
                 head += f' INTERNALDATE "{m.internal.strftime("%d-%b-%Y %H:%M:%S +0000")}"'.encode()
             if "BODY.PEEK[]" in items:
+                assert m.declared_size is None, "the body of a huge message was fetched"
                 out.append((head + f" BODY[] {{{len(m.raw)}}}".encode(), m.raw))
+                out.append(b")")
+            elif "BODY.PEEK[HEADER]" in items:
+                out.append((head + f" BODY[HEADER] {{{len(m.header)}}}".encode(), m.header))
                 out.append(b")")
             else:
                 out.append(head + b")")
