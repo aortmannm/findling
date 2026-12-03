@@ -9,8 +9,8 @@
     <link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
-    <meta name="theme-color" content="#f6f8f9" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0c1316" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f5f6f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1316" media="(prefers-color-scheme: dark)" />
     <!-- The stored theme, before the first paint (no flash). Mirrors lib/theme.svelte.ts;
          the server allows this script by its hash (see api/auth.py). -->
     <script>
@@ -25,7 +25,7 @@
         var theme = localStorage.getItem("findling.theme");
         if (theme === "light" || theme === "dark") {
           document.documentElement.dataset.theme = theme;
-          var bar = theme === "dark" ? "#0c1316" : "#f6f8f9";
+          var bar = theme === "dark" ? "#0f1316" : "#f5f6f7";
           document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
             m.content = bar;
           });

@@ -112,7 +112,7 @@ let {
   }
   .quiet {
     background: transparent;
-    color: var(--accent);
+    color: var(--muted);
   }
   .quiet.sm,
   .quiet.md {
@@ -120,6 +120,7 @@ let {
   }
   .quiet:hover:not(:disabled) {
     background: var(--accent-soft);
+    color: var(--accent);
   }
   .danger {
     background: transparent;

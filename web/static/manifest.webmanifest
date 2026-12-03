@@ -4,7 +4,7 @@
   "description": "Search everything in your self-hosted services, even offline.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f6f8f9",
+  "background_color": "#f5f6f7",
   "theme_color": "#26313a",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },

@@ -18,6 +18,11 @@ All notable changes to this project are documented here. The format follows
   favicon (follows light/dark), PWA icons (now with a maskable icon) and the
   apple-touch icon use it; source SVGs are in `docs/assets/`, made by
   `tools/build-logo.py`. The PWA theme colour is now the logo's granite.
+- **The logo's coral is the app's accent**, replacing teal: selected navigation,
+  focus rings, primary buttons, switches and links, in shades that meet WCAG AA
+  (light #cc3d1e, dark #ff7a5c). Neutrals follow the logo's granite greys, the
+  error red moves towards crimson so it stays distinct from the accent, and quiet
+  buttons are grey until hovered. The dark-mode stone is a little dimmer.
 
 ### Added
 

@@ -35,8 +35,8 @@ ASSETS.mkdir(parents=True, exist_ok=True)
 STONE = "M9 45C5 34 11 20 23 14C34 8 49 10 55 21C61 32 58 45 50 51C41 57 16 57 9 45Z"
 FACET = "M23 14C34 8 49 10 55 21C46 17 34 16 23 14Z"
 CORAL = "#ff5a36"
-LIGHT = {"stone": "#26313a", "facet": "#ffffff"}
-DARK = {"stone": "#e4e8eb", "facet": "#14181c"}
+LIGHT = {"stone": "#26313a", "facet": "#ffffff", "word": "#26313a"}
+DARK = {"stone": "#c9d0d5", "facet": "#14181c", "word": "#e4e8eb"}
 
 
 def mark(c: dict[str, str]) -> str:
@@ -79,14 +79,14 @@ print(f"wordmark width {word_w:.1f}, lockup {lock_w:.1f}x64, ascender top {basel
 for name, c in (("", LIGHT), ("-dark", DARK)):
     (ASSETS / f"findling-mark{name}.svg").write_text(svg(64, 64, mark(c)))
     word = (
-        f'<path transform="translate({64 + GAP} {baseline:.2f})" d="{word_d}" fill="{c["stone"]}"/>'
+        f'<path transform="translate({64 + GAP} {baseline:.2f})" d="{word_d}" fill="{c["word"]}"/>'
     )
     (ASSETS / f"findling-lockup{name}.svg").write_text(svg(round(lock_w, 1), 64, mark(c) + word))
 
 # Favicon: switches with the OS colour scheme.
 fav = (
     "<style>.s{fill:#26313a}.f{fill:#fff}"
-    "@media (prefers-color-scheme:dark){.s{fill:#e4e8eb}.f{fill:#14181c}}</style>"
+    "@media (prefers-color-scheme:dark){.s{fill:#c9d0d5}.f{fill:#14181c}}</style>"
     f'<path class="s" d="{STONE}"/><path class="f" d="{FACET}" opacity="0.18"/>'
     f'<circle cx="35" cy="33" r="10" fill="none" stroke="{CORAL}" stroke-width="5.5"/>'
 )
