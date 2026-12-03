@@ -1,4 +1,9 @@
-# Findling
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/findling-lockup-dark.svg">
+    <img src="docs/assets/findling-lockup.svg" alt="Findling" height="64">
+  </picture>
+</h1>
 
 **Find anything you keep in your self-hosted services, from one search box, even offline.**
 

@@ -14,6 +14,10 @@ All notable changes to this project are documented here. The format follows
   `recallo` index and command, `import recallo`, old entry-point groups, headers and
   session cookies are still accepted, with a deprecation warning. See "Upgrading
   from Recallo" in docs/DEPLOY.md.
+- **New logo**: a boulder with a coral magnifier ring. The web app header,
+  favicon (follows light/dark), PWA icons (now with a maskable icon) and the
+  apple-touch icon use it; source SVGs are in `docs/assets/`, made by
+  `tools/build-logo.py`. The PWA theme colour is now the logo's granite.
 
 ### Added
 
