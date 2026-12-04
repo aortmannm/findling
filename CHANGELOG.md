@@ -6,7 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Index plugins: `Index.flush()` is replaced by `Index.send(source)`.** It
+  sends one source's buffered writes and returns a function that waits for
+  them. Migration for a backend: buffer per source (or not at all) and return
+  a waiter; a backend without buffering can return `lambda: None`.
+
 ### Fixed
+
+- **A large import no longer stalls other sources, or itself, on the index.**
+  The write buffer was shared by every source, so each 60-second incremental
+  sync of another source sent the import's half-full buffer as tiny tasks and
+  waited for them. Now each source has its own buffer and waits only for its
+  own writes. An import also waited for each batch to be applied before it
+  embedded the next one; now the index applies one batch while the next is
+  embedded, batches are 1,000 items, and a bookmark is stored once the writes
+  before it are confirmed.
 
 - **Search and the web app stay responsive while a large sync runs.** Syncing
   runs in the same Python process as the API, and its Python work held the GIL

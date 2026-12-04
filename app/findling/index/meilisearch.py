@@ -1,5 +1,6 @@
 """Meilisearch backend: hybrid keyword + vector search with vectors supplied by Findling."""
 
+import contextlib
 import functools
 import hashlib
 import json
@@ -7,7 +8,8 @@ import logging
 import threading
 import time
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
@@ -76,18 +78,14 @@ class MeilisearchIndex:
         self._http = httpx.Client(
             base_url=config.url, headers=headers, timeout=config.timeout, transport=transport
         )
-        #: Writes not sent yet, tasks not confirmed yet, and the first write error
-        #: since the last flush. Sources sync in parallel threads.
-        #: Documents are kept JSON-encoded: each is encoded once, and a batch is joined
-        #: from the parts instead of encoded in one go. One ``json.dumps`` of an 8 MB
-        #: batch holds the GIL for about 100 ms, which stalls every API request.
-        self._buffer: list[str] = []
-        self._buffer_bytes = 0
-        self._surplus: dict[int, list[str]] = {}  # chunk count -> items to cut there
-        self._batched: set[str] = set()  # item keys in the buffer
+        #: Each source's writes not confirmed yet. Sources sync in parallel threads and
+        #: never send or wait for each other's writes.
+        self._sources: dict[str, _SourceWrites] = {}
+        self._sources_lock = threading.Lock()
+        #: Tasks sent and not known to be done, of every source (bounded by
+        #: ``max_queued_tasks``).
         self._queued: deque[int] = deque()
-        self._error: Exception | None = None
-        self._writes = threading.RLock()
+        self._queued_lock = threading.Lock()
 
     @functools.cached_property
     def _uid(self) -> str:
@@ -145,72 +143,113 @@ class MeilisearchIndex:
         self, source: str, item_id: str, chunks: Sequence[IndexChunk], *, existing: bool = True
     ) -> None:
         key = item_key(source, item_id)
-        # Writes are buffered and sent in batches: one task adds the chunks of every
-        # item in the batch (overwriting chunks 0..n-1 in place), one more deletes the
-        # surplus chunks of items that were longer before. Within a batch the two never
-        # touch the same document, as each item is in a batch at most once.
-        with self._writes:
-            if key in self._batched:
-                self._send()
-            self._batched.add(key)
+        # Writes are buffered per source and sent in batches: one task adds the chunks
+        # of every item in the batch (overwriting chunks 0..n-1 in place), one more
+        # deletes the surplus chunks of items that were longer before. Within a batch
+        # the two never touch the same document, as each item is in a batch at most once.
+        writes = self._writes_of(source)
+        with writes.lock:
+            if key in writes.batched:
+                self._post(writes)
+            writes.batched.add(key)
             for c in chunks:
                 document = json.dumps(self._document(key, c))
-                self._buffer.append(document)
-                self._buffer_bytes += len(document)
+                writes.buffer.append(document)
+                writes.buffer_bytes += len(document)
             if existing:
-                self._surplus.setdefault(len(chunks), []).append(key)
+                writes.surplus.setdefault(len(chunks), []).append(key)
             if (
-                len(self._batched) >= self.config.batch_documents
-                or len(self._buffer) >= self.config.batch_documents
-                or self._buffer_bytes >= self.config.batch_bytes
+                len(writes.batched) >= self.config.batch_documents
+                or len(writes.buffer) >= self.config.batch_documents
+                or writes.buffer_bytes >= self.config.batch_bytes
             ):
-                self._send()
+                self._post(writes)
+
+    def send(self, source: str) -> Callable[[], None]:
+        """Send ``source``'s buffered writes; the returned function waits for them."""
+        writes = self._writes_of(source)
+        with writes.lock:
+            self._post(writes)
+            tasks, writes.tasks = writes.tasks, []
+            error, writes.error = writes.error, None
+
+        def wait() -> None:
+            failure = error
+            for uid in tasks:
+                try:
+                    if failure is None:
+                        self._wait({"taskUid": uid})
+                except (httpx.HTTPError, MeilisearchError) as exc:
+                    failure = exc
+                finally:
+                    self._done(uid)
+            if failure is not None:
+                raise MeilisearchError(f"Writing to the index failed: {failure}") from failure
+
+        return wait
 
     def flush(self) -> None:
-        with self._writes:
+        """Send every source's writes and wait for all of them (for tests and CLI runs)."""
+        with self._sources_lock:
+            sources = list(self._sources)
+        waits = [self.send(source) for source in sources]
+        failure: MeilisearchError | None = None
+        for wait in waits:
             try:
-                self._send()
-                while self._queued:
-                    self._wait({"taskUid": self._queued[0]})
-                    self._queued.popleft()
-            except Exception as exc:
-                self._error = self._error or exc
-            error, self._error = self._error, None
-            self._buffer, self._buffer_bytes, self._surplus, self._batched = [], 0, {}, set()
-            self._queued.clear()
-        if error is not None:
-            raise MeilisearchError(f"Writing to the index failed: {error}") from error
+                wait()
+            except MeilisearchError as exc:
+                failure = failure or exc
+        if failure is not None:
+            raise failure
 
-    def _send(self) -> None:
-        documents, surplus = self._buffer, self._surplus
-        self._buffer, self._buffer_bytes, self._surplus, self._batched = [], 0, {}, set()
+    def _writes_of(self, source: str) -> "_SourceWrites":
+        with self._sources_lock:
+            return self._sources.setdefault(source, _SourceWrites())
+
+    def _post(self, writes: "_SourceWrites") -> None:
+        """Send the buffer as tasks (the caller holds ``writes.lock``)."""
+        documents, surplus = writes.buffer, writes.surplus
+        writes.buffer, writes.buffer_bytes, writes.surplus, writes.batched = [], 0, {}, set()
         if documents:
             body = f"[{','.join(documents)}]".encode()
-            self._enqueue("POST", f"/indexes/{self._uid}/documents", body)
+            self._enqueue(writes, f"/indexes/{self._uid}/documents", body)
         if surplus:
             where = " OR ".join(
                 f"(item_key IN {json.dumps(keys)} AND chunk_no >= {n})"
                 for n, keys in sorted(surplus.items())
             )
             body = json.dumps({"filter": where}).encode()
-            self._enqueue("POST", f"/indexes/{self._uid}/documents/delete", body)
+            self._enqueue(writes, f"/indexes/{self._uid}/documents/delete", body)
 
-    def _enqueue(self, method: str, path: str, body: bytes) -> None:
+    def _enqueue(self, writes: "_SourceWrites", path: str, body: bytes) -> None:
         """Queue a write task; beyond ``max_queued_tasks``, wait for the oldest first.
 
-        A failure is kept for ``flush`` to report, so one bad batch fails the whole
-        set of writes since the last flush, never silently.
+        A failure is kept for ``send`` to report, so one bad batch fails the whole
+        set of the source's writes since the last send, never silently.
         """
-        if self._error is not None:
-            return  # this set of writes is lost anyway; flush reports why
+        if writes.error is not None:
+            return  # this set of writes is lost anyway; send reports why
         try:
-            task = self._call(method, path, content=body, headers=_JSON)
-            self._queued.append(task["taskUid"])
-            while len(self._queued) > self.config.max_queued_tasks:
-                self._wait({"taskUid": self._queued[0]})
-                self._queued.popleft()
+            uid = self._call("POST", path, content=body, headers=_JSON)["taskUid"]
         except (httpx.HTTPError, MeilisearchError) as exc:
-            self._error = exc
+            writes.error = exc
+            return
+        writes.tasks.append(uid)
+        with self._queued_lock:
+            self._queued.append(uid)
+        while True:
+            with self._queued_lock:
+                if len(self._queued) <= self.config.max_queued_tasks:
+                    return
+                oldest = self._queued[0]
+            with contextlib.suppress(httpx.HTTPError, MeilisearchError):
+                self._settle(oldest)  # success or failure is its own source's to report
+            self._done(oldest)
+
+    def _done(self, uid: int) -> None:
+        with self._queued_lock:
+            if uid in self._queued:
+                self._queued.remove(uid)
 
     @staticmethod
     def _document(key: str, c: IndexChunk) -> dict[str, Any]:
@@ -335,17 +374,34 @@ class MeilisearchIndex:
             self._wait(task)
 
     def _wait(self, task: dict[str, Any]) -> None:
-        deadline = time.monotonic() + self.config.task_timeout
         uid = task["taskUid"] if "taskUid" in task else task["uid"]
+        state = self._settle(uid)
+        if state["status"] != "succeeded":
+            raise MeilisearchError(
+                f"Meilisearch task {uid} {state['status']}: {state.get('error')}"
+            )
+
+    def _settle(self, uid: int) -> dict[str, Any]:
+        """Poll a task until it is done, whatever the outcome."""
+        deadline = time.monotonic() + self.config.task_timeout
         while time.monotonic() < deadline:
-            state = self._call("GET", f"/tasks/{uid}")
-            if state["status"] == "succeeded":
-                return
-            if state["status"] in ("failed", "canceled"):
-                raise MeilisearchError(
-                    f"Meilisearch task {uid} {state['status']}: {state.get('error')}"
-                )
+            state: dict[str, Any] = self._call("GET", f"/tasks/{uid}")
+            if state["status"] in ("succeeded", "failed", "canceled"):
+                return state
             time.sleep(0.05)
         raise MeilisearchError(
             f"Meilisearch task {uid} did not finish in {self.config.task_timeout}s"
         )
+
+
+@dataclass
+class _SourceWrites:
+    """One source's writes: buffered, sent but not confirmed, and the first error."""
+
+    buffer: list[str] = field(default_factory=list)  # JSON-encoded documents
+    buffer_bytes: int = 0
+    surplus: dict[int, list[str]] = field(default_factory=dict)  # chunk count -> items
+    batched: set[str] = field(default_factory=set)  # item keys in the buffer
+    tasks: list[int] = field(default_factory=list)
+    error: Exception | None = None
+    lock: threading.Lock = field(default_factory=threading.Lock)

@@ -39,10 +39,10 @@ def make(fake: FakeMeili, **options: Any) -> MeilisearchIndex:
     return MeilisearchIndex(config, transport=httpx.MockTransport(fake))
 
 
-def chunks(item_id: str, count: int) -> list[IndexChunk]:
+def chunks(item_id: str, count: int, source: str = "notes") -> list[IndexChunk]:
     return [
         IndexChunk(
-            source="notes",
+            source=source,
             item_id=item_id,
             chunk_no=n,
             kind="note",
@@ -128,3 +128,41 @@ def test_a_server_error_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
     index.replace_item("notes", "a", chunks("a", 1), existing=False)
     index.flush()
     assert len(fake.writes) == 1
+
+
+def test_a_source_sends_and_waits_only_for_its_own_writes() -> None:
+    fake = FakeMeili()
+    index = make(fake)
+    for n in range(30):
+        index.replace_item("mail", str(n), chunks(str(n), 1, "mail"), existing=False)
+    index.replace_item("notes", "a", chunks("a", 1), existing=False)
+    index.send("notes")()
+    assert [(kind, len(body)) for kind, body in fake.writes] == [("documents", 1)]
+    assert fake.lookups == [1]
+    index.send("notes")()  # nothing new: no request at all
+    assert len(fake.writes) == 1
+    index.send("mail")()
+    assert [len(body) for _, body in fake.writes] == [1, 30]
+
+
+def test_sending_returns_before_the_writes_are_applied() -> None:
+    fake = FakeMeili()
+    index = make(fake)
+    index.replace_item("mail", "a", chunks("a", 1, "mail"), existing=False)
+    wait = index.send("mail")
+    assert len(fake.writes) == 1
+    assert fake.lookups == []
+    wait()
+    assert fake.lookups == [1]
+
+
+def test_a_failed_write_fails_only_its_own_source() -> None:
+    fake = FakeMeili()
+    fake.failing_tasks = {1}
+    index = make(fake)
+    index.replace_item("mail", "a", chunks("a", 1, "mail"), existing=False)
+    mail = index.send("mail")
+    index.replace_item("notes", "b", chunks("b", 1), existing=False)
+    index.send("notes")()
+    with pytest.raises(MeilisearchError, match="failed"):
+        mail()

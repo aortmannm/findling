@@ -1,14 +1,20 @@
 """From connector item to index: chunk, embed what is new, replace the item in the index.
 
 Index writes may be buffered by the backend. An item counts as indexed (its content
-hash is stored) only after ``flush`` confirms the write, so a crash or a failed
+hash is stored) only after the index confirms the write, so a crash or a failed
 write never leaves an item marked as indexed that the index does not have.
+
+Writes are confirmed per source, in batches: ``send`` hands a source's writes to the
+index and returns once the batch before it is confirmed, so the next batch is
+embedded while the index applies this one. ``flush`` waits for all of them.
 """
 
 import json
 import logging
 import threading
-from collections.abc import Sequence
+from collections import deque
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 
 from findling.embed.base import Embedder
 from findling.index.base import INDEX_SCHEMA, Index, IndexChunk
@@ -46,15 +52,17 @@ class Pipeline:
         #: Sources sync in parallel, but embedding is CPU- or GPU-bound: one batch at a
         #: time keeps parallel syncs from thrashing. Search queries don't take this lock.
         self._embedding = threading.Lock()
-        #: Written to the index but not confirmed yet: (source, item id) -> content
-        #: hash, or None for a removal. Stored in the state by ``flush``.
-        self._unconfirmed: dict[tuple[str, str], str | None] = {}
-        self._unconfirmed_lock = threading.Lock()
+        #: Per source: writes not sent yet (item id -> content hash, None for a
+        #: removal), actions waiting for them, and batches sent but not confirmed.
+        self._open: dict[str, dict[str, str | None]] = {}
+        self._actions: dict[str, list[Callable[[], None]]] = {}
+        self._sent: dict[str, deque[_Batch]] = {}
+        self._lock = threading.Lock()
 
-    @property
-    def unconfirmed(self) -> int:
-        """How many writes ``flush`` has yet to confirm."""
-        return len(self._unconfirmed)
+    def unsent(self, source: str) -> int:
+        """How many of ``source``'s writes have not been sent yet."""
+        with self._lock:
+            return len(self._open.get(source, ()))
 
     def prepare(self, *, reindex: bool = False) -> None:
         """Set up the index. A new embedder, a new ``INDEX_SCHEMA`` (or ``reindex``)
@@ -117,39 +125,91 @@ class Pipeline:
             ],
             existing=previous is not None,
         )
-        with self._unconfirmed_lock:
-            self._unconfirmed[(source, item.id)] = key
+        with self._lock:
+            self._open.setdefault(source, {})[item.id] = key
         if self.offline:
             self.offline.record(source, item)
         return True
 
     def delete(self, source: str, item_id: str) -> None:
         self.index.replace_item(source, item_id, [])
-        with self._unconfirmed_lock:
-            self._unconfirmed[(source, item_id)] = None
+        with self._lock:
+            self._open.setdefault(source, {})[item_id] = None
         if self.offline:
             self.offline.forget(source, item_id)
 
-    def flush(self) -> None:
-        """Wait for the index to apply every write so far, then record them as indexed.
+    def send(self, source: str) -> None:
+        """Send ``source``'s writes, then wait until the batch before them is confirmed.
 
-        If the index reports a failed write, nothing since the last flush is recorded:
-        those items still look new or changed, and the next sync writes them again.
+        At most one batch per source is left in flight: the index applies it while the
+        caller embeds the next one. If the index reports a failed write, this raises,
+        and nothing of the source that is not confirmed yet gets recorded: those items
+        still look new or changed, and the next sync writes them again.
         """
-        with self._unconfirmed_lock:
-            done, self._unconfirmed = self._unconfirmed, {}
+        with self._lock:
+            items = self._open.pop(source, {})
+            actions = self._actions.pop(source, [])
+            sent = self._sent.setdefault(source, deque())
+        wait = self.index.send(source)
+        with self._lock:
+            sent.append(_Batch(wait, items, actions))
+        while len(sent) > 1:
+            self._confirm(source, sent)
+
+    def flush(self, source: str | None = None) -> None:
+        """Send and confirm every write of ``source`` (of every source if None)."""
+        with self._lock:
+            sources = [source] if source else list(self._open.keys() | self._sent.keys())
+        for name in sources:
+            self.send(name)
+            sent = self._sent[name]
+            while sent:
+                self._confirm(name, sent)
+
+    def after_confirmed(self, source: str, action: Callable[[], None]) -> None:
+        """Run ``action`` once every write of ``source`` so far is confirmed (in order).
+
+        A sync stores its bookmark this way: a restart resumes after it only if the
+        index has everything before it.
+        """
+        with self._lock:
+            if self._open.get(source) or self._actions.get(source):
+                self._actions.setdefault(source, []).append(action)
+                return
+            if sent := self._sent.get(source):
+                sent[-1].actions.append(action)
+                return
+        action()
+
+    def discard(self, source: str) -> None:
+        """Forget ``source``'s writes not confirmed yet (after its sync failed)."""
+        with self._lock:
+            self._open.pop(source, None)
+            self._actions.pop(source, None)
+            self._sent.pop(source, None)
+
+    def _confirm(self, source: str, sent: "deque[_Batch]") -> None:
+        batch = sent[0]
         try:
-            self.index.flush()
+            batch.wait()
         except Exception:
             log.warning("index writes failed; they are retried on the next sync")
+            self.discard(source)
             raise
-        self.state.set_items((source, item_id, key) for (source, item_id), key in done.items())
+        self.state.set_items((source, item_id, key) for item_id, key in batch.items.items())
+        with self._lock:
+            sent.popleft()
+        for action in batch.actions:
+            action()
 
     def _content_hash(self, source: str, item_id: str) -> str | None:
         """The hash last written for the item, confirmed or not."""
-        with self._unconfirmed_lock:
-            if (source, item_id) in self._unconfirmed:
-                return self._unconfirmed[(source, item_id)]
+        with self._lock:
+            if item_id in (open_ := self._open.get(source, {})):
+                return open_[item_id]
+            for batch in reversed(list(self._sent.get(source, ()))):
+                if item_id in batch.items:
+                    return batch.items[item_id]
         return self.state.content_hash(source, item_id)
 
     def _vectors(self, inputs: Sequence[str]) -> list[list[float]]:
@@ -164,6 +224,15 @@ class Pipeline:
             self.state.cache_vectors(new)
             cached.update(new)
         return [cached[h] for h in hashes]
+
+
+@dataclass
+class _Batch:
+    """Writes of one source handed to the index, waiting for its confirmation."""
+
+    wait: Callable[[], None]
+    items: dict[str, str | None]
+    actions: list[Callable[[], None]] = field(default_factory=list)
 
 
 def _content_hash(item: Item, inputs: Sequence[str]) -> str:

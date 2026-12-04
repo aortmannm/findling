@@ -1,7 +1,7 @@
 """Test doubles for the core: an index, an embedder and a connector, all in memory."""
 
 import hashlib
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime
 
 from findling.health import Health
@@ -16,8 +16,10 @@ class MemoryIndex:
         self.dimensions: int | None = None
         self.items: dict[tuple[str, str], list[IndexChunk]] = {}
         self.resets = 0
-        self.flushes = 0
-        self.fail_flush = False  # the next flush raises once, like a failed write
+        self.sends = 0
+        #: "send <source>" and "wait <source>" in the order they happened.
+        self.calls: list[str] = []
+        self.fail_next_send = False  # waiting for the next send raises, like a failed write
 
     def setup(self, dimensions: int, *, reset: bool = False) -> None:
         if reset:
@@ -33,11 +35,17 @@ class MemoryIndex:
         else:
             self.items.pop((source, item_id), None)
 
-    def flush(self) -> None:
-        self.flushes += 1
-        if self.fail_flush:
-            self.fail_flush = False
-            raise RuntimeError("index write failed")
+    def send(self, source: str) -> Callable[[], None]:
+        self.sends += 1
+        self.calls.append(f"send {source}")
+        failing, self.fail_next_send = self.fail_next_send, False
+
+        def wait() -> None:
+            self.calls.append(f"wait {source}")
+            if failing:
+                raise RuntimeError("index write failed")
+
+        return wait
 
     def search(self, query: SearchQuery) -> list[SearchHit]:
         q = query.text.lower()

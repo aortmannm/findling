@@ -1,6 +1,6 @@
 """The index interface. The core talks only to this; backends are plugins."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
@@ -77,15 +77,19 @@ class Index(Protocol):
         ``existing=False`` promises the item is not in the index yet, so nothing has
         to be removed first; that keeps a first full sync to pure additions.
 
-        A backend may buffer writes and send them in batches; ``flush`` makes them
+        A backend may buffer writes and send them in batches; ``send`` makes them
         durable.
         """
 
-    def flush(self) -> None:
-        """Send buffered writes and wait until the index has applied all of them.
+    def send(self, source: str) -> Callable[[], None]:
+        """Send ``source``'s buffered writes, without waiting for the index to apply them.
 
-        Raises if any write since the last flush failed. The caller then treats every
-        item since that flush as not indexed, so the next sync writes it again.
+        The returned function blocks until the index has applied every write of
+        ``source`` up to this call, and raises if any of them failed; the caller then
+        treats those items as not indexed, so the next sync writes them again. Writes
+        of other sources are never sent or waited for, so one source's large import
+        doesn't hold up another's small sync. Returning before the writes are applied
+        lets the next batch be embedded meanwhile.
         """
 
     def search(self, query: SearchQuery) -> list[SearchHit]: ...

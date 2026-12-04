@@ -8,9 +8,11 @@ A full sync can be throttled (``full_sync_share``): after each item it pauses in
 proportion to the time the item took, so a large import uses a fraction of the
 CPU. A source's ``max_age_days`` keeps older items out of the index.
 
-Index writes are confirmed in batches: before a bookmark or cursor is stored, and
-every ``flush_every`` items. A failed batch stops the sync with an error; nothing
-since the previous confirmation counts as done, so the next sync redoes it.
+Index writes are sent per source in batches of ``flush_every`` items; the index
+applies one batch while the next is embedded. A bookmark is stored once everything
+before it is confirmed, a cursor only after waiting for every write. A failed batch
+stops the sync with an error; nothing unconfirmed counts as done, so the next sync
+redoes it.
 
 Errors are contained: one failing item is logged and skipped, one failing connector
 is reported and never stops the others.
@@ -21,6 +23,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any
 
 from findling.ingest.pipeline import Pipeline
@@ -78,7 +81,7 @@ class SyncEngine:
         pipeline: Pipeline,
         state: StateStore,
         *,
-        flush_every: int = 500,
+        flush_every: int = 1000,
         full_sync_share: float = 1.0,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
@@ -116,6 +119,7 @@ class SyncEngine:
                 self._full(source, connector, report)
         except Exception as exc:
             log.exception("sync failed", extra={"source": source})
+            self._keep_done(source)
             report.error = f"{type(exc).__name__}: {exc}"
         finally:
             self.progress.pop(source, None)
@@ -124,11 +128,18 @@ class SyncEngine:
         log.info("sync finished", extra={"source": source, **_summary(report)})
         return report
 
+    def _keep_done(self, source: str) -> None:
+        """After a failed sync, confirm what it wrote, so its bookmarks are stored."""
+        try:
+            self.pipeline.flush(source)
+        except Exception:
+            self.pipeline.discard(source)
+
     def apply(self, source: str, changes: Iterable[Item | Delete], report: SyncReport) -> None:
         """Apply changes from a webhook, and wait until the index has them."""
         for change in changes:
             self._change(source, change, report)
-        self.pipeline.flush()
+        self.pipeline.flush(source)
 
     def _change(self, source: str, change: Item | Delete, report: SyncReport) -> None:
         if isinstance(change, Delete):
@@ -136,8 +147,8 @@ class SyncEngine:
             report.deleted += 1
         else:
             self._upsert(source, change, report)
-        if self.pipeline.unconfirmed >= self.flush_every:
-            self.pipeline.flush()
+        if self.pipeline.unsent(source) >= self.flush_every:
+            self.pipeline.send(source)
 
     def _full(self, source: str, connector: AnyConnector, report: SyncReport) -> None:
         oldest = _oldest(connector)
@@ -151,8 +162,9 @@ class SyncEngine:
             if isinstance(event, Checkpoint):
                 cursor = event.cursor  # only valid once the whole pass is through
             elif isinstance(event, Bookmark):
-                self.pipeline.flush()
-                self.state.set_bookmark(source, event.position, seen)
+                self.pipeline.after_confirmed(
+                    source, partial(self.state.set_bookmark, source, event.position, seen)
+                )
                 earlier |= seen
                 seen = set()
             elif oldest is not None and _when(event) < oldest:
@@ -165,7 +177,7 @@ class SyncEngine:
                     self._sleep((time.monotonic() - started) * self._pause)
         for gone in self.state.item_ids(source) - seen - earlier:
             self._change(source, Delete(gone), report)
-        self.pipeline.flush()
+        self.pipeline.flush(source)
         self.state.set_cursor(source, cursor)
         self.state.clear_bookmark(source)
 
@@ -194,15 +206,15 @@ class SyncEngine:
                     continue  # changed, but older than the source keeps
                 event = Delete(event.id)  # aged out since it was indexed
             if isinstance(event, Checkpoint):
-                self.pipeline.flush()
+                self.pipeline.flush(source)
                 self.state.set_cursor(source, event.cursor)
             elif isinstance(event, Reconcile):
-                self.pipeline.flush()  # items added since are in the state now
+                self.pipeline.flush(source)  # items added since are in the state now
                 for gone in self.state.item_ids(source) - event.ids:
                     self._change(source, Delete(gone), report)
             else:
                 self._change(source, event, report)
-        self.pipeline.flush()
+        self.pipeline.flush(source)
 
     def _estimate(self, source: str, connector: AnyConnector) -> int | None:
         """How many items a full sync will see: the connector's count, else last time's."""

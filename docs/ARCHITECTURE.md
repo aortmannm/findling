@@ -44,13 +44,16 @@ service no longer accepts (`CursorExpiredError`) leads to a full sync. Sources s
 (`ingest.parallel_sources`, default 3), so a long first sync doesn't hold up the
 others; embedding runs one batch at a time, and search queries never wait for it.
 
-Index writes are batched: the Meilisearch backend sends the chunks of many items
-in one request and cuts the surplus chunks of changed items in one delete, with
-at most a few tasks queued (`index.max_queued_tasks`), so a slow index slows the
-sync instead of piling up work. An item counts as indexed only after the index
-confirmed its batch (`Index.flush`), which happens before every bookmark and
-cursor is stored and every 500 items. A failed batch stops that sync with an
-error, and the next sync writes those items again.
+Index writes are batched per source: the Meilisearch backend sends the chunks of
+many items in one request and cuts the surplus chunks of changed items in one
+delete, with at most a few tasks queued (`index.max_queued_tasks`), so a slow
+index slows the sync instead of piling up work. One source's writes are never
+sent or waited for by another source's sync. A sync hands a batch to the index
+every 1,000 items (`Index.send`) and waits only for the batch before it, so the
+index applies one batch while the next is embedded. An item counts as indexed
+only after the index confirmed its batch; a bookmark is stored once everything
+before it is confirmed, a cursor only after every write is. A failed batch stops
+that sync with an error, and the next sync writes those items again.
 
 ## Upgrades: schema versions
 

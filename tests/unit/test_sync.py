@@ -195,7 +195,7 @@ def test_an_expired_cursor_leads_to_a_full_sync(setup: Setup) -> None:
 
 def test_a_failed_index_write_stops_the_sync_and_the_next_one_redoes_it(setup: Setup) -> None:
     engine, index, connector, state = setup
-    index.fail_flush = True
+    index.fail_next_send = True
     report = engine.sync("notes", connector)
     assert not report.ok
     assert state.cursor("notes") is None
@@ -211,7 +211,39 @@ def test_index_writes_are_confirmed_in_batches(setup: Setup) -> None:
         connector.put(f"n{n}", f"Notiz {n}")
     engine.flush_every = 4
     engine.sync("notes", connector)
-    assert index.flushes == 4  # after 4, 8 and 12 items, then at the end
+    assert index.calls == [
+        "send notes",  # after 4 items: nothing to wait for yet, embedding goes on
+        "send notes",  # after 8: the first batch is applied meanwhile
+        "wait notes",
+        "send notes",  # after 12
+        "wait notes",
+        "send notes",  # the end: wait for everything before storing the cursor
+        "wait notes",
+        "wait notes",
+    ]
+
+
+def test_a_bookmark_is_stored_only_once_the_writes_before_it_are_confirmed() -> None:
+    index, state = MemoryIndex(), StateStore(":memory:")
+    pipeline = Pipeline(index, CountingEmbedder(), state)
+    pipeline.prepare()
+    stored: list[str | None] = []
+
+    class Watching(BookmarkingConnector):
+        def _from(self, start: int) -> Iterator[Item | Checkpoint | Bookmark]:
+            for event in super()._from(start):
+                stored.append(state.bookmark("mail"))
+                yield event
+
+    connector = Watching()
+    for item_id in "abcde":
+        connector.put(item_id, f"Mail {item_id}")
+    engine = SyncEngine(pipeline, state, flush_every=2)
+    assert engine.sync("mail", connector).ok
+    # Read before each of: a, bookmark 1, b, bookmark 2, c, bookmark 3, d, bookmark 4.
+    # Items a-b are sent after b and confirmed once c-d are sent after d: only then
+    # are bookmarks 1 and 2 stored.
+    assert stored[:8] == [None, None, None, None, None, None, None, "2"]
 
 
 def test_a_full_sync_pauses_for_its_share_and_updates_never_do(setup: Setup) -> None:

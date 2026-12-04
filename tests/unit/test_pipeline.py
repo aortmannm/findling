@@ -169,7 +169,7 @@ def test_an_item_counts_as_indexed_only_once_the_index_confirmed_it(parts: Parts
 def test_a_failed_index_write_leaves_the_item_to_be_written_again(parts: Parts) -> None:
     pipeline, index, _, state = parts
     pipeline.upsert("notes", note())
-    index.fail_flush = True
+    index.fail_next_send = True
     with pytest.raises(RuntimeError):
         pipeline.flush()
     assert state.content_hash("notes", "7") is None
@@ -183,4 +183,14 @@ def test_a_removal_is_recorded_once_confirmed(parts: Parts) -> None:
     pipeline.delete("notes", "7")
     assert state.item_ids("notes") == {"7"}
     pipeline.flush()
+    assert state.item_ids("notes") == set()
+
+
+def test_confirming_one_source_leaves_the_others_writes_alone(parts: Parts) -> None:
+    pipeline, index, _, state = parts
+    pipeline.upsert("notes", note())
+    pipeline.upsert("mail", note())
+    pipeline.flush("mail")
+    assert index.calls == ["send mail", "wait mail"]
+    assert state.item_ids("mail") == {"7"}
     assert state.item_ids("notes") == set()

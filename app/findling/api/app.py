@@ -654,7 +654,7 @@ def create_app(
             )
         for item_id in runtime.state.item_ids(name):
             runtime.engine.pipeline.delete(name, item_id)
-        runtime.engine.pipeline.flush()
+        runtime.engine.pipeline.flush(name)
         runtime.state.set_cursor(name, None)
         runtime.state.clear_bookmark(name)
         runtime.reload_connectors()
