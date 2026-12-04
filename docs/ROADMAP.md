@@ -43,7 +43,7 @@
 - [x] Safe login for internet-facing instances: accounts, sessions, optional TOTP, scoped API tokens, brute-force backoff, CSRF, security headers
 - [x] Local connectors: a `connectors/` folder loaded at start and on reload, `findling connector new --local|test|reload`, per-source on/off, contained load errors
 - [x] First-start wizard: no login, password, or password + two-factor codes (Authy and other TOTP apps); the first visitor sets it up (a setup code from the log unless on a private network); later changes need an admin or a setup code
-- [ ] Re-enable CI once the Actions billing/minutes issue is fixed. Both steps are needed: restore the `push` and `pull_request` triggers in `.github/workflows/ci.yml`, and click "Enable workflow" under Actions → CI on GitHub (the workflow is also disabled there)
+- [ ] Re-enable CI once the Actions billing/minutes issue is fixed (free once the repo is public): the `push` and `pull_request` triggers are back in `.github/workflows/ci.yml`; still needed: "Enable workflow" under Actions → CI on GitHub (the workflow is disabled there)
 - [x] No homelab details in tracked files (privacy guard green)
 - [x] README screenshots from fake data
 - [x] CONTRIBUTING.md, SECURITY.md, CI (workflows written; GitHub Actions has not run them yet)
