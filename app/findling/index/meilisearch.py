@@ -29,6 +29,9 @@ class MeilisearchError(FindlingError):
     pass
 
 
+_JSON = {"Content-Type": "application/json"}
+
+
 def item_key(source: str, item_id: str) -> str:
     """A filter-safe key for one item (Meilisearch ids allow only ``[A-Za-z0-9_-]``)."""
     return hashlib.sha256(f"{source}\0{item_id}".encode()).hexdigest()[:40]
@@ -75,7 +78,10 @@ class MeilisearchIndex:
         )
         #: Writes not sent yet, tasks not confirmed yet, and the first write error
         #: since the last flush. Sources sync in parallel threads.
-        self._buffer: list[dict[str, Any]] = []
+        #: Documents are kept JSON-encoded: each is encoded once, and a batch is joined
+        #: from the parts instead of encoded in one go. One ``json.dumps`` of an 8 MB
+        #: batch holds the GIL for about 100 ms, which stalls every API request.
+        self._buffer: list[str] = []
         self._buffer_bytes = 0
         self._surplus: dict[int, list[str]] = {}  # chunk count -> items to cut there
         self._batched: set[str] = set()  # item keys in the buffer
@@ -148,9 +154,9 @@ class MeilisearchIndex:
                 self._send()
             self._batched.add(key)
             for c in chunks:
-                document = self._document(key, c)
+                document = json.dumps(self._document(key, c))
                 self._buffer.append(document)
-                self._buffer_bytes += len(json.dumps(document))
+                self._buffer_bytes += len(document)
             if existing:
                 self._surplus.setdefault(len(chunks), []).append(key)
             if (
@@ -179,15 +185,17 @@ class MeilisearchIndex:
         documents, surplus = self._buffer, self._surplus
         self._buffer, self._buffer_bytes, self._surplus, self._batched = [], 0, {}, set()
         if documents:
-            self._enqueue("POST", f"/indexes/{self._uid}/documents", documents)
+            body = f"[{','.join(documents)}]".encode()
+            self._enqueue("POST", f"/indexes/{self._uid}/documents", body)
         if surplus:
             where = " OR ".join(
                 f"(item_key IN {json.dumps(keys)} AND chunk_no >= {n})"
                 for n, keys in sorted(surplus.items())
             )
-            self._enqueue("POST", f"/indexes/{self._uid}/documents/delete", {"filter": where})
+            body = json.dumps({"filter": where}).encode()
+            self._enqueue("POST", f"/indexes/{self._uid}/documents/delete", body)
 
-    def _enqueue(self, method: str, path: str, body: Any) -> None:
+    def _enqueue(self, method: str, path: str, body: bytes) -> None:
         """Queue a write task; beyond ``max_queued_tasks``, wait for the oldest first.
 
         A failure is kept for ``flush`` to report, so one bad batch fails the whole
@@ -196,7 +204,7 @@ class MeilisearchIndex:
         if self._error is not None:
             return  # this set of writes is lost anyway; flush reports why
         try:
-            task = self._call(method, path, json=body)
+            task = self._call(method, path, content=body, headers=_JSON)
             self._queued.append(task["taskUid"])
             while len(self._queued) > self.config.max_queued_tasks:
                 self._wait({"taskUid": self._queued[0]})

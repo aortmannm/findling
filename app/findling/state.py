@@ -69,6 +69,15 @@ CREATE TABLE IF NOT EXISTS vectors (
 )
 """,
     ],
+    # 2: the offline copy's two queues by sequence. Without them, a bundle request
+    # reads past every item still waiting for a vector (and its up to 20 KB of text)
+    # while holding the state lock, which a large import fills with thousands.
+    [
+        "CREATE INDEX IF NOT EXISTS offline_published ON offline (seq)"
+        " WHERE doc IS NULL OR vector IS NOT NULL",
+        "CREATE INDEX IF NOT EXISTS offline_waiting ON offline (seq)"
+        " WHERE doc IS NOT NULL AND vector IS NULL",
+    ],
 ]
 
 _BATCH = 500  # stays below SQLite's limit on bound parameters

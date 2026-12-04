@@ -1,3 +1,5 @@
+import threading
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -56,6 +58,34 @@ def test_search_returns_hits_with_deep_links(client: TestClient, runtime: Runtim
     assert (hit["type_label"], hit["file_type"], hit["doc_type"]) == ("PDF", "PDF", None)
     assert hit["date"].startswith("2026-01-01"), "no date of its own: when it was updated"
     assert "embed;dur=" in response.headers["Server-Timing"]
+
+
+def test_search_does_not_wait_for_a_running_ingest_embedding(
+    client: TestClient, runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    connector = runtime.connectors["notes"]
+    assert isinstance(connector, ListConnector)
+    connector.put("a", "Federgabel Einstellungen.pdf")
+    runtime.engine.pipeline.prepare()
+    embedding, release = threading.Event(), threading.Event()
+    embed_documents = runtime.embedder.embed_documents
+
+    def slow_batch(texts: Sequence[str]) -> list[list[float]]:
+        embedding.set()
+        release.wait(timeout=10)
+        return embed_documents(texts)
+
+    monkeypatch.setattr(runtime.embedder, "embed_documents", slow_batch)
+    sync = threading.Thread(target=runtime.engine.sync, args=("notes", connector))
+    sync.start()
+    try:
+        assert embedding.wait(timeout=5)
+        response = client.get("/api/v1/search", params={"q": "federgabel"})
+        assert response.status_code == 200
+        assert sync.is_alive(), "answered while the ingest batch still ran"
+    finally:
+        release.set()
+        sync.join(timeout=5)
 
 
 def test_empty_query_returns_nothing_without_embedding(

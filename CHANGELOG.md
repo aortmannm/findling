@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Search and the web app stay responsive while a large sync runs.** Syncing
+  runs in the same Python process as the API, and its Python work held the GIL
+  long enough to add tens of milliseconds to every request, and over 100 ms
+  whenever a batch of index writes was encoded. Each document is now encoded
+  once when it is buffered and a batch is joined from the parts, and the
+  interpreter hands the GIL over every 1 ms instead of 5 ms while syncing runs
+  in the background. The offline copy's bundle and queue queries use new
+  indexes (state schema version 2), so a phone fetching updates no longer reads
+  past every item still waiting for its vector. Older versions refuse a state
+  database upgraded to version 2.
+
 - **A mailbox with big mail no longer runs Findling out of memory.** The IMAP
   connector fetched 50 whole messages in one request, so a few mails with large
   attachments took gigabytes at once (seen as an OOM crash loop on a 4 GB box).

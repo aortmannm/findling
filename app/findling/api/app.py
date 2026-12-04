@@ -3,6 +3,7 @@
 import hmac
 import json
 import logging
+import sys
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
@@ -282,6 +283,15 @@ def _line(data: dict[str, Any]) -> bytes:
     return (json.dumps(data, ensure_ascii=False) + "\n").encode()
 
 
+#: Syncing runs in this process. Its Python work (parsing mail, chunking, building
+#: index writes) holds the GIL, and a request thread waiting for the GIL gets it only
+#: after the switch interval, at each of the many points a request gives it up (every
+#: socket read, every hop between the event loop and the thread pool). Python's 5 ms
+#: default turned a 2 ms call into about 40 ms while a sync ran; 1 ms brings it to
+#: under 10 ms, at the cost of a few more thread switches for the sync.
+_SWITCH_INTERVAL_WHILE_SYNCING = 0.001
+
+
 def create_app(
     make_runtime: Callable[[], Runtime],
     *,
@@ -305,13 +315,16 @@ def create_app(
                 code,
             )
         scheduler = Scheduler(runtime) if background_sync else None
+        switch_interval = sys.getswitchinterval()
         if scheduler:
+            sys.setswitchinterval(_SWITCH_INTERVAL_WHILE_SYNCING)
             scheduler.start()
         try:
             yield
         finally:
             if scheduler:
                 scheduler.stop()
+                sys.setswitchinterval(switch_interval)
             runtime.close()
 
     app = FastAPI(
