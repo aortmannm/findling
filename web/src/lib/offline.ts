@@ -124,24 +124,58 @@ function decode(base64: string): Int8Array {
   return new Int8Array(bytes.buffer);
 }
 
+/**
+ * Bumped when a stored copy may be wrong in a way deltas can't repair, so every device
+ * fetches its copy anew once. 2: copies emptied by a user check that dropped the items
+ * but then applied only a delta (see `nextStep`).
+ */
+const COPY_VERSION = 2;
+
+/** What a sync answer means for the stored copy. */
+export type Step = "apply" | "replace" | "refetch";
+
+/**
+ * How to use `bundle`, the answer to a request that carried `sentEpoch`, for a copy
+ * stored for `storedUser`. The server sends everything (from seq 0) only when the epoch
+ * it got is not current; otherwise it sends a delta. A copy that has to be dropped
+ * because it belongs to someone else must then be fetched again from the start: a
+ * delta alone would leave it empty for good.
+ */
+export function nextStep(
+  sentEpoch: string | undefined,
+  storedUser: string | undefined,
+  bundle: Pick<Bundle, "epoch" | "user">,
+): Step {
+  const full = sentEpoch !== bundle.epoch;
+  if (storedUser !== bundle.user) return full ? "replace" : "refetch";
+  return full ? "replace" : "apply";
+}
+
 /** Fetch what changed since the last sync. Returns the number of items now stored. */
 export async function sync(): Promise<number> {
   const d = await database();
-  let epoch = (await d.get("meta", "epoch")) as string | undefined;
-  let seq = ((await d.get("meta", "seq")) as number | undefined) ?? 0;
+  const current = (await d.get("meta", "copy")) === COPY_VERSION;
+  let epoch = current ? ((await d.get("meta", "epoch")) as string | undefined) : undefined;
+  let seq = current ? (((await d.get("meta", "seq")) as number | undefined) ?? 0) : 0;
   for (;;) {
     const params = new URLSearchParams({ since: String(seq) });
     if (epoch) params.set("epoch", epoch);
     const response = await apiFetch(`/api/v1/offline/bundle?${params}`);
     if (!response.ok) throw new Error(`offline sync failed: ${response.status}`);
     const bundle = (await response.json()) as Bundle;
+    const step = nextStep(epoch, (await d.get("meta", "user")) as string | undefined, bundle);
+    if (step === "refetch") {
+      // Another account's copy: ask for this one's from the start before dropping it.
+      epoch = undefined;
+      seq = 0;
+      continue;
+    }
     if ((await d.get("meta", "user")) !== bundle.user) {
       // Another account signed in on this device: nothing of the last one may stay.
       await d.clear("pins");
       await d.put("meta", bundle.user, "user");
-      epoch = undefined;
     }
-    if (bundle.epoch !== epoch) {
+    if (step === "replace") {
       await d.clear("items");
       byKey.clear();
       if (index) index = newIndex();
@@ -172,8 +206,9 @@ export async function sync(): Promise<number> {
       await tx.objectStore("items").put(item);
     }
     seq = bundle.seq;
-    await tx.objectStore("meta").put(epoch, "epoch");
+    await tx.objectStore("meta").put(bundle.epoch, "epoch");
     await tx.objectStore("meta").put(seq, "seq");
+    await tx.objectStore("meta").put(COPY_VERSION, "copy");
     await tx.objectStore("meta").put(new Date().toISOString(), "synced");
     await tx.done;
     if (!bundle.more) return d.count("items");

@@ -130,6 +130,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A phone whose offline copy was made by an app version before private sources could
+  stay empty for good ("Nothing to keep offline yet") while the browser showed the
+  copy: the app dropped the old copy and then applied only the server's delta. It now
+  fetches the copy anew in that case, and every device refetches its copy once after
+  the update.
 - The source chips and the time chip line up again on desktop: the row no longer
   shows a scrollbar under the chips (the wheel and the edge fade still scroll and
   hint), and both use one chip height. The result count reads "40 of 45" again
