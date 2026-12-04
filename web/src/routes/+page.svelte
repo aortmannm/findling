@@ -424,6 +424,23 @@ const askable = $derived(app.canAsk && !usingOffline);
   .filters :global(.pill) {
     scroll-snap-align: start;
   }
+  /* Mouse and trackpad: the wheel scrolls the row (see scrollFade), and a thin
+     scrollbar shows that it can. Snapping would fight each wheel step. */
+  @media (hover: hover) and (pointer: fine) {
+    .filters {
+      scroll-snap-type: none;
+      scrollbar-width: thin;
+      scrollbar-color: var(--line) transparent;
+    }
+    .filters::-webkit-scrollbar {
+      display: block;
+      height: 4px;
+    }
+    .filters::-webkit-scrollbar-thumb {
+      background: var(--line);
+      border-radius: var(--r-pill);
+    }
+  }
   .filters:global([data-fade-end]) {
     mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
   }

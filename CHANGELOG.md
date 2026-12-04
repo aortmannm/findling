@@ -15,6 +15,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The source filter row on the search page scrolls with a mouse wheel and
+  shows a thin scrollbar on desktop; before, pills that didn't fit could not
+  be reached without a touch screen or trackpad.
 - **The app starts without stalling.** Opening it with a large offline copy
   (for example during a mail import) blocked the page for one to three seconds
   while the copy's search index was built; the index is now built only when an
