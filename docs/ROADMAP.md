@@ -25,7 +25,7 @@
 - [x] Per-source visibility: owner plus private / shared with users / everyone, enforced in search, Ask, the offline copy and originals
 - [x] Sharing on the Sources page; users add their own sources (connector types without a free URL, e.g. Gmail), sign-ins per user
 - [ ] `dawarich`, `bambuddy` (need access to the real service or its API docs first)
-- Deferred, not planned for v1: `keep` (Google Keep has no official API; the unofficial one needs a Google master token)
+- Not planned: Google Keep (no official API outside Google Workspace)
 - [x] Setup page with discovery and token test
 - [x] Nightly reconcile for deletions (a daily full sync per source removes what is gone)
 - [x] Relevance: hide weak semantic matches (keyword hits stay; meaning-only hits need a similarity floor and are capped; see BENCHMARKS.md)

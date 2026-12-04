@@ -57,7 +57,6 @@ service it lives in. Searching for "fork settings" finds your note
 | Mail (IMAP) | Any IMAP server's mail with attachments; links into Roundcube, SOGo and other webmail ([setup](docs/connectors/imap.md)) | ready |
 | Dawarich | Visits and places | planned |
 | Bambuddy | Print archive, 3D models | planned |
-| Google Keep | Notes and lists | deferred, not in v1 |
 
 Your own connector for a service only you run goes into the `connectors/` folder
 and is loaded without a rebuild: [write one in 10 minutes](docs/LOCAL_CONNECTORS.md).

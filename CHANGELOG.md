@@ -319,6 +319,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Removed
 
+- **Google Keep** is no longer listed as a planned connector: it has no
+  official API outside Google Workspace.
 - The shared `FINDLING_ACCESS_TOKEN` from development builds: sign in with an account and
   use per-user API tokens instead (see SECURITY.md).
 

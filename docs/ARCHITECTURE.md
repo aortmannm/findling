@@ -217,7 +217,7 @@ package can add one without changing Findling itself.
 
 | Interface | Built-in | Possible later |
 |---|---|---|
-| Connector | Paperless, Nextcloud, Keep, … | Any service with an API |
+| Connector | Paperless, Nextcloud, Gmail, … | Any service with an API |
 | Extractor | PDF, Office, text, Markdown | EPUB, email (`.eml`), audio transcripts |
 | Embedder | Built-in ONNX (CPU, optional CUDA), Ollama, OpenAI-compatible | Other runtimes |
 | Index | Meilisearch | Typesense, SQLite + sqlite-vec for tiny setups |

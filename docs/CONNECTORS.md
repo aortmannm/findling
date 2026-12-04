@@ -190,7 +190,6 @@ working for a deprecation period, with a warning; change them to `findling`.
 |---|---|---|---|
 | `paperless` ✅ | REST `/api/documents/` (OCR text in `content`) | Workflow webhook action on add/update; poll `modified__gt` as fallback | Read-only user with view permissions. [Setup](connectors/paperless.md) |
 | `nextcloud` ✅ | WebDAV `PROPFIND` for files (Notes, Deck, CalDAV/CardDAV later) | Poll the root folder's ETag; only changed folders are re-listed | App password of a read-only user; skip media (photos belong to Immich). [Setup](connectors/nextcloud.md) |
-| `keep` (deferred, not in v1) | `gkeepapi` (unofficial) or Google Takeout import | Poll every few minutes | No official API; the unofficial client needs a Google master token, and Takeout has no stable ids or deep links |
 | `mealie` ✅ | REST `/api/recipes` | Poll the list, fetch changed recipes | API token. [Setup](connectors/mealie.md) |
 | `homeassistant` ✅ | REST: states, automation config, template (areas), `todo.get_items` | Poll every 5 min, diff of config only (states ignored) | Long-lived token; indexes config, not state history. [Setup](connectors/homeassistant.md) |
 | `immich` ✅ | REST: albums (own and shared), people | Poll, diff | API key; photo content search stays with Immich's smart search. [Setup](connectors/immich.md) |
