@@ -18,9 +18,14 @@ spike, not by guessing.
 
 1. The browser sends the query after a short debounce (~120 ms).
 2. The API embeds the query (one call, 20–50 ms on a GPU, ~100 ms on a CPU) and
-   runs one hybrid Meilisearch query (<20 ms).
+   sends one Meilisearch request (<30 ms) with two queries: the hybrid query for
+   the hits, and a keyword-only count of the matching items per source.
 3. Results come back with title, snippet with highlights, source, date and the
-   deep link.
+   deep link, 20 at a time, with the per-source totals for the filter chips.
+   "Load more" asks for the next page (`offset`). Hits found only by meaning
+   are capped and filtered after ranking, so each page is cut from the ranked
+   list from the top; the totals add them once seen and say so while more could
+   follow (`total_is_lower_bound`, shown as "250+").
 
 No LLM is involved. `/api/v1/ask` is a separate button and may take seconds: it
 takes the best hybrid hits plus the best keyword-only hits (a question is mostly

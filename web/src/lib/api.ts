@@ -28,6 +28,13 @@ export interface SearchResult {
   query: string;
   took_ms: number;
   hits: Hit[];
+  /** Another page follows (absent offline and from older servers). */
+  has_more?: boolean;
+  /** Matching items per source over all pages; absent if not counted. */
+  totals?: Record<string, number> | null;
+  total?: number | null;
+  /** The totals are "at least": more hits found by meaning may follow. */
+  total_is_lower_bound?: boolean;
 }
 
 /** The server answered, but not with results. */
@@ -42,10 +49,11 @@ export class ServerError extends Error {
 
 export async function search(
   query: string,
-  options: { sources?: string[]; signal?: AbortSignal } = {},
+  options: { sources?: string[]; offset?: number; signal?: AbortSignal } = {},
 ): Promise<SearchResult> {
   const params = new URLSearchParams({ q: query });
   for (const source of options.sources ?? []) params.append("source", source);
+  if (options.offset) params.set("offset", String(options.offset));
   const response = await apiFetch(`/api/v1/search?${params}`, { signal: options.signal });
   if (!response.ok) throw new ServerError(response.status);
   return (await response.json()) as SearchResult;

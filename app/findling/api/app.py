@@ -34,6 +34,8 @@ from findling.sdk.connector import WebhooksNotSupportedError
 from findling.sync import Progress, SyncReport
 
 log = logging.getLogger("findling.api")
+#: The deepest page a search reaches; the index returns at most 1,000 hits.
+MAX_OFFSET = 900
 
 
 class HealthOut(BaseModel):
@@ -138,6 +140,19 @@ class SearchOut(BaseModel):
     query: str
     took_ms: float
     hits: list[HitOut]
+    offset: int = Field(0, description="Where this page starts in the ranked list.")
+    has_more: bool = Field(False, description="Another page follows at offset + len(hits).")
+    totals: dict[str, int] | None = Field(
+        None,
+        description="Matching items per source over all pages, for the queried sources; "
+        "null if the index can't count them.",
+    )
+    total: int | None = Field(None, description="The sum of `totals`.")
+    total_is_lower_bound: bool = Field(
+        False,
+        description="The totals are lower bounds: more hits found only by meaning may "
+        "follow further down the list.",
+    )
 
 
 class OAuthInfoOut(BaseModel):
@@ -410,6 +425,7 @@ def create_app(
         response: Response,
         q: Annotated[str, Query(max_length=500)] = "",
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
         source: Annotated[list[str] | None, Query()] = None,
         semantic_ratio: Annotated[float, Query(ge=0, le=1)] = 0.5,
     ) -> SearchOut:
@@ -418,15 +434,16 @@ def create_app(
         started = time.perf_counter()
         text = q.strip()
         if not text:
-            return SearchOut(query=q, took_ms=0.0, hits=[])
+            return SearchOut(query=q, took_ms=0.0, hits=[], offset=offset, totals={}, total=0)
         vector = runtime.embedder.embed_query(text) if semantic_ratio > 0 else None
         embedded = time.perf_counter()
         try:
-            hits = runtime.index.search(
+            found = runtime.index.search(
                 SearchQuery(
                     text=text,
                     vector=vector,
                     limit=limit,
+                    offset=offset,
                     sources=tuple(source or ()),
                     semantic_ratio=semantic_ratio,
                     min_similarity=runtime.settings.search.min_similarity,
@@ -447,8 +464,13 @@ def create_app(
             took_ms=round((done - started) * 1000, 1),
             hits=[
                 _hit(h, runtime.public_link(h.source, h.url), runtime.app_link(h.source, h.url))
-                for h in hits
+                for h in found.hits
             ],
+            offset=offset,
+            has_more=found.has_more,
+            totals=None if found.totals is None else dict(found.totals),
+            total=None if found.totals is None else sum(found.totals.values()),
+            total_is_lower_bound=found.totals_are_lower_bounds,
         )
 
     @app.post("/api/v1/hooks/{source}")
@@ -514,7 +536,7 @@ def create_app(
         keyword = runtime.index.search(
             SearchQuery(text=question, limit=2, sources=scope, semantic_ratio=0.0)
         )
-        hits = list({(h.source, h.item_id): h for h in (*keyword, *hybrid)}.values())
+        hits = list({(h.source, h.item_id): h for h in (*keyword.hits, *hybrid.hits)}.values())
         hits = hits[: body.passages]
         passages = [
             Passage(number=n, title=h.title, source=h.source, text=h.text or h.snippet)

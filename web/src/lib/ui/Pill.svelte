@@ -11,7 +11,8 @@ let {
   active?: boolean;
   /** CSS colour of the dot before the label. */
   color?: string;
-  count?: number;
+  /** A number, or a label such as "20+". */
+  count?: number | string;
   onclick?: () => void;
   children: Snippet;
 } = $props();

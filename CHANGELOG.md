@@ -6,7 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Search results beyond the first 20.** `/api/v1/search` takes an `offset`
+  and returns `has_more`, plus `totals` (matching items per source over all
+  pages), `total` and `total_is_lower_bound`. The source filters show the real
+  counts ("250", or "250+" while hits found only by meaning may still follow)
+  instead of the hits of the first page, and "Load more" fetches the next page
+  for the active filter.
+
 ### Changed
+
+- **Index plugins: `Index.search()` returns `SearchResults`** (the page of hits,
+  per-source totals, whether they are lower bounds, whether more follow)
+  instead of a list of hits, and `SearchQuery` has an `offset`. Migration for a
+  backend: return `SearchResults(hits=...)`, slicing at `offset`; totals are
+  optional.
 
 - **Index plugins: `Index.flush()` is replaced by `Index.send(source)`.** It
   sends one source's buffered writes and returns a function that waits for

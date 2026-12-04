@@ -39,6 +39,8 @@ class SearchQuery:
     text: str
     vector: Sequence[float] | None = None
     limit: int = 20
+    #: Skip this many hits (of the list as ranked), for "load more".
+    offset: int = 0
     sources: Sequence[str] = ()
     semantic_ratio: float = 0.5
     #: Hits found only by meaning (no keyword matched) must reach this similarity,
@@ -63,6 +65,20 @@ class SearchHit:
     keyword_match: bool = True  # False: found only by meaning
     extra: Mapping[str, Scalar] = field(default_factory=dict)
     date: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SearchResults:
+    """One page of hits, and how many items match in all."""
+
+    hits: list[SearchHit]
+    #: Matching items per source over all pages, if the backend can count them.
+    totals: Mapping[str, int] | None = None
+    #: The totals may still grow: a hit found only by meaning can lie beyond the
+    #: hits looked at so far.
+    totals_are_lower_bounds: bool = False
+    #: Another page follows.
+    has_more: bool = False
 
 
 class Index(Protocol):
@@ -92,7 +108,8 @@ class Index(Protocol):
         lets the next batch be embedded meanwhile.
         """
 
-    def search(self, query: SearchQuery) -> list[SearchHit]: ...
+    def search(self, query: SearchQuery) -> SearchResults:
+        """The page of hits at ``query.offset``, best first, one hit per item."""
 
     def health(self) -> Health: ...
 

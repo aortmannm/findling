@@ -55,7 +55,7 @@ def main() -> None:
 
     def hits(text: str) -> list[Any]:
         query = SearchQuery(text=text, vector=embedder.embed_query(text), limit=20)
-        return index.search(query)  # no cutoff: the rules below are applied here
+        return index.search(query).hits  # no cutoff: the rules below are applied here
 
     answerable = [(q.expected, hits(q.text)) for q in QUERIES]
     unanswerable = [hits(q) for q in NO_ANSWER]

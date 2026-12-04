@@ -18,11 +18,13 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from findling.errors import FindlingError
 from findling.health import Health
-from findling.index.base import IndexChunk, SearchHit, SearchQuery
+from findling.index.base import IndexChunk, SearchHit, SearchQuery, SearchResults
 
 EMBEDDER = "default"
 DEFAULT_INDEX = "findling"
 LEGACY_INDEX = "recallo"  # the default before the rename; kept so no re-index is needed
+#: Meilisearch returns at most this many hits of one search (its ``maxTotalHits``).
+MAX_HITS = 1000
 
 log = logging.getLogger("findling.index.meilisearch")
 
@@ -272,10 +274,16 @@ class MeilisearchIndex:
 
     # -- reads ---------------------------------------------------------------------------
 
-    def search(self, query: SearchQuery) -> list[SearchHit]:
+    def search(self, query: SearchQuery) -> SearchResults:
+        # Hits found only by meaning are filtered here, after ranking, and at most
+        # ``max_semantic`` of them count over the whole list. So every page is cut
+        # from the list as ranked from the top, plus one hit that tells whether
+        # another page follows.
+        end = query.offset + query.limit
+        window = min(end + 1, MAX_HITS)
         body: dict[str, Any] = {
             "q": query.text,
-            "limit": query.limit,
+            "limit": window,
             "attributesToRetrieve": [
                 "source",
                 "item_id",
@@ -298,20 +306,39 @@ class MeilisearchIndex:
             # Kaltmiete" keeps "Kaltmiete"); the default drops the last word first.
             "matchingStrategy": "frequency",
         }
+        if query.sources:
+            body["filter"] = f"source IN {json.dumps(list(query.sources))}"
+        # Keyword matches per source, per item, by a second query in the same
+        # request: a hybrid query's facets count its meaning candidates too, and
+        # only exhaustive paging (``page``) counts per item (distinct) exactly.
+        count = {
+            "indexUid": self._uid,
+            "q": query.text,
+            "page": 1,
+            "hitsPerPage": 0,
+            "matchingStrategy": "frequency",
+            "facets": ["source"],
+            **({"filter": body["filter"]} if "filter" in body else {}),
+        }
+        pure_semantic = query.vector is not None and query.semantic_ratio >= 1
         if query.vector is not None:
             body["vector"] = list(query.vector)
             body["hybrid"] = {"embedder": EMBEDDER, "semanticRatio": query.semantic_ratio}
-        if query.sources:
-            body["filter"] = f"source IN {json.dumps(list(query.sources))}"
-        result = self._call("POST", f"/indexes/{self._uid}/search", json=body)
+        result, counted = self._call(
+            "POST", "/multi-search", json={"queries": [{"indexUid": self._uid, **body}, count]}
+        )["results"]
         hits: list[SearchHit] = []
         semantic = 0
+        # Meaning-only hits come in falling similarity, so once one is cut, none
+        # after it can count either.
+        semantic_settled = query.vector is None or len(result["hits"]) < window
         for h in result["hits"]:
             details = h.get("_rankingScoreDetails", {})
             keyword = "vectorSort" not in details
             if not keyword:
                 similarity = details["vectorSort"].get("similarity", 0.0)
                 if similarity < query.min_similarity or semantic >= query.max_semantic:
+                    semantic_settled = True
                     continue
                 semantic += 1
             hits.append(
@@ -330,7 +357,20 @@ class MeilisearchIndex:
                     date=datetime.fromtimestamp(h["date"], UTC) if h.get("date") else None,
                 )
             )
-        return hits
+        semantic_settled = semantic_settled or semantic >= query.max_semantic
+        if pure_semantic:  # every item matches by meaning; facets would count them all
+            return SearchResults(hits=hits[query.offset : end], has_more=len(hits) > end)
+        totals = dict(counted.get("facetDistribution", {}).get("source", {}))
+        for hit in hits:
+            if not hit.keyword_match:
+                totals[hit.source] = totals.get(hit.source, 0) + 1
+        found = sum(totals.values())
+        return SearchResults(
+            hits=hits[query.offset : end],
+            totals=totals,
+            totals_are_lower_bounds=not semantic_settled,
+            has_more=min(found, MAX_HITS) > end,
+        )
 
     def health(self) -> Health:
         try:

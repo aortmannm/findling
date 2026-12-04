@@ -1,5 +1,5 @@
 <script lang="ts">
-import { onMount } from "svelte";
+import { onMount, untrack } from "svelte";
 import { type Hit, highlight, type SearchResult, search } from "#lib/api.ts";
 import { app } from "#lib/app.svelte.ts";
 import { type Cited, ask, parts } from "#lib/ask.ts";
@@ -7,6 +7,15 @@ import { displayType } from "#lib/displayType.ts";
 import { formatDate } from "#lib/format.ts";
 import { offlineCopy } from "#lib/offlineCopy.svelte.ts";
 import { currentPlatform, linkAttributes, openItem } from "#lib/openLink.ts";
+import {
+  append,
+  countLabel,
+  type Paged,
+  shouldLoadMore,
+  tallyOf,
+  updateTally,
+  view,
+} from "#lib/paging.ts";
 import { SERVER_TIMEOUT_MS, type Sources, searchAnywhere } from "#lib/searchFlow.ts";
 import Badge from "#lib/ui/Badge.svelte";
 import Button from "#lib/ui/Button.svelte";
@@ -30,6 +39,15 @@ let only = $state<string | null>(null);
 let usingOffline = $state(false);
 let loading = $state(false);
 let slow = $state(false);
+/** Pages loaded beyond the first, per filter ("" = all sources). */
+let loaded = $state(new Map<string, Paged>());
+let tally = $state(tallyOf({ query: "", took_ms: 0, hits: [] }));
+let loadingMore = $state(false);
+/** The last further page failed; the "Load more" button offers a retry. */
+let moreFailed = $state(false);
+/** The end of the list is within reach of the screen. */
+let endNearView = $state(false);
+let moreRequest: AbortController | undefined;
 
 let answer = $state<{ text: string; sources: Cited[]; busy: boolean } | null>(null);
 let asking: AbortController | undefined;
@@ -71,14 +89,79 @@ const searchSources: Sources = {
   timeoutMs: SERVER_TIMEOUT_MS,
 };
 
-const hits = $derived(result?.hits.filter((h) => only === null || h.source === only) ?? []);
-const counts = $derived.by(() => {
-  const by = new Map<string, number>();
-  for (const hit of result?.hits ?? []) by.set(hit.source, (by.get(hit.source) ?? 0) + 1);
-  return by;
-});
+const shown = $derived(result ? view(result, loaded, tally, only) : null);
+const hits = $derived(shown?.hits ?? []);
+/** Matches of the current filter, as far as known. */
+const matching = $derived(only === null ? tally.total : (tally.bySource.get(only) ?? 0));
 /** Known sources first, then any that only appear in results (e.g. offline). */
-const sources = $derived([...new Set([...app.sources, ...counts.keys()])]);
+const sources = $derived([...new Set([...app.sources, ...tally.bySource.keys()])]);
+
+/** Stop a further page on its way: a new search or another filter replaces it. */
+function cancelMore(): void {
+  moreRequest?.abort();
+  moreRequest = undefined;
+  loadingMore = false;
+  moreFailed = false;
+}
+
+/** Fetch the next page of the current filter and append it. */
+async function loadMore(): Promise<void> {
+  if (!result || !shown?.hasMore || loadingMore) return;
+  const first = result;
+  const source = only;
+  const list = shown;
+  const request = new AbortController();
+  moreRequest = request;
+  loadingMore = true;
+  moreFailed = false;
+  try {
+    const next = await search(first.query.trim(), {
+      sources: source === null ? [] : [source],
+      offset: list.next,
+      signal: request.signal,
+    });
+    if (request.signal.aborted) return;
+    loaded = new Map(loaded).set(source ?? "", append(list, next));
+    tally = updateTally(tally, next, source);
+  } catch {
+    if (!request.signal.aborted) moreFailed = true;
+  } finally {
+    if (moreRequest === request) {
+      moreRequest = undefined;
+      loadingMore = false;
+    }
+  }
+}
+
+// Infinite scroll: load the next page once the end of the list nears the screen,
+// and again while it stays there (a short page doesn't fill the screen).
+$effect(() => {
+  const end = { nearView: endNearView, hasMore: shown?.hasMore ?? false, failed: moreFailed };
+  if (shouldLoadMore({ ...end, busy: loadingMore || loading })) untrack(() => void loadMore());
+});
+
+// Another filter: a page still on its way for the old one is no longer wanted.
+$effect(() => {
+  void only;
+  cancelMore();
+});
+
+/** Reports whether `node` is within 600px of the screen. */
+function nearView(node: HTMLElement): { destroy: () => void } {
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      endNearView = entry?.isIntersecting ?? false;
+    },
+    { rootMargin: "600px 0px" },
+  );
+  observer.observe(node);
+  return {
+    destroy: () => {
+      observer.disconnect();
+      endNearView = false;
+    },
+  };
+}
 
 function settle(): void {
   loading = false;
@@ -91,6 +174,7 @@ function run(text: string): void {
   answer = null;
   clearTimeout(timer);
   inflight?.abort();
+  cancelMore();
   if (!text.trim()) {
     result = null;
     error = "";
@@ -109,6 +193,8 @@ function run(text: string): void {
       await offlineCopy.counted(); // the copy is known before deciding where to search
       const answer = await searchAnywhere(text, searchSources, signal);
       result = answer.result;
+      loaded = new Map();
+      tally = tallyOf(answer.result);
       usingOffline = answer.mode === "offline";
       error = "";
     } catch (e) {
@@ -213,14 +299,20 @@ const askable = $derived(app.canAsk && !usingOffline);
 
     <div class="filters" role="group" aria-label="Filter by source" bind:this={filterRow} use:scrollFade>
       {#if sources.length > 0}
-        <Pill active={only === null} count={result ? result.hits.length : undefined} onclick={() => (only = null)}>
+        <Pill
+          active={only === null}
+          count={result ? countLabel(tally.total, tally.lowerBound) : undefined}
+          onclick={() => (only = null)}
+        >
           All
         </Pill>
         {#each sources as source (source)}
           <Pill
             active={only === source}
             color={sourceColor(source, app.sources)}
-            count={result ? (counts.get(source) ?? 0) : undefined}
+            count={result
+              ? countLabel(tally.bySource.get(source) ?? 0, tally.lowerBound)
+              : undefined}
             onclick={() => (only = only === source ? null : source)}
           >
             {app.label(source)}
@@ -238,8 +330,11 @@ const askable = $derived(app.canAsk && !usingOffline);
       {:else if result && hits.length === 0}
         Nothing found for “{result.query}”
       {:else if result}
-        {hits.length}
-        {hits.length === 1 ? "result" : "results"} · {Math.round(result.took_ms)} ms
+        {#if hits.length < matching}{hits.length} of {/if}{countLabel(
+          Math.max(matching, hits.length),
+          tally.lowerBound,
+        )}
+        {Math.max(matching, hits.length) === 1 ? "result" : "results"} · {Math.round(result.took_ms)} ms
       {/if}
     </p>
   </div>
@@ -322,6 +417,16 @@ const askable = $derived(app.canAsk && !usingOffline);
           </li>
         {/each}
       </ul>
+      {#if shown?.hasMore && !loading}
+        <div class="more" use:nearView>
+          {#if moreFailed}
+            <span class="bad">Could not load more results.</span>
+            <Button variant="quiet" onclick={loadMore}>Load more</Button>
+          {:else if loadingMore}
+            <span class="muted">Loading more…</span>
+          {/if}
+        </div>
+      {/if}
     {/if}
   </section>
 </div>
@@ -475,6 +580,16 @@ const askable = $derived(app.canAsk && !usingOffline);
     padding: 0;
     transition: opacity var(--ease);
   }
+  .more {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-3);
+    min-height: 48px;
+    padding: var(--sp-4) 0;
+    font-size: var(--t-sm);
+  }
+
   .stale {
     opacity: 0.55;
   }

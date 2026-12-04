@@ -60,6 +60,28 @@ def test_search_returns_hits_with_deep_links(client: TestClient, runtime: Runtim
     assert "embed;dur=" in response.headers["Server-Timing"]
 
 
+def test_search_pages_through_every_match_with_totals(client: TestClient, runtime: Runtime) -> None:
+    connector = runtime.connectors["notes"]
+    assert isinstance(connector, ListConnector)
+    for n in range(25):
+        connector.put(f"z{n}", f"Zelt {n}")
+    runtime.engine.pipeline.prepare()
+    runtime.engine.sync("notes", connector)
+    first = client.get("/api/v1/search", params={"q": "zelt"}).json()
+    assert (len(first["hits"]), first["has_more"]) == (20, True)
+    assert (first["totals"], first["total"], first["total_is_lower_bound"]) == (
+        {"notes": 25},
+        25,
+        False,
+    )
+    rest = client.get("/api/v1/search", params={"q": "zelt", "offset": 20}).json()
+    assert (len(rest["hits"]), rest["has_more"], rest["offset"]) == (5, False, 20)
+    ids = {h["id"] for h in (*first["hits"], *rest["hits"])}
+    assert len(ids) == 25
+    too_deep = client.get("/api/v1/search", params={"q": "zelt", "offset": 5000})
+    assert too_deep.status_code == 422
+
+
 def test_search_does_not_wait_for_a_running_ingest_embedding(
     client: TestClient, runtime: Runtime, monkeypatch: pytest.MonkeyPatch
 ) -> None:

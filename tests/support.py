@@ -1,11 +1,12 @@
 """Test doubles for the core: an index, an embedder and a connector, all in memory."""
 
 import hashlib
+from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime
 
 from findling.health import Health
-from findling.index.base import IndexChunk, SearchHit, SearchQuery
+from findling.index.base import IndexChunk, SearchHit, SearchQuery, SearchResults
 from findling.sdk import Bookmark, Checkpoint, Connector, ConnectorConfig, Delete, Item, Reconcile
 
 
@@ -47,9 +48,9 @@ class MemoryIndex:
 
         return wait
 
-    def search(self, query: SearchQuery) -> list[SearchHit]:
+    def search(self, query: SearchQuery) -> SearchResults:
         q = query.text.lower()
-        return [
+        found = [
             SearchHit(
                 c.source,
                 c.item_id,
@@ -66,7 +67,14 @@ class MemoryIndex:
             for chunks in self.items.values()
             for c in chunks[:1]
             if q in (c.title + " " + c.text).lower()
+            and (not query.sources or c.source in query.sources)
         ]
+        end = query.offset + query.limit
+        return SearchResults(
+            hits=found[query.offset : end],
+            totals=dict(Counter(h.source for h in found)),
+            has_more=len(found) > end,
+        )
 
     def health(self) -> Health:
         return Health.healthy()
