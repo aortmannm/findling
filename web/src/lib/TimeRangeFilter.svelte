@@ -150,7 +150,7 @@ $effect(() => {
   .chip {
     display: inline-flex;
     align-items: center;
-    height: 30px;
+    height: var(--chip-h);
     border: 1px solid var(--line);
     border-radius: var(--r-pill);
     background: var(--surface);
@@ -224,7 +224,7 @@ $effect(() => {
     margin-bottom: var(--sp-4);
   }
   .option {
-    height: 30px;
+    height: var(--chip-h);
     padding: 0 var(--sp-3);
     border: 1px solid var(--line);
     border-radius: var(--r-pill);

@@ -53,6 +53,8 @@
   --r: 12px;
   --r-sm: 8px;
   --r-pill: 999px;
+  /* Filter chips and the time chip share one height, so a row of them lines up. */
+  --chip-h: 30px;
   --shadow-pop: 0 6px 24px rgb(22 29 35 / 0.12), 0 1px 3px rgb(22 29 35 / 0.08);
 
   --sidebar: 220px;

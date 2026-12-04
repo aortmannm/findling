@@ -19,6 +19,7 @@ import {
   view,
 } from "#lib/paging.ts";
 import { SERVER_TIMEOUT_MS, type Sources, searchAnywhere } from "#lib/searchFlow.ts";
+import BackToTop from "#lib/BackToTop.svelte";
 import ResultsFooter from "#lib/ResultsFooter.svelte";
 import TimeRangeFilter from "#lib/TimeRangeFilter.svelte";
 import {
@@ -423,7 +424,7 @@ const askable = $derived(app.canAsk && !usingOffline);
       {:else if result && hits.length === 0}
         {#if result.query.trim()}Nothing found for “{result.query}”{:else}Nothing in this time range{/if}
       {:else if result}
-        {#if hits.length < matching}{hits.length} of {/if}{countLabel(
+        {#if hits.length < matching}{hits.length}{" of "}{/if}{countLabel(
           Math.max(matching, hits.length),
           tally.lowerBound,
         )}
@@ -532,6 +533,7 @@ const askable = $derived(app.canAsk && !usingOffline);
       </div>
     {/if}
   </section>
+  <BackToTop focusTarget={input} />
 </div>
 
 <style>
@@ -628,7 +630,7 @@ const askable = $derived(app.canAsk && !usingOffline);
     --fade: 28px;
     display: flex;
     gap: var(--sp-2);
-    min-height: 30px;
+    min-height: var(--chip-h);
     overflow-x: auto;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
@@ -645,21 +647,12 @@ const askable = $derived(app.canAsk && !usingOffline);
   .filters :global(.pill) {
     scroll-snap-align: start;
   }
-  /* Mouse and trackpad: the wheel scrolls the row (see scrollFade), and a thin
-     scrollbar shows that it can. Snapping would fight each wheel step. */
+  /* Mouse and trackpad: the wheel scrolls the row (see scrollFade) and the edge
+     fade shows there is more; no scrollbar, which would push the chips up out of
+     line with the time chip. Snapping would fight each wheel step. */
   @media (hover: hover) and (pointer: fine) {
     .filters {
       scroll-snap-type: none;
-      scrollbar-width: thin;
-      scrollbar-color: var(--line) transparent;
-    }
-    .filters::-webkit-scrollbar {
-      display: block;
-      height: 4px;
-    }
-    .filters::-webkit-scrollbar-thumb {
-      background: var(--line);
-      border-radius: var(--r-pill);
     }
   }
   .filters:global([data-fade-end]) {

@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Back to top.** Once the results are scrolled more than a screen down, a round
+  button at the bottom right (above the phone tab bar) scrolls back up, smoothly
+  unless reduced motion is set, and puts the cursor in the search box.
 - **End of the result list.** Under the results the web app now says what is
   happening: a spinner with "Loading more…" while the next page comes, "That's
   all · N results" (noting the offline copy when it answered) at the end, and
@@ -102,6 +105,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The source chips and the time chip line up again on desktop: the row no longer
+  shows a scrollbar under the chips (the wheel and the edge fade still scroll and
+  hint), and both use one chip height. The result count reads "40 of 45" again
+  instead of "40 of45".
 - **Endless requests at the end of the result list.** A search such as a
   domain name made the web app ask for the same page again and again: the
   hybrid ranking left out keyword matches that the counts included, and hits

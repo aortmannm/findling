@@ -30,7 +30,7 @@ let {
     align-items: center;
     gap: 6px;
     flex: none;
-    height: 30px;
+    height: var(--chip-h);
     padding: 0 var(--sp-3);
     border: 1px solid var(--line);
     border-radius: var(--r-pill);
