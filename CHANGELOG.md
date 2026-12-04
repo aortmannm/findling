@@ -31,8 +31,20 @@ All notable changes to this project are documented here. The format follows
   `PUT /api/v1/sources/{name}/access` sets it (admins for now), and
   `/api/v1/status` shows owner and visibility. In `findling.toml`, `owner` and
   `visibility` in a source's section pin them.
+- **Homepage connector, complete.** Nested service groups (in id, tags and
+  text), `siteMonitor`/`ping` host names as searchable text, basic auth or an
+  extra header for a proxy in front of Homepage (stored encrypted), and a
+  `config_dir` mode that reads `services.yaml`/`bookmarks.yaml` from a mounted
+  folder. A Host refused by `HOMEPAGE_ALLOWED_HOSTS`, a 401 or a sign-in page
+  now give a message that says what to change. Widget settings and
+  `user:password@` parts of URLs never reach the index.
 
 ### Changed
+
+- **Homepage settings:** `url` is optional now (set it or `config_dir`), and the
+  HTTP-service settings that never applied to Homepage (`token`, `max_rate`,
+  `public_url`, `web_app`) are gone; remove them from a `[connectors.homepage]`
+  section if you had set them.
 
 - **Upgrade note: existing sources become private.** On the first start, every
   source belongs to the first admin and only that account finds its items until

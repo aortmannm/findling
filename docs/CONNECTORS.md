@@ -191,7 +191,7 @@ working for a deprecation period, with a warning; change them to `findling`.
 | `immich` ✅ | REST: albums (own and shared), people | Poll, diff | API key; photo content search stays with Immich's smart search. [Setup](connectors/immich.md) |
 | `dawarich` | REST (visits, places) | Poll | |
 | `bambuddy` | REST (print archive) | Poll | |
-| `homepage` ✅ | `/api/services`, `/api/bookmarks` | Poll, diff | Makes "open Paperless" a search result. [Setup](connectors/homepage.md) |
+| `homepage` ✅ | `/api/services`, `/api/bookmarks`, or `services.yaml`/`bookmarks.yaml` | Poll, diff | Makes "open Paperless" a search result; nested groups, proxy sign-in, never widget secrets. [Setup](connectors/homepage.md) |
 | `gmail` ✅ | Gmail API (`gmail.readonly`) with the owner's own OAuth client | History feed (`historyId`); full resync if it expired | All mail and attachments, resumable first sync. [Setup](connectors/gmail.md) |
 | `gmail_imap` ✅ | IMAP with an app password, read-only (`EXAMINE`, `BODY.PEEK`), Gmail's X-GM-* extensions | New UIDs + `CONDSTORE` label changes; id reconcile every few hours | Shares the read-only IMAP layer (`findling/mail/imap.py`) with `imap`. [Setup](connectors/gmail.md) |
 | `imap` ✅ | Any IMAP server, read-only (`EXAMINE`, `BODY.PEEK`); folders by SPECIAL-USE | New UIDs per folder + `CONDSTORE` flag changes; UID reconcile every few hours | Results link to webmail via `link_template` (Roundcube, SOGo, ...), else no link. [Setup](connectors/imap.md) |

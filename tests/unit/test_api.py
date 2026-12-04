@@ -216,7 +216,7 @@ def test_offline_bundle_endpoint(client: TestClient, runtime: Runtime) -> None:
 def test_links_point_to_the_public_url_without_reindexing(
     client: TestClient, runtime: Runtime
 ) -> None:
-    from findling.connectors.homepage import HomepageConfig
+    from findling.sdk import HttpConnectorConfig
 
     connector = runtime.connectors["notes"]
     assert isinstance(connector, ListConnector)
@@ -224,7 +224,7 @@ def test_links_point_to_the_public_url_without_reindexing(
     runtime.engine.pipeline.prepare()
     runtime.engine.sync("notes", connector)
     # Any HTTP connector's config works; swap one in to set url and public_url.
-    runtime.connectors["notes"].config = HomepageConfig(
+    runtime.connectors["notes"].config = HttpConnectorConfig(
         url="http://list.example", public_url="https://list.example.com/"
     )
     [hit] = client.get("/api/v1/search", params={"q": "federgabel"}).json()["hits"]
@@ -235,14 +235,14 @@ def test_links_point_to_the_public_url_without_reindexing(
 def test_hits_of_a_service_with_an_installed_web_app_say_so(
     client: TestClient, runtime: Runtime
 ) -> None:
-    from findling.connectors.homepage import HomepageConfig
+    from findling.sdk import HttpConnectorConfig
 
     connector = runtime.connectors["notes"]
     assert isinstance(connector, ListConnector)
     connector.put("a", "Federgabel Einstellungen")
     runtime.engine.pipeline.prepare()
     runtime.engine.sync("notes", connector)
-    connector.config = HomepageConfig(
+    connector.config = HttpConnectorConfig(
         url="http://list.example", public_url="https://list.example.com/", web_app=True
     )
     [hit] = client.get("/api/v1/search", params={"q": "federgabel"}).json()["hits"]
