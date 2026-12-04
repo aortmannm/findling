@@ -36,7 +36,13 @@ import Icon from "#lib/ui/Icon.svelte";
 import IconButton from "#lib/ui/IconButton.svelte";
 import Pill from "#lib/ui/Pill.svelte";
 import Skeleton from "#lib/ui/Skeleton.svelte";
-import { revealInRow, scrollFade } from "#lib/ui/scrollFade.ts";
+import {
+  dragScroll,
+  type Edges,
+  revealInRow,
+  scrollByPage,
+  scrollFade,
+} from "#lib/ui/scrollFade.ts";
 import { sourceColor } from "#lib/ui/sourceColor.ts";
 
 const DEBOUNCE_MS = 120;
@@ -329,6 +335,9 @@ onMount(() => {
   return () => window.removeEventListener("keydown", focusSearch);
 });
 
+// Which ends of the source row hide pills; drives the scroll buttons.
+let filterEdges = $state<Edges>({ start: false, end: false });
+
 // Keep the active filter visible when the row scrolls sideways.
 $effect(() => {
   void only;
@@ -390,27 +399,58 @@ const askable = $derived(app.canAsk && !usingOffline);
 
     <div class="filter-bar">
       <TimeRangeFilter {range} {undated} onchange={chooseRange} />
-      <div class="filters" role="group" aria-label="Filter by source" bind:this={filterRow} use:scrollFade>
-        {#if sources.length > 0}
-          <Pill
-            active={only === null}
-            count={result ? countLabel(tally.total, tally.lowerBound) : undefined}
-            onclick={() => chooseSource(null)}
-          >
-            All
-          </Pill>
-          {#each sources as source (source)}
+      <div class="filter-scroll">
+        <div
+          class="filters"
+          role="group"
+          aria-label="Filter by source"
+          bind:this={filterRow}
+          use:scrollFade={(edges) => (filterEdges = edges)}
+          use:dragScroll
+        >
+          {#if sources.length > 0}
             <Pill
-              active={only === source}
-              color={sourceColor(source, app.sources)}
-              count={result
-                ? countLabel(tally.bySource.get(source) ?? 0, tally.lowerBound)
-                : undefined}
-              onclick={() => chooseSource(only === source ? null : source)}
+              active={only === null}
+              count={result ? countLabel(tally.total, tally.lowerBound) : undefined}
+              onclick={() => chooseSource(null)}
             >
-              {app.label(source)}
+              All
             </Pill>
-          {/each}
+            {#each sources as source (source)}
+              <Pill
+                active={only === source}
+                color={sourceColor(source, app.sources)}
+                count={result
+                  ? countLabel(tally.bySource.get(source) ?? 0, tally.lowerBound)
+                  : undefined}
+                onclick={() => chooseSource(only === source ? null : source)}
+              >
+                {app.label(source)}
+              </Pill>
+            {/each}
+          {/if}
+        </div>
+        {#if filterEdges.start}
+          <button
+            type="button"
+            class="row-scroll start"
+            aria-label="Scroll sources left"
+            title="Scroll sources left"
+            onclick={() => filterRow && scrollByPage(filterRow, -1)}
+          >
+            <Icon name="chevron-left" size={16} />
+          </button>
+        {/if}
+        {#if filterEdges.end}
+          <button
+            type="button"
+            class="row-scroll end"
+            aria-label="Scroll sources right"
+            title="Scroll sources right"
+            onclick={() => filterRow && scrollByPage(filterRow, 1)}
+          >
+            <Icon name="chevron-right" size={16} />
+          </button>
         {/if}
       </div>
     </div>
@@ -620,11 +660,41 @@ const askable = $derived(app.canAsk && !usingOffline);
     gap: var(--sp-2);
     min-width: 0;
   }
-  .filter-bar .filters {
+  .filter-scroll {
+    position: relative;
     flex: 1;
     min-width: 0;
+  }
+  .filter-bar .filters {
     margin-left: -4px;
     padding-left: 4px;
+  }
+  /* Round buttons over the faded edges, only on a side with more pills. */
+  .row-scroll {
+    position: absolute;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--fg);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+    transform: translateY(-50%);
+    cursor: pointer;
+  }
+  .row-scroll:hover {
+    background: var(--surface-2);
+  }
+  .row-scroll.start {
+    left: 0;
+  }
+  /* On phones the row runs to the screen edge, so the button sits in its fade. */
+  .row-scroll.end {
+    right: calc(4px - var(--sp-4));
   }
   .filters {
     --fade: 28px;
@@ -647,12 +717,24 @@ const askable = $derived(app.canAsk && !usingOffline);
   .filters :global(.pill) {
     scroll-snap-align: start;
   }
-  /* Mouse and trackpad: the wheel scrolls the row (see scrollFade) and the edge
-     fade shows there is more; no scrollbar, which would push the chips up out of
+  /* Mouse and trackpad: the wheel scrolls the row (see scrollFade), the edge
+     fade and scroll buttons show there is more; no scrollbar, which would push the chips up out of
      line with the time chip. Snapping would fight each wheel step. */
   @media (hover: hover) and (pointer: fine) {
     .filters {
       scroll-snap-type: none;
+    }
+    /* A mouse can drag the row (see dragScroll). */
+    .filters:global([data-fade-start]),
+    .filters:global([data-fade-end]) {
+      cursor: grab;
+    }
+    .filters:global([data-dragging]) {
+      cursor: grabbing;
+      user-select: none;
+    }
+    .filters:global([data-dragging]) :global(.pill) {
+      cursor: grabbing;
     }
   }
   .filters:global([data-fade-end]) {
@@ -808,6 +890,9 @@ const askable = $derived(app.canAsk && !usingOffline);
       margin: -4px -4px;
       padding: 4px 4px;
       scroll-padding-inline: 4px;
+    }
+    .row-scroll.end {
+      right: 0;
     }
   }
 

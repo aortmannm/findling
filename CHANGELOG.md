@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Scroll buttons and mouse drag for the source filter row.** When the pills
+  don't fit, a round arrow button appears on each side that hides more (keyboard
+  reachable; it scrolls most of a row width), and a mouse can drag the row
+  sideways. A drag doesn't click the pill it started on.
 - **Rate limits** on `/api/v1/search`, `/api/v1/ask` and `/api/v1/hooks/*`, per
   signed-in user or client address, set in `[limits]` (600, 30 and 300 a minute by
   default, bursts up to a minute's worth; 0 turns one off). Over the limit: 429

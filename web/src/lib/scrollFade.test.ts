@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { wheelTarget } from "./ui/scrollFade.ts";
+import { dragTarget, wheelTarget } from "./ui/scrollFade.ts";
 
 const row = { scrollLeft: 100, max: 400 };
 const wheel = (deltaX: number, deltaY: number, deltaMode = 0) => ({ deltaX, deltaY, deltaMode });
@@ -25,4 +25,17 @@ test("the page scrolls on once the row reaches its end", () => {
 
 test("a row that fits never takes the wheel", () => {
   assert.equal(wheelTarget(wheel(0, 60), { scrollLeft: 0, max: 0 }), null);
+});
+
+test("a press that barely moves stays a click", () => {
+  assert.equal(dragTarget(100, 4, 400, false), null);
+  assert.equal(dragTarget(100, -4, 400, false), null);
+});
+
+test("a mouse drag moves the row against the pointer, within its bounds", () => {
+  assert.equal(dragTarget(100, -50, 400, false), 150);
+  assert.equal(dragTarget(100, 50, 400, false), 50);
+  assert.equal(dragTarget(100, 3, 400, true), 97);
+  assert.equal(dragTarget(100, 500, 400, true), 0);
+  assert.equal(dragTarget(100, -500, 400, true), 400);
 });
