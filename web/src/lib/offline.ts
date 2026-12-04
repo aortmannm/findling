@@ -83,13 +83,37 @@ function newIndex(): MiniSearch<OfflineItem> {
   });
 }
 
-/** Load the stored copy into memory; cheap enough to do on every page load. */
+/** How many items are stored. Cheap: the copy is read into memory only when searched. */
 export async function load(): Promise<number> {
-  const all = await (await database()).getAll("items");
-  byKey = new Map(all.map((i) => [i.key, i]));
-  index = newIndex();
-  index.addAll(all);
-  return all.length;
+  return (await database()).count("items");
+}
+
+let building: Promise<void> | undefined;
+/** Set when a sync writes items while no index exists, so a build in flight redoes its read. */
+let stale = false;
+
+/**
+ * The in-memory index over the stored copy, built on first use. With thousands of
+ * items this takes seconds on a phone, so it is built in small chunks that leave the
+ * page responsive, and never at start-up while the server answers.
+ */
+export function prepare(): Promise<void> {
+  building ??= (async () => {
+    let all: OfflineItem[];
+    let fresh: MiniSearch<OfflineItem>;
+    do {
+      stale = false;
+      all = await (await database()).getAll("items");
+      fresh = newIndex();
+      await fresh.addAllAsync(all, { chunkSize: 200 });
+    } while (stale);
+    byKey = new Map(all.map((i) => [i.key, i]));
+    index = fresh;
+  })();
+  building.catch(() => {
+    building = undefined;
+  });
+  return building;
 }
 
 function decode(base64: string): Int8Array {
@@ -100,7 +124,6 @@ function decode(base64: string): Int8Array {
 /** Fetch what changed since the last sync. Returns the number of items now stored. */
 export async function sync(): Promise<number> {
   const d = await database();
-  if (!index) await load();
   let epoch = (await d.get("meta", "epoch")) as string | undefined;
   let seq = ((await d.get("meta", "seq")) as number | undefined) ?? 0;
   for (;;) {
@@ -112,13 +135,14 @@ export async function sync(): Promise<number> {
     if (bundle.epoch !== epoch) {
       await d.clear("items");
       byKey.clear();
-      index = newIndex();
+      if (index) index = newIndex();
       epoch = bundle.epoch;
     }
+    if (!index) stale = true;
     const tx = d.transaction(["items", "meta"], "readwrite");
     for (const gone of bundle.deleted) {
       const key = `${gone.source}:${gone.id}`;
-      if (byKey.has(key)) index?.discard(key);
+      if (index && byKey.has(key)) index.discard(key);
       byKey.delete(key);
       await tx.objectStore("items").delete(key);
     }
@@ -128,9 +152,11 @@ export async function sync(): Promise<number> {
         key: `${raw.source}:${raw.id}`,
         vector: decode(raw.vector),
       };
-      if (byKey.has(item.key)) index?.discard(item.key);
-      byKey.set(item.key, item);
-      index?.add(item);
+      if (index) {
+        if (byKey.has(item.key)) index.discard(item.key);
+        byKey.set(item.key, item);
+        index.add(item);
+      }
       await tx.objectStore("items").put(item);
     }
     seq = bundle.seq;
@@ -138,8 +164,20 @@ export async function sync(): Promise<number> {
     await tx.objectStore("meta").put(seq, "seq");
     await tx.objectStore("meta").put(new Date().toISOString(), "synced");
     await tx.done;
-    if (!bundle.more) return byKey.size;
+    if (!bundle.more) return d.count("items");
+    await nextIdle(); // a long catch-up must not hold the page
   }
+}
+
+/** Resolves when the browser is idle (or after a short wait where it can't tell). */
+export function nextIdle(timeout = 1_000): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(() => resolve(), { timeout });
+    } else {
+      setTimeout(resolve, 50);
+    }
+  });
 }
 
 export async function lastSynced(): Promise<string | undefined> {
@@ -166,8 +204,14 @@ function snippet(text: string, terms: string[]): string {
  * and, when a query vector is given, cosine similarity to each item's vector are
  * blended, with meaning weighted higher, like the server's hybrid search.
  */
-export function search(query: string, queryVector?: Float32Array, limit = 20): Hit[] {
-  if (!index || !query.trim()) return [];
+export async function search(
+  query: string,
+  queryVector?: Float32Array,
+  limit = 20,
+): Promise<Hit[]> {
+  if (!query.trim()) return [];
+  await prepare();
+  if (!index) return [];
   const scores = new Map<string, number>();
   // Every word must match (prefix, small typos). Without a query vector, fall back to
   // any word; with one, meaning covers that case better than partial matches.

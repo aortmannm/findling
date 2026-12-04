@@ -9,7 +9,7 @@
 
 import { version } from "$app/env";
 import { assets, immutable, prerendered } from "$app/manifest";
-import { RUNTIME_CACHE, shellCache, staleCaches } from "../lib/caches.ts";
+import { networkOrCached, RUNTIME_CACHE, shellCache, staleCaches } from "../lib/caches.ts";
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE = shellCache(version);
@@ -50,22 +50,37 @@ sw.addEventListener("fetch", (event) => {
     event.respondWith(caches.match(event.request).then((hit) => hit ?? fresh));
     return;
   }
-  // The app shell: network first (fresh after an update), cache when offline.
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          void caches.open(CACHE).then((cache) => cache.put(event.request, copy));
-        }
-        return response;
-      })
-      .catch(
-        async () =>
-          (await caches.match(event.request)) ?? (await caches.match("/")) ?? Response.error(),
-      ),
-  );
+  // Build output with a hash in its name never changes: from the cache, no round trip.
+  if (url.pathname.startsWith("/_app/immutable/")) {
+    event.respondWith(caches.match(event.request).then((hit) => hit ?? fetchAndKeep(event)));
+    return;
+  }
+  // Pages and the rest: network first (fresh after an update), but a slow network
+  // waits at most NETWORK_WAIT_MS before the cached copy answers; offline, the cache.
+  event.respondWith(networkFirst(event));
 });
+
+/** How long a page waits for the network before the cached copy is shown. */
+const NETWORK_WAIT_MS = 1_500;
+
+async function networkFirst(event: FetchEvent): Promise<Response> {
+  const fresh = fetchAndKeep(event);
+  event.waitUntil(fresh.catch(() => undefined));
+  const cached = async (): Promise<Response | undefined> =>
+    (await caches.match(event.request)) ??
+    (event.request.mode === "navigate" ? await caches.match("/") : undefined);
+  return networkOrCached(fresh, cached, NETWORK_WAIT_MS).catch(() => Response.error());
+}
+
+/** Fetch from the network and keep a successful answer in the shell cache. */
+async function fetchAndKeep(event: FetchEvent): Promise<Response> {
+  const response = await fetch(event.request);
+  if (response.ok) {
+    const copy = response.clone();
+    void caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+  }
+  return response;
+}
 
 /** Fetch an ONNX runtime file and keep it in the cache that survives updates. */
 async function refreshRuntime(request: Request): Promise<Response> {

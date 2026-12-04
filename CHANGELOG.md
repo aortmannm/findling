@@ -15,6 +15,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The app starts without stalling.** Opening it with a large offline copy
+  (for example during a mail import) blocked the page for one to three seconds
+  while the copy's search index was built; the index is now built only when an
+  offline search needs it, in small chunks. The service worker serves hashed
+  build files from its cache instead of asking the network about each one, the
+  server sends long cache headers and gzips the web app, and the Sources tab no
+  longer appears a moment after the rest of the navigation.
 - **Sync rate and time left are right after a restart.** A resumed full sync
   divided every item already done by the time since the restart, so it showed
   far too high a rate and too short a time left. The rate now counts only items

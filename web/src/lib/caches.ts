@@ -22,3 +22,28 @@ export function staleCaches(keys: readonly string[], current: string): string[] 
       (k.startsWith(SHELL_PREFIX) && k !== current && k !== RUNTIME_CACHE),
   );
 }
+
+/**
+ * The network's answer, unless it takes longer than `waitMs` and a cached copy
+ * exists: then the copy. Without a copy it waits for the network; when the network
+ * fails, the copy (or the failure, if there is none).
+ */
+export async function networkOrCached<T>(
+  fresh: Promise<T>,
+  cached: () => Promise<T | undefined>,
+  waitMs: number,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<T | undefined>((resolve) => {
+    timer = setTimeout(() => void cached().then(resolve, () => resolve(undefined)), waitMs);
+  });
+  try {
+    return (await Promise.race([fresh, late])) ?? (await fresh);
+  } catch (error) {
+    const copy = await cached();
+    if (copy === undefined) throw error;
+    return copy;
+  } finally {
+    clearTimeout(timer);
+  }
+}

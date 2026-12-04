@@ -114,6 +114,22 @@ def test_serves_the_built_web_app(runtime: Runtime, tmp_path: Path) -> None:
         assert client.get("/api/v1/health").status_code == 200
 
 
+def test_hashed_build_files_are_cached_for_good_and_pages_revalidated(
+    runtime: Runtime, tmp_path: Path
+) -> None:
+    (tmp_path / "index.html").write_text("<title>Findling</title>")
+    (tmp_path / "service-worker.js").write_text("// sw")
+    (tmp_path / "_app" / "immutable").mkdir(parents=True)
+    (tmp_path / "_app" / "immutable" / "app.abc123.js").write_text("let a = 1;\n" * 500)
+    app = create_app(lambda: runtime, background_sync=False, web_dir=tmp_path)
+    with TestClient(app) as client:
+        script = client.get("/_app/immutable/app.abc123.js", headers={"Accept-Encoding": "gzip"})
+        assert script.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+        assert script.headers["Content-Encoding"] == "gzip"
+        assert client.get("/").headers["Cache-Control"] == "no-cache"
+        assert client.get("/service-worker.js").headers["Cache-Control"] == "no-cache"
+
+
 def test_search_says_when_the_index_is_not_ready(client: TestClient, runtime: Runtime) -> None:
     def broken(query: object) -> list[object]:
         raise MeilisearchError("Index `findling` not found.")

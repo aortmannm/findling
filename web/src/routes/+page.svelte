@@ -106,6 +106,7 @@ function run(text: string): void {
       if (loading) slow = true;
     }, SKELETON_AFTER_MS);
     try {
+      await offlineCopy.counted(); // the copy is known before deciding where to search
       const answer = await searchAnywhere(text, searchSources, signal);
       result = answer.result;
       usingOffline = answer.mode === "offline";

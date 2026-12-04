@@ -15,7 +15,6 @@ from urllib.parse import quote
 import httpx
 from fastapi import Body, FastAPI, Header, Query, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from findling import __version__, setup
@@ -23,6 +22,7 @@ from findling.answer.base import Passage
 from findling.api import account, errors, oauth, sources
 from findling.api.auth import Client, guard, inline_script_hashes, security_headers
 from findling.api.errors import ApiError, Code, ErrorOut
+from findling.api.web import web_files
 from findling.display import display_type, source_label
 from findling.embed.builtin import BuiltinEmbedder
 from findling.errors import FindlingError
@@ -805,5 +805,5 @@ def create_app(
         return scan_out(job)
 
     if web_dir is not None and (web_dir / "index.html").is_file():
-        app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")
+        app.mount("/", web_files(web_dir), name="web")
     return app

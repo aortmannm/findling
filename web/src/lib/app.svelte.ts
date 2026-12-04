@@ -35,6 +35,7 @@ const IDLE_MS = 15_000;
 const SOURCES = "findling.sources";
 const PINNABLE = "findling.pinnable";
 const LABELS = "findling.sourceLabels";
+const ROLE = "findling.role";
 
 function remembered<T = string[]>(key: string, empty: string = "[]"): T {
   try {
@@ -65,7 +66,13 @@ class AppState {
   status = $state<Status | null>(null);
   /** Sources with a sync running right now. */
   syncing = $derived(this.status?.sources.filter((s) => s.progress !== null) ?? []);
-  isAdmin = $derived(this.account?.role === "admin");
+  /**
+   * The role from the last visit, so the navigation shows the right tabs at once
+   * instead of adding "Sources" a moment later. Only the display uses it; the
+   * server checks every admin call itself.
+   */
+  #role = $state<Me["role"] | null>(remembered<Me["role"] | null>(ROLE, "null"));
+  isAdmin = $derived((this.account?.role ?? this.#role) === "admin");
   #started = false;
   #watchers = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -76,6 +83,10 @@ class AppState {
     this.#started = true;
     void me().then((m) => {
       this.account = m;
+      if (m) {
+        this.#role = m.role;
+        remember(ROLE, m.role);
+      }
       if (m?.must_enroll && location.pathname !== "/account/") location.assign("/account/");
     });
     document.addEventListener("visibilitychange", () => {

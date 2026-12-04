@@ -29,14 +29,37 @@ class OfflineCopy {
   persistent = $state<boolean | null>(null);
   readonly secure = typeof window !== "undefined" && window.isSecureContext;
   #started = false;
+  #counting: Promise<void> | undefined;
 
-  /** Load what is stored and keep it current; later calls do nothing. */
+  /**
+   * Count the stored items once. Cheap, and needed at once: a search offline right
+   * after start uses the copy only if it knows there is one.
+   */
+  counted(): Promise<void> {
+    this.#counting ??= offline.load().then(
+      (n) => {
+        this.stored = n;
+      },
+      () => undefined,
+    );
+    return this.#counting;
+  }
+
+  /**
+   * Load what is stored and keep it current; later calls do nothing. Everything but
+   * the item count waits until the page is idle, so it never competes with the first
+   * paint or the first keystroke.
+   */
   start(): void {
     if (this.#started) return;
     this.#started = true;
-    void this.keepStorage();
     void (async () => {
-      this.stored = await offline.load();
+      await this.counted();
+      // Without the server, the next search is local: have the index ready for it.
+      if (!navigator.onLine) void offline.prepare();
+      window.addEventListener("offline", () => void offline.prepare());
+      await offline.nextIdle(2_000);
+      void this.keepStorage();
       this.kept = await offline.pins();
       this.synced = await offline.lastSynced();
       this.loadModelIfDue();
@@ -130,7 +153,7 @@ class OfflineCopy {
             EMBED_TIMEOUT_MS,
           )
         : undefined;
-    const hits = offline.search(text, vector);
+    const hits = await offline.search(text, vector);
     return { query: text, took_ms: performance.now() - started, hits };
   }
 }

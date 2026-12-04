@@ -105,8 +105,16 @@ server can't be reached.
 - **Sync:** `/api/v1/offline/bundle?since=<seq>&epoch=<id>` returns changes and
   deletions after a sequence number, in pages. The epoch changes when the server
   rebuilds its index or the bundle's item shape changes (`offline.FORMAT`, sent
-  as `format`); a phone that sees a new epoch starts over. The app syncs on
-  start and every ten minutes; a service worker keeps the app shell available.
+  as `format`); a phone that sees a new epoch starts over. The app syncs once
+  the page is idle after start, and every ten minutes. The in-memory search index
+  over the copy is built only when it is needed (the first local search, or the
+  device going offline), in small chunks, so a large copy never blocks start-up.
+- **Fast start:** the service worker serves hashed build files
+  (`/_app/immutable/`) from its cache without a round trip; pages go to the
+  network first but fall back to the cached shell after 1.5 s. The server marks
+  hashed files `immutable` for a year, revalidates everything else, and gzips the
+  web app (not the API). The navigation uses the role remembered from the last
+  visit, so the tabs don't change after load.
 - **Surviving restarts and updates:** the copy and kept originals live in
   IndexedDB, the model in transformers.js's Cache Storage, the app shell and the
   ONNX runtime in the service worker's caches. An app update replaces only the old
