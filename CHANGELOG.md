@@ -30,6 +30,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Updating with the new `compose.yaml` keeps an install's data.** Since the
+  rename to Findling, the bundled file stored data in named volumes whose names
+  had changed, so copying it onto an existing install started with an empty
+  index and no accounts or sources. It now mounts the folders next to it again
+  (`data/`, `meili/`, `config/`, `connectors/`, and `ollama/` for the Ollama
+  profile), a test keeps those paths from moving, and a one-shot
+  `findling-data-permissions` container makes `data/` writable for Findling.
+  Upgrade: an install that used these folders only stops its old containers
+  first (`docker compose down`); one that used named volumes copies them into
+  the folders once. See "Upgrading" in docs/DEPLOY.md. The Meilisearch limits
+  are unchanged. `FINDLING_DATA_VOLUME`, `MEILI_DATA_VOLUME` and
+  `OLLAMA_MODELS_VOLUME` are replaced by `FINDLING_DATA_PATH`,
+  `MEILI_DATA_PATH` and `OLLAMA_MODELS_PATH`.
 - The source filter row on the search page scrolls with a mouse wheel and
   shows a thin scrollbar on desktop; before, pills that didn't fit could not
   be reached without a touch screen or trackpad.

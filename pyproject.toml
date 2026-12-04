@@ -54,8 +54,10 @@ tika = "findling.ingest.extractors:TikaExtractor"
 [dependency-groups]
 dev = [
   "mypy>=1.13",
+  "pyyaml>=6.0.4",
   "ruff>=0.8",
   "types-defusedxml>=0.7.0.20260504",
+  "types-pyyaml>=6.0.12.20261122",
 ]
 
 [build-system]

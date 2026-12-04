@@ -4,6 +4,11 @@
 #
 # Copy .env.example to .env first. Connectors are configured in config/findling.toml
 # (see findling.example.toml).
+#
+# All state lives in folders next to this file: data/ (accounts, sync state, offline
+# copies), meili/ (the search index), config/ and connectors/. These paths are a
+# stable contract: an update never moves them (tests/unit/test_compose.py), so
+# replacing this file on an existing install keeps its data (docs/DEPLOY.md).
 name: findling
 
 services:
@@ -25,14 +30,27 @@ services:
       FINDLING_INDEX__URL: http://meilisearch:7700
       FINDLING_INDEX__API_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
     volumes:
-      - findling-data:/data
+      - ${FINDLING_DATA_PATH:-./data}:/data
       - ./config:/config:ro
       # Your own connectors (docs/LOCAL_CONNECTORS.md). Code here runs with Findling's
       # rights; add ":ro" once you are done writing connectors.
       - ./connectors:/connectors
     depends_on:
+      data-permissions:
+        condition: service_completed_successfully
       meilisearch:
         condition: service_healthy
+
+  # Findling runs as user 10001. Docker creates a missing ./data as root, and a
+  # cloned folder belongs to you, so this one-shot step hands data/ to that user
+  # (only the files that aren't already its) and exits.
+  data-permissions:
+    image: busybox:1.37.0
+    container_name: findling-data-permissions
+    restart: "no"
+    volumes:
+      - ${FINDLING_DATA_PATH:-./data}:/data
+    command: ["find", "/data", "!", "-user", "10001", "-exec", "chown", "10001:10001", "{}", "+"]
 
   meilisearch:
     image: getmeili/meilisearch:v1.58.0
@@ -47,7 +65,7 @@ services:
       MEILI_MAX_INDEXING_MEMORY: ${MEILI_MAX_INDEXING_MEMORY:-1GiB}
       MEILI_MAX_INDEXING_THREADS: ${MEILI_MAX_INDEXING_THREADS:-2}
     volumes:
-      - meili-data:/meili_data
+      - ${MEILI_DATA_PATH:-./meili}:/meili_data
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7700/health"]
       interval: 10s
@@ -60,7 +78,7 @@ services:
     container_name: findling-ollama
     restart: unless-stopped
     volumes:
-      - ollama-models:/root/.ollama
+      - ${OLLAMA_MODELS_PATH:-./ollama}:/root/.ollama
     # For an NVIDIA GPU (needs the NVIDIA container toolkit), uncomment:
     # deploy:
     #   resources:
@@ -75,14 +93,3 @@ services:
     image: apache/tika:3.3.3.1-full
     container_name: findling-tika
     restart: unless-stopped
-
-# Upgrading from Recallo with this file: point these at the old volumes in .env
-# (FINDLING_DATA_VOLUME=recallo_recallo-data, MEILI_DATA_VOLUME=recallo_meili-data,
-# OLLAMA_MODELS_VOLUME=recallo_ollama-models). See docs/DEPLOY.md.
-volumes:
-  findling-data:
-    name: ${FINDLING_DATA_VOLUME:-findling_findling-data}
-  meili-data:
-    name: ${MEILI_DATA_VOLUME:-findling_meili-data}
-  ollama-models:
-    name: ${OLLAMA_MODELS_VOLUME:-findling_ollama-models}

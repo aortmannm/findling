@@ -20,3 +20,7 @@ recallo.toml
 # Local configuration (mounted into the container)
 config/*
 !config/README.md
+
+# Search index and models from compose.yaml (bind mounts)
+meili/
+ollama/

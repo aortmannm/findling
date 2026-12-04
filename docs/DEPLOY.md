@@ -90,16 +90,72 @@ open_networks = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
   (`findling connector new --local`) then needs the writable mount again.
 - Keep `config/` read-only (the default): Findling never writes its own config.
 
+## Where the data lives
+
+With the bundled `compose.yaml`, everything stays in folders next to it:
+
+| Folder | Mounted at | Holds |
+|---|---|---|
+| `data/` | `/data` in `findling` | accounts (`auth.sqlite`), sync state, saved sources, offline copies, the built-in model |
+| `meili/` | `/meili_data` in `findling-meilisearch` | the search index |
+| `config/` | `/config` (read-only) | `findling.toml` |
+| `connectors/` | `/connectors` | your own connectors |
+| `ollama/` | `/root/.ollama` in `findling-ollama` | Ollama's models (`--profile ollama` only) |
+
+To keep one elsewhere (another disk, say), set `FINDLING_DATA_PATH`,
+`MEILI_DATA_PATH` or `OLLAMA_MODELS_PATH` in `.env`. Findling runs as user
+10001; the one-shot `findling-data-permissions` container hands `data/` to that
+user before Findling starts, so a fresh clone works without a `chown`.
+
 ## Backups
 
 Back up `data/auth.sqlite` (accounts, two-factor secrets, API tokens) and your
-`config/` and `.env`. Everything else (`state.sqlite`, the Meilisearch volume,
-models) is rebuilt by a full sync.
+`config/` and `.env`. Everything else (`state.sqlite`, `meili/`, models) is
+rebuilt by a full sync.
 
 Updates migrate the databases at start. Back up `auth.sqlite` before updating:
 a newer Findling's database can't be opened by an older one, so going back means
 restoring the backup. An update that changes the index's document format empties
 the index and syncs every source again in full; search fills up as it goes.
+
+## Upgrading
+
+To update, pull the new version (or copy the new `compose.yaml` over the old
+one) and run `docker compose up -d --build`. The data folders above are a
+stable contract: an update never moves them, and a test fails if `compose.yaml`
+changes one. Your `.env`, `config/` and `data/` stay as they are, and the
+Meilisearch limits (`MEILI_MAX_INDEXING_MEMORY`, `MEILI_MAX_INDEXING_THREADS`)
+keep their values.
+
+**From a Recallo install that used `./data`, `./meili` and `./config`:** nothing
+to do for the data; the new `compose.yaml` mounts the same folders. Only the
+container and project names changed (`recallo` → `findling`), so stop the old
+containers first, or both stacks would use the same folders and port:
+
+```sh
+docker compose down        # with the old compose.yaml still in place
+# copy in the new compose.yaml, then:
+docker compose up -d --build
+```
+
+If you already replaced the file, stop the old stack by its name instead:
+`docker compose -p recallo down` (or `docker rm -f recallo recallo-meilisearch`).
+Neither removes any data.
+
+**From an install that used named Docker volumes** (a `compose.yaml` from before
+this layout, with `recallo-data`/`findling-data` and `meili-data` volumes, or
+`FINDLING_DATA_VOLUME`/`MEILI_DATA_VOLUME` in `.env`): copy the volumes into the
+folders once, then remove those variables from `.env`. `docker volume ls` shows
+the names, for example `recallo_recallo-data` and `recallo_meili-data`:
+
+```sh
+docker compose -p recallo down     # or -p findling; keeps the volumes
+docker run --rm -v recallo_recallo-data:/from -v "$PWD/data:/to" busybox:1.37.0 cp -a /from/. /to/
+docker run --rm -v recallo_meili-data:/from -v "$PWD/meili:/to" busybox:1.37.0 cp -a /from/. /to/
+docker compose up -d --build
+```
+
+Delete the old volumes (`docker volume rm …`) once search and sign-in work.
 
 ## Upgrading from Recallo
 
@@ -125,17 +181,4 @@ One exception: the image sets `FINDLING_HOST`, `FINDLING_DATA_DIR`,
 `FINDLING_WEB_DIR` and `FINDLING_CONNECTORS_DIR`, which beat an old `RECALLO_`
 override of the same setting. The log says so; rename such overrides.
 
-With the bundled `compose.yaml`, the project, container and volume names changed
-too. Stop the old stack and point the new one at the old volumes in `.env`, or
-Docker starts with empty ones:
-
-```sh
-docker compose -p recallo down          # removes the containers, keeps the volumes
-cat >> .env <<'ENV'
-FINDLING_DATA_VOLUME=recallo_recallo-data
-MEILI_DATA_VOLUME=recallo_meili-data
-OLLAMA_MODELS_VOLUME=recallo_ollama-models
-ENV
-mv config/recallo.toml config/findling.toml   # optional
-docker compose up -d --build
-```
+For the containers and data folders, see [Upgrading](#upgrading) above.

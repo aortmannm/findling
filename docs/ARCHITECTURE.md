@@ -170,7 +170,7 @@ One `compose.yaml`, `docker compose up -d`:
 | Container | Default | Role |
 |---|---|---|
 | `findling` | yes | API, web app, connectors, built-in embedder. Multi-arch image (amd64, arm64) on GHCR, plus a `-cuda` variant |
-| `meilisearch` | yes | The index, official image, own volume |
+| `meilisearch` | yes | The index, official image, data in `meili/` |
 | `ollama` | profile `ollama` | Larger embedding models on a GPU, and the "Ask" model |
 | `tika` | profile `tika` | Extra file types and OCR |
 
