@@ -129,11 +129,17 @@ function cancelMore(): void {
 }
 
 /** Fetch the next page of the current filter and append it. */
+/** Each offset of a list is asked for once, so no answer can make it loop. */
+let asked = new Set<string>();
+
 async function loadMore(): Promise<void> {
   if (!result || !shown?.hasMore || loadingMore) return;
   const first = result;
   const source = only;
   const list = shown;
+  const ask = `${source ?? ""}@${list.next}`;
+  if (asked.has(ask) && !moreFailed) return;
+  asked.add(ask);
   const request = new AbortController();
   moreRequest = request;
   loadingMore = true;
@@ -145,11 +151,15 @@ async function loadMore(): Promise<void> {
       dates: searched.dates,
       signal: request.signal,
     });
-    if (request.signal.aborted) return;
+    if (request.signal.aborted) {
+      asked.delete(ask); // replaced, not answered: may be asked again
+      return;
+    }
     loaded = new Map(loaded).set(source ?? "", append(list, next));
     tally = updateTally(tally, next, source);
   } catch {
-    if (!request.signal.aborted) moreFailed = true;
+    if (request.signal.aborted) asked.delete(ask);
+    else moreFailed = true;
   } finally {
     if (moreRequest === request) {
       moreRequest = undefined;
@@ -220,6 +230,7 @@ function run(text: string): void {
       const answer = await searchAnywhere(text, searchSources, signal);
       result = answer.result;
       loaded = new Map();
+      asked = new Set();
       tally = tallyOf(answer.result);
       usingOffline = answer.mode === "offline";
       error = "";

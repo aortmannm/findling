@@ -89,7 +89,8 @@ export function append(list: Paged, page: SearchResult): Paged {
   const fresh = page.hits.filter((h) => !seen.has(key(h)));
   return {
     hits: [...list.hits, ...fresh],
-    hasMore: page.has_more ?? false,
+    // An empty page ends the list, whatever it says: asking again would loop.
+    hasMore: (page.has_more ?? false) && page.hits.length > 0,
     next: list.next + page.hits.length,
   };
 }

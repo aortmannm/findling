@@ -113,3 +113,20 @@ test("after a failed page, only the button tries again", () => {
   const end = { nearView: true, hasMore: true, busy: false, failed: true };
   assert.equal(shouldLoadMore(end), false);
 });
+
+test("an empty page ends the list even if it claims more", () => {
+  const list = view(first, new Map(), tallyOf(first), null);
+  const next = append(list, page([], { has_more: true }));
+  assert.equal(next.hasMore, false);
+  assert.equal(
+    shouldLoadMore({ nearView: true, hasMore: next.hasMore, busy: false, failed: false }),
+    false,
+  );
+});
+
+test("a page of repeats still moves the offset on", () => {
+  const list = view(first, new Map(), tallyOf(first), null);
+  const next = append(list, page([hit("mail", "1"), hit("mail", "2")], { has_more: true }));
+  assert.equal(next.hits.length, 3);
+  assert.equal(next.next, 5, "the next request asks for the next offset, not the same one");
+});

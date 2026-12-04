@@ -31,9 +31,8 @@ All notable changes to this project are documented here. The format follows
 - **Search results beyond the first 20.** `/api/v1/search` takes an `offset`
   and returns `has_more`, plus `totals` (matching items per source over all
   pages), `total` and `total_is_lower_bound`. The source filters show the real
-  counts ("250", or "250+" while hits found only by meaning may still follow)
-  instead of the hits of the first page, and "Load more" fetches the next page
-  for the active filter.
+  counts instead of the hits of the first page, and scrolling to the end of
+  the list loads the next page for the active filter.
 - **Private and shared sources.** Every source now has an owner and a
   visibility: private, shared with chosen users, or everyone with an account.
   Search, Ask, the offline copy and originals only include sources the caller
@@ -98,6 +97,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Endless requests at the end of the result list.** A search such as a
+  domain name made the web app ask for the same page again and again: the
+  hybrid ranking left out keyword matches that the counts included, and hits
+  found by both keyword and meaning were taken for meaning-only hits and
+  dropped. Pages after the first now list the remaining keyword matches, a
+  hit is meaning-only only if no word matched, and the web app never asks for
+  the same page twice and stops at an empty page.
 - **Updating with the new `compose.yaml` keeps an install's data.** Since the
   rename to Findling, the bundled file stored data in named volumes whose names
   had changed, so copying it onto an existing install started with an empty

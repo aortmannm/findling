@@ -22,10 +22,11 @@ spike, not by guessing.
    the hits, and a keyword-only count of the matching items per source.
 3. Results come back with title, snippet with highlights, source, date and the
    deep link, 20 at a time, with the per-source totals for the filter chips.
-   "Load more" asks for the next page (`offset`). Hits found only by meaning
-   are capped and filtered after ranking, so each page is cut from the ranked
-   list from the top; the totals add them once seen and say so while more could
-   follow (`total_is_lower_bound`, shown as "250+").
+   Scrolling to the end loads the next page (`offset`). The order is stable:
+   the first page is the hybrid ranking (with at most `max_semantic` hits
+   found only by meaning), then every other keyword match in keyword order.
+   Meilisearch's hybrid ranking itself can't be paged: deep down it is all
+   meaning, and it leaves out keyword matches.
 
 **Filters** are part of the index query, applied before ranking and counting, so
 the totals and pages cover exactly the filtered set: `source` and a time range

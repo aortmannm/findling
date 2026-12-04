@@ -200,6 +200,38 @@ def test_totals_count_meaning_only_hits_once_seen(index: MeilisearchIndex) -> No
     assert not found.totals_are_lower_bounds  # the whole list was looked at
 
 
+def test_paging_reaches_every_keyword_match_and_ends(index: MeilisearchIndex) -> None:
+    # Many close meanings without the word push the keyword matches out of the
+    # hybrid ranking; paging must still reach each match once, then stop.
+    for n in range(60):
+        index.replace_item(
+            "notes", f"s{n}", [chunk(f"s{n}", 0, "Tent", "camping", [1, 0.01 * n, 0])]
+        )
+    for n in range(25):
+        index.replace_item("notes", f"k{n}", [chunk(f"k{n}", 0, f"Zelt {n}", "Zelt", [0, 0, 1])])
+    index.wait_for_tasks()
+    seen: list[str] = []
+    offset, pages = 0, 0
+    while True:
+        found = index.search(
+            SearchQuery(
+                "Zelt", vector=[1, 0, 0], limit=10, offset=offset, min_similarity=0.9, visible=ALL
+            )
+        )
+        pages += 1
+        seen += [h.item_id for h in found.hits]
+        offset += len(found.hits)
+        if not found.has_more:
+            break
+        assert found.hits, "a page that promises more is never empty"
+        assert pages < 10
+    keyword = {i for i in seen if i.startswith("k")}
+    assert keyword == {f"k{n}" for n in range(25)}
+    assert len(seen) == len(set(seen))
+    assert found.totals == {"notes": len(seen)}
+    assert not found.totals_are_lower_bounds
+
+
 def test_the_date_comes_back_and_can_be_filtered_and_sorted(index: MeilisearchIndex) -> None:
     happened = datetime(2024, 5, 1, tzinfo=UTC)
     index.replace_item(
