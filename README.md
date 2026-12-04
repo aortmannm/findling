@@ -54,6 +54,7 @@ service it lives in. Searching for "fork settings" finds your note
 | Homepage | Your services and bookmarks, as quick links | ready |
 | Markdown folder | Runbooks and notes on disk | ready |
 | Gmail | All mail with attachments, via the Gmail API or IMAP ([setup](docs/connectors/gmail.md)) | ready |
+| Mail (IMAP) | Any IMAP server's mail with attachments; links into Roundcube, SOGo and other webmail ([setup](docs/connectors/imap.md)) | ready |
 | Dawarich | Visits and places | planned |
 | Bambuddy | Print archive, 3D models | planned |
 | Google Keep | Notes and lists | deferred, not in v1 |

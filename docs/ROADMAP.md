@@ -20,7 +20,7 @@
 ## M2 – Everything else
 - [x] `mealie`, `homeassistant`, `immich`, `homepage`, `markdown`
 - [x] `gmail` (Gmail API, own OAuth client) and `gmail_imap` (app password): all mail and attachments, resumable first sync
-- [ ] Other IMAP providers on the generic read-only IMAP layer (`findling/mail/imap.py`)
+- [x] `imap`: any IMAP server on the generic read-only IMAP layer, with an optional webmail link (`link_template`)
 - [x] Per-source visibility: owner plus private / shared with users / everyone, enforced in search, Ask, the offline copy and originals
 - [ ] Sharing on the Sources page; users add their own sources (connector types without a free URL, e.g. Gmail), sign-ins per user
 - [ ] `dawarich`, `bambuddy` (need access to the real service or its API docs first)

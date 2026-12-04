@@ -80,7 +80,9 @@ What the SDK gives you: `self.http` (read-only `HttpClient` with `get_json`,
 configured), `self.log`, cursor storage, scheduling, chunking, embedding and indexing.
 
 `Item` fields: `id` (stable inside the source), `kind`, `title`, `text` (plain,
-already extracted), `url` (deep link), `updated` (timezone-aware; when the item
+already extracted), `url` (deep link; `None` only for a connector that sets
+`links_optional = True` because its links come from a setting the owner may leave
+empty, like the IMAP webmail address), `updated` (timezone-aware; when the item
 last changed, used to notice changes), `tags`, `extra` (small filterable
 metadata), and optionally `date` (timezone-aware; when the thing itself happened:
 a document's date, a mail's `Date` header, the first day of a photo album). Set
@@ -153,7 +155,7 @@ Steps:
 3. Run `uv run pytest tests/connectors/test_<name>.py` until it's green. The
    test class subclasses `findling.testing.ConnectorConformance`, which checks
    the contract: items with titles, unique and stable ids, a working deep link
-   per item, no 1970 `date`, no write requests, incremental changes (add, edit, delete) and an
+   per item (unless `links_optional`), no 1970 `date`, no write requests, incremental changes (add, edit, delete) and an
    empty change set when nothing changed. Set `reports_deletes = False` if the
    service can't report deletions, and list the paths of read-only `POST`
    endpoints (search, template rendering) in `readonly_posts`.
@@ -164,6 +166,14 @@ Steps:
 existing connectors keep working unchanged; set it where the service has a real
 date. The index stores it as a filterable, sortable `date` (Unix seconds,
 `date` else `updated`), so an update re-indexes once (`INDEX_SCHEMA` 2).
+
+**Migration note (`url` may be `None`, connector API and REST API):** `Item.url`
+is `str | None` now. Connectors keep working unchanged; only one that sets
+`links_optional = True` may yield `None`, and the conformance suite checks that.
+Such a connector can also override `link(item_id, url, extra)`, which gives the
+link shown for an indexed item, so a changed setting applies without a re-index.
+Code that reads items or the API (`hits[].url`, `/api/v1/ask` sources, offline
+bundle items) must handle `null`: show the result without a link.
 
 **Migration note (rename):** the package was called `recallo` before. Connectors
 that `import recallo.sdk` or register a `recallo.connectors` entry point keep
@@ -183,7 +193,8 @@ working for a deprecation period, with a warning; change them to `findling`.
 | `bambuddy` | REST (print archive) | Poll | |
 | `homepage` ✅ | `/api/services`, `/api/bookmarks` | Poll, diff | Makes "open Paperless" a search result. [Setup](connectors/homepage.md) |
 | `gmail` ✅ | Gmail API (`gmail.readonly`) with the owner's own OAuth client | History feed (`historyId`); full resync if it expired | All mail and attachments, resumable first sync. [Setup](connectors/gmail.md) |
-| `gmail_imap` ✅ | IMAP with an app password, read-only (`EXAMINE`, `BODY.PEEK`), Gmail's X-GM-* extensions | New UIDs + `CONDSTORE` label changes; id reconcile every few hours | Generic IMAP code in `findling/mail/imap.py` for other providers later. [Setup](connectors/gmail.md) |
+| `gmail_imap` ✅ | IMAP with an app password, read-only (`EXAMINE`, `BODY.PEEK`), Gmail's X-GM-* extensions | New UIDs + `CONDSTORE` label changes; id reconcile every few hours | Shares the read-only IMAP layer (`findling/mail/imap.py`) with `imap`. [Setup](connectors/gmail.md) |
+| `imap` ✅ | Any IMAP server, read-only (`EXAMINE`, `BODY.PEEK`); folders by SPECIAL-USE | New UIDs per folder + `CONDSTORE` flag changes; UID reconcile every few hours | Results link to webmail via `link_template` (Roundcube, SOGo, ...), else no link. [Setup](connectors/imap.md) |
 | `markdown` ✅ | A local folder of `.md` files | Poll file times (inotify later) | For runbooks and notes on disk; `link_template` gives the deep link. [Setup](connectors/markdown.md) |
 
 ## Discovery ("auto-connect")

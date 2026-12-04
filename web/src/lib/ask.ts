@@ -7,7 +7,7 @@ export interface Cited {
   number: number;
   title: string;
   source: string;
-  url: string;
+  url: string | null;
 }
 
 export type Part = { text: string } | { cite: Cited | undefined; number: number };

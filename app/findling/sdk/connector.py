@@ -170,6 +170,19 @@ class Connector[C: ConnectorConfig](ABC):
         e.g. ``myapp://open/<path>``; ``None`` if the app can't open it. Optional."""
         return None
 
+    #: Whether items may have no deep link (``Item.url = None``). Only for a connector
+    #: whose links come from a setting the owner may leave empty, such as an IMAP
+    #: server's webmail address; every other connector links every item.
+    links_optional: ClassVar[bool] = False
+
+    def link(self, item_id: str, url: str | None, extra: Mapping[str, Any]) -> str | None:
+        """The deep link shown for an indexed item; ``url`` is the one it was indexed with.
+
+        Override when links come from a setting the owner can change later (IMAP's
+        ``link_template``), so the change shows at once, without a re-index. Optional.
+        """
+        return url
+
     #: Whether :meth:`original` is implemented (the web app offers "keep offline").
     has_originals: ClassVar[bool] = False
 

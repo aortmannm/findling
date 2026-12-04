@@ -351,7 +351,7 @@ class MeilisearchIndex:
                     kind=h["kind"],
                     title=h["title"],
                     snippet=h.get("_formatted", {}).get("text", ""),
-                    url=h["url"],
+                    url=h.get("url"),
                     updated=datetime.fromtimestamp(h["updated"], UTC),
                     score=h.get("_rankingScore"),
                     text=h.get("text", ""),

@@ -40,7 +40,7 @@ def test_indexes_config_with_areas_and_descriptions() -> None:
     assert (light.title, light.tags, light.kind) == ("Küche Deckenlicht", ["Küche"], "entity")
     automation = items["automation.nachtlicht_flur"]
     assert "Flurlicht nachts" in automation.text
-    assert automation.url.endswith("/config/automation/edit/1700000000001")
+    assert (automation.url or "").endswith("/config/automation/edit/1700000000001")
     assert "°C" in items["sensor.balcony_temperature"].text
     assert "update.core" not in items
 

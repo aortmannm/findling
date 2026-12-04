@@ -124,9 +124,16 @@ class ConnectorConformance:
     def test_deep_links_open_the_item(self) -> None:
         fake, connector = self._setup()
         items, _ = self._full(connector)
-        urls = [i.url for i in items]
-        assert len(urls) == len(set(urls)), "every item needs its own deep link"
         for item in items:
+            assert item.url is not None or connector.links_optional, (
+                f"item {item.id!r} has no deep link; only a connector with "
+                "links_optional = True may leave it out"
+            )
+        linked = [i for i in items if i.url is not None]
+        urls = [i.url for i in linked]
+        assert len(urls) == len(set(urls)), "every item needs its own deep link"
+        for item in linked:
+            assert item.url is not None
             assert item.url.rstrip("/") != fake.base_url.rstrip("/"), (
                 f"item {item.id!r} links to the service's start page, not to the item"
             )

@@ -16,7 +16,7 @@ export interface OfflineItem {
   kind: string;
   title: string;
   text: string;
-  url: string;
+  url: string | null;
   updated: string;
   /** When the thing happened; missing in copies made before the server sent it. */
   date?: string | null;

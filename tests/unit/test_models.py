@@ -19,8 +19,8 @@ def item(**overrides: object) -> Item:
     return Item(**{**fields, **overrides})  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("url", ["/notes/1", "notes.example/notes/1", "ftp://notes.example/1"])
-def test_deep_link_must_be_an_absolute_http_url(url: str) -> None:
+@pytest.mark.parametrize("url", ["", "/notes/1", "notes.example/notes/1", "ftp://notes.example/1"])
+def test_deep_link_must_be_an_absolute_http_url_or_none(url: str) -> None:
     with pytest.raises(ValueError, match="url"):
         item(url=url)
 

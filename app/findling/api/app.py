@@ -150,7 +150,10 @@ class HitOut(BaseModel):
     doc_type: str | None = Field(description="The owner's category, e.g. Invoice, if any.")
     title: str
     snippet: str
-    url: str
+    url: str | None = Field(
+        description="Opens the item itself; null when the source has no link for it (an "
+        "IMAP server without a `link_template`), so the hit is shown without one."
+    )
     updated: datetime
     date: datetime | None = Field(
         description="When the thing happened (document date, mail date), else `updated`; "
@@ -245,7 +248,7 @@ class OfflineItemOut(BaseModel):
     kind: str
     title: str
     text: str
-    url: str
+    url: str | None
     updated: str
     date: str | None = None
     tags: list[str]
@@ -290,7 +293,7 @@ class HookOut(BaseModel):
     failed: int
 
 
-def _hit(h: SearchHit, url: str, app: tuple[str, str | None] | None = None) -> HitOut:
+def _hit(h: SearchHit, url: str | None, app: tuple[str, str | None] | None = None) -> HitOut:
     shown = display_type(h.kind, h.title, h.extra)
     return HitOut(
         source=h.source,
@@ -547,7 +550,11 @@ def create_app(
             query=q,
             took_ms=round((done - started) * 1000, 1),
             hits=[
-                _hit(h, runtime.public_link(h.source, h.url), runtime.app_link(h.source, h.url))
+                _hit(
+                    h,
+                    runtime.item_link(h.source, h.item_id, h.url, h.extra),
+                    runtime.app_link(h.source, h.url),
+                )
                 for h in found.hits
             ],
             offset=offset,
@@ -633,7 +640,7 @@ def create_app(
                 "number": p.number,
                 "title": h.title,
                 "source": h.source,
-                "url": runtime.public_link(h.source, h.url),
+                "url": runtime.item_link(h.source, h.item_id, h.url, h.extra),
             }
             for p, h in zip(passages, hits, strict=True)
         ]
@@ -682,7 +689,14 @@ def create_app(
             seq=bundle.seq,
             model=runtime.settings.offline.model,
             items=[
-                OfflineItemOut(**{**i, "url": runtime.public_link(i["source"], i["url"])})
+                OfflineItemOut(
+                    **{
+                        **i,
+                        "url": runtime.item_link(
+                            i["source"], i["id"], i["url"], i.get("extra") or {}
+                        ),
+                    }
+                )
                 for i in bundle.items
             ],
             deleted=[OfflineDeleteOut(**d) for d in bundle.deleted],

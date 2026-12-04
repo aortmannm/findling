@@ -13,7 +13,7 @@ providers can build on it.
 
 import base64
 import re
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -160,6 +160,45 @@ class ReadOnlyImap:
         if typ != "OK":
             detail = b" ".join(d for d in data if isinstance(d, bytes)).decode(errors="replace")
             raise ImapError(f"{command} failed: {detail or typ}")
+
+
+def fetch_messages(
+    imap: ReadOnlyImap,
+    sizes: Mapping[int, int],
+    *,
+    full: str,
+    header: str,
+    max_message_bytes: int,
+    fetch_bytes: int,
+) -> Iterator[tuple[dict[str, Value], int | None]]:
+    """Messages by UID (``sizes``: UID -> RFC822.SIZE), newest first, with the size of
+    any message read by its header only.
+
+    Whole messages (``full``) are fetched in groups of at most ``fetch_bytes``, since
+    each answer is held in memory; one above ``max_message_bytes`` is fetched with the
+    ``header`` items instead and comes with its size.
+    """
+    group: list[int] = []
+    group_bytes = 0
+
+    def flush() -> Iterator[tuple[dict[str, Value], int | None]]:
+        answers = {int(str(m["UID"])): m for m in imap.fetch(group, full)}
+        for uid in sorted(answers, reverse=True):
+            yield answers.pop(uid), None  # each answer is freed once read
+
+    for uid in sorted(sizes, reverse=True):
+        size = sizes[uid]
+        if size > max_message_bytes:
+            for message in imap.fetch([uid], header):
+                yield message, size
+            continue
+        if group and group_bytes + size > fetch_bytes:
+            yield from flush()
+            group, group_bytes = [], 0
+        group.append(uid)
+        group_bytes += size
+    if group:
+        yield from flush()
 
 
 def _sequence_set(uids: Sequence[int]) -> str:

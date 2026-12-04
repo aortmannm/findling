@@ -8,6 +8,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`imap` connector: mail from any IMAP server.** Every folder but Junk,
+  Trash and Drafts (or the folders you name), with attachments, read-only and
+  without marking anything read; resumable first sync, new mail and (with
+  CONDSTORE) flag changes, deletions by a UID pass every few hours. An optional
+  `link_template` opens results in your webmail, with `{mailbox}`, `{uid}` and
+  `{message_id}` (URL-encoded); it is checked at start. Examples for Roundcube
+  and SOGo are in docs/connectors/imap.md.
+- Results without a link: such a hit's title is plain text, marked "no link".
+- `Connector.link(item_id, url, extra)` (optional): the link shown for an indexed
+  item, so a connector whose links come from a setting applies a change at once.
 - **Search results beyond the first 20.** `/api/v1/search` takes an `offset`
   and returns `has_more`, plus `totals` (matching items per source over all
   pages), `total` and `total_is_lower_bound`. The source filters show the real
@@ -35,6 +45,11 @@ All notable changes to this project are documented here. The format follows
   every search (keyword and vector) to these sources, intersected with
   `sources`; an empty set finds nothing. `SearchQuery.allowed_sources()` gives
   the resulting list.
+- **`Item.url` may be `None`** (connector API) for connectors that set
+  `links_optional = True`; the REST API's `hits[].url`, the Ask sources and
+  offline bundle items may then be `null`. Every other connector still links
+  every item, and the conformance suite checks it. Clients: show such a result
+  without a link. See the migration note in docs/CONNECTORS.md.
 - **Index plugins: `Index.search()` returns `SearchResults`** (the page of hits,
   per-source totals, whether they are lower bounds, whether more follow)
   instead of a list of hits, and `SearchQuery` has an `offset`. Migration for a

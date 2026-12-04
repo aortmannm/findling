@@ -24,7 +24,15 @@ from pydantic import Field, SecretStr
 
 from findling.health import Health
 from findling.mail.gmail import GmailSettings, Label, excluded, imap_label, mail_item
-from findling.mail.imap import ImapError, ImapLike, MailboxState, ReadOnlyImap, Value, decode_mutf7
+from findling.mail.imap import (
+    ImapError,
+    ImapLike,
+    MailboxState,
+    ReadOnlyImap,
+    Value,
+    decode_mutf7,
+    fetch_messages,
+)
 from findling.mail.message import parse
 from findling.sdk import (
     Bookmark,
@@ -208,33 +216,21 @@ class GmailImapConnector(Connector[GmailImapConfig]):
             yield from self._read_bodies(imap, wanted)
 
     def _read_bodies(self, imap: ReadOnlyImap, sizes: dict[int, int]) -> Iterator[Item]:
-        """Items for these messages, newest first, fetched in groups of at most
-        ``_FETCH_BYTES``; one above ``max_message_bytes`` is read by its header only."""
-        group: list[int] = []
-        group_bytes = 0
-        for uid in sorted(sizes, reverse=True):
-            size = sizes[uid]
-            if size > self.config.max_message_bytes:
+        """Items for these messages, newest first; one above ``max_message_bytes`` is
+        read by its header only."""
+        for message, too_large in fetch_messages(
+            imap,
+            sizes,
+            full=_FULL,
+            header=_HEADER,
+            max_message_bytes=self.config.max_message_bytes,
+            fetch_bytes=_FETCH_BYTES,
+        ):
+            if too_large is not None:
                 self.log.warning(
-                    "message too large, indexing its header only", extra={"bytes": size}
+                    "message too large, indexing its header only", extra={"bytes": too_large}
                 )
-                for message in imap.fetch([uid], _HEADER):
-                    if (item := self._item(message, too_large=size)) is not None:
-                        yield item
-                continue
-            if group and group_bytes + size > _FETCH_BYTES:
-                yield from self._fetch_items(imap, group)
-                group, group_bytes = [], 0
-            group.append(uid)
-            group_bytes += size
-        if group:
-            yield from self._fetch_items(imap, group)
-
-    def _fetch_items(self, imap: ReadOnlyImap, uids: list[int]) -> Iterator[Item]:
-        full = {int(str(m["UID"])): m for m in imap.fetch(uids, _FULL)}
-        for uid in sorted(full, reverse=True):
-            item = self._item(full.pop(uid))  # each answer is freed once read
-            if item is not None:
+            if (item := self._item(message, too_large=too_large)) is not None:
                 yield item
 
     def _current_ids(self, imap: ReadOnlyImap) -> frozenset[str]:

@@ -65,6 +65,17 @@ def test_search_returns_hits_with_deep_links(client: TestClient, runtime: Runtim
     assert "embed;dur=" in response.headers["Server-Timing"]
 
 
+def test_items_without_a_link_are_found_with_url_null(client: TestClient, runtime: Runtime) -> None:
+    connector = runtime.connectors["notes"]
+    assert isinstance(connector, ListConnector)
+    connector.unlinked.add("m")
+    connector.put("m", "Mietvertrag Wohnung")
+    runtime.engine.pipeline.prepare()
+    runtime.engine.sync("notes", connector)
+    [hit] = client.get("/api/v1/search", params={"q": "mietvertrag"}).json()["hits"]
+    assert (hit["id"], hit["url"], hit["app"]) == ("m", None, None)
+
+
 def test_search_pages_through_every_match_with_totals(client: TestClient, runtime: Runtime) -> None:
     connector = runtime.connectors["notes"]
     assert isinstance(connector, ListConnector)

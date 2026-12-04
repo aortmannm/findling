@@ -118,6 +118,7 @@ class ListConnector(Connector[ConnectorConfig]):
         self.deleted: dict[str, int] = {}
         self.version = 0
         self.broken = False
+        self.unlinked: set[str] = set()  # ids served without a deep link
 
     def put(self, item_id: str, title: str) -> None:
         self.version += 1
@@ -152,6 +153,6 @@ class ListConnector(Connector[ConnectorConfig]):
             kind="note",
             title=title,
             text=f"{title} body",
-            url=f"http://list.example/{item_id}",
+            url=None if item_id in self.unlinked else f"http://list.example/{item_id}",
             updated=datetime(2026, 1, 1, tzinfo=UTC),
         )

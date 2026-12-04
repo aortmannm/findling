@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { linkAttributes } from "./openLink.ts";
+import { linkAttributes, openItem } from "./openLink.ts";
 
 const desktop = { android: false, standalone: false };
 const androidTab = { android: true, standalone: false };
@@ -68,4 +68,9 @@ test("a service whose web app is installed keeps its plain link, which that app 
       rel: "noopener",
     });
   }
+});
+
+test("an item without a link opens nothing", () => {
+  // No window in this test: touching it would throw.
+  assert.doesNotThrow(() => openItem({ url: null }, androidApp));
 });

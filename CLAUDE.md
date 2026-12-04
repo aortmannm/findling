@@ -31,7 +31,9 @@ German on purpose (cross-language search is a core feature).
   every feature as internet-facing: authenticated by default, HTTPS beyond
   localhost, no unauthenticated endpoint that leaks data, rate limits on
   sign-in. Docs show HTTPS-proxy and VPN setups as equal options.
-- **Every hit has a deep link** that opens the item itself.
+- **Every hit has a deep link** that opens the item itself. The one exception is a
+  source whose links come from an owner setting left empty (IMAP without a webmail
+  `link_template`): its hits show without a link (`links_optional`).
 ## Nothing private ever leaves this machine
 
 This is the hardest rule in the project. The repo will be public, and a

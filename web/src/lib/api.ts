@@ -16,7 +16,9 @@ export interface Hit {
   title: string;
   /** Text around the match. Only <mark> tags are markup; see `highlight`. */
   snippet: string;
-  url: string;
+  /** Opens the item; null when its source has no link for it (an IMAP server
+   * without a webmail link), so the hit is shown without one. */
+  url: string | null;
   updated: string;
   date: string | null; // when the thing happened, else `updated`; null if unknown
   score: number | null;

@@ -1,6 +1,7 @@
 """Builds the running system from settings: index, embedder, extractors, connectors."""
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -53,11 +54,13 @@ class Runtime:
     #: Sign-ins in progress on the setup page.
     oauth: OAuthFlows = field(default_factory=OAuthFlows)
 
-    def public_link(self, source: str, url: str) -> str:
+    def public_link(self, source: str, url: str | None) -> str | None:
         """``url`` as people open it: the source's ``public_url`` instead of its API address.
 
         Applied when results leave the API, so a new public address needs no re-index.
         """
+        if url is None:
+            return None
         connector = self.connectors.get(source)
         config = connector.config if connector else None
         internal = getattr(config, "url", None)
@@ -66,20 +69,30 @@ class Runtime:
             return str(public) + url[len(str(internal)) :]
         return url
 
-    def app_link(self, source: str, url: str) -> tuple[str, str | None] | None:
+    def item_link(
+        self, source: str, item_id: str, url: str | None, extra: Mapping[str, Any]
+    ) -> str | None:
+        """The link people open for an indexed item: the connector's current link for it
+        (:meth:`Connector.link`), then :meth:`public_link`."""
+        connector = self.connectors.get(source)
+        if connector is not None:
+            url = connector.link(item_id, url, extra)
+        return self.public_link(source, url)
+
+    def app_link(self, source: str, url: str | None) -> tuple[str, str | None] | None:
         """``(app address, Android package)`` that opens the item in its service's app.
 
         The package is ``None`` for an installed web app: it opens its normal links.
         """
         connector = self.connectors.get(source)
-        if connector is None:
+        if connector is None or url is None:
             return None
         if connector.android_package is not None:
             app_url = connector.app_url(url)
             if app_url is not None:
                 return app_url, connector.android_package
         if getattr(connector.config, "web_app", False):
-            return self.public_link(source, url), None
+            return self.public_link(source, url) or url, None
         return None
 
     def pinned_access(self) -> dict[str, Pinned]:

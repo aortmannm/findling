@@ -6,7 +6,7 @@ import { type Cited, ask, parts } from "#lib/ask.ts";
 import { displayType } from "#lib/displayType.ts";
 import { formatDate } from "#lib/format.ts";
 import { offlineCopy } from "#lib/offlineCopy.svelte.ts";
-import { currentPlatform, linkAttributes, openItem } from "#lib/openLink.ts";
+import { currentPlatform, hasLink, linkAttributes, openItem } from "#lib/openLink.ts";
 import {
   append,
   countLabel,
@@ -345,10 +345,10 @@ const askable = $derived(app.canAsk && !usingOffline);
       {#if answer}
         <p class="answer-text">
           {#each parts(answer.text, answer.sources) as part, i (i)}
-            {#if "text" in part}{part.text}{:else if part.cite}<sup><a
+            {#if "text" in part}{part.text}{:else if part.cite && hasLink(part.cite)}<sup><a
                   {...linkAttributes(part.cite, platform)}
                   title={part.cite.title}>{part.number}</a
-                ></sup>{:else}<sup>{part.number}</sup>{/if}
+                ></sup>{:else}<sup title={part.cite?.title}>{part.number}</sup>{/if}
           {/each}
           {#if answer.busy}<span class="cursor" aria-hidden="true">▍</span>{/if}
         </p>
@@ -357,7 +357,11 @@ const askable = $derived(app.canAsk && !usingOffline);
           <ol>
             {#each answer.sources as cite (cite.number)}
               <li value={cite.number}>
-                <a {...linkAttributes(cite, platform)}>{cite.title}</a>
+                {#if hasLink(cite)}
+                  <a {...linkAttributes(cite, platform)}>{cite.title}</a>
+                {:else}
+                  {cite.title}
+                {/if}
                 <span class="muted">{app.label(cite.source)}</span>
               </li>
             {/each}
@@ -389,7 +393,11 @@ const askable = $derived(app.canAsk && !usingOffline);
           {@const date = formatDate(hit.date ?? hit.updated)}
           <li class="hit">
             <div class="head">
-              <a class="title" {...linkAttributes(hit, platform)}>{hit.title}</a>
+              {#if hasLink(hit)}
+                <a class="title" {...linkAttributes(hit, platform)}>{hit.title}</a>
+              {:else}
+                <span class="title">{hit.title}</span>
+              {/if}
               {#if pin}
                 <Button variant="quiet" size="sm" onclick={() => offlineCopy.open(pin)}>
                   <Icon name="external" size={14} /> Open offline copy
@@ -409,7 +417,11 @@ const askable = $derived(app.canAsk && !usingOffline);
             <p class="meta">
               <span class="dot" style:background={sourceColor(hit.source, app.sources)}></span>
               <span class="meta-text"
-                >{meta(hit)}{#if date}{" · "}<span class="num">{date}</span>{/if}</span
+                >{meta(hit)}{#if date}{" · "}<span class="num">{date}</span>{/if}{#if !hasLink(hit)}{" · "}<span
+                    class="no-link"
+                    title="This source has no link for its items. For mail, add your webmail's address as the source's webmail link."
+                    >no link</span
+                  >{/if}</span
               >
             </p>
             <!-- highlight() escapes everything except <mark> -->
@@ -618,8 +630,12 @@ const askable = $derived(app.canAsk && !usingOffline);
     color: var(--fg);
     overflow-wrap: anywhere;
   }
-  .title:hover {
+  a.title:hover {
     color: var(--accent);
+  }
+  .no-link {
+    cursor: help;
+    text-decoration: underline dotted;
   }
   .meta {
     display: flex;

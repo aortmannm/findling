@@ -13,7 +13,9 @@ class Item:
 
     ``id`` must stay the same when the item is renamed or edited, so an edit is an
     update and not a delete plus an add. ``url`` must open the item itself in its own
-    app, never a list or a search page. ``extra`` holds small, filterable metadata.
+    app, never a list or a search page. It is ``None`` only where the link depends on
+    a setting the owner left empty (an IMAP server's webmail, ``link_template``); the
+    result is then shown without a link. ``extra`` holds small, filterable metadata.
 
     ``updated`` is when the item last changed in the service; Findling uses it to
     notice changes. ``date`` is when the thing itself happened, if the service knows:
@@ -25,7 +27,7 @@ class Item:
     kind: str
     title: str
     text: str
-    url: str
+    url: str | None
     updated: datetime
     tags: list[str] = field(default_factory=list)
     extra: dict[str, Scalar] = field(default_factory=dict)
@@ -34,9 +36,12 @@ class Item:
     def __post_init__(self) -> None:
         if not self.id:
             raise ValueError("Item.id must not be empty")
-        parts = urlsplit(self.url)
-        if parts.scheme not in ("http", "https") or not parts.netloc:
-            raise ValueError(f"Item {self.id!r}: url must be absolute http(s), got {self.url!r}")
+        if self.url is not None:
+            parts = urlsplit(self.url)
+            if parts.scheme not in ("http", "https") or not parts.netloc:
+                raise ValueError(
+                    f"Item {self.id!r}: url must be absolute http(s) or None, got {self.url!r}"
+                )
         if self.updated.tzinfo is None:
             raise ValueError(f"Item {self.id!r}: updated must be timezone-aware")
         if self.date is not None and self.date.tzinfo is None:

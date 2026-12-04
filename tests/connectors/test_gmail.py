@@ -98,7 +98,7 @@ def test_large_attachments_are_listed_by_name_only() -> None:
 
 def test_account_index_goes_into_the_link() -> None:
     mail = items(make(FakeGmail(), account_index=2))["Newsletter"]
-    assert mail.url.startswith("https://mail.google.com/mail/u/2/#all/")
+    assert (mail.url or "").startswith("https://mail.google.com/mail/u/2/#all/")
 
 
 def test_first_sync_runs_newest_first_and_resumes_from_a_bookmark() -> None:

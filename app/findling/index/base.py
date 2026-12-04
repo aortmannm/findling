@@ -25,7 +25,7 @@ class IndexChunk:
     kind: str
     title: str
     text: str
-    url: str
+    url: str | None
     updated: datetime
     vector: Sequence[float]
     tags: Sequence[str] = ()
@@ -68,7 +68,7 @@ class SearchHit:
     kind: str
     title: str
     snippet: str
-    url: str
+    url: str | None
     updated: datetime
     score: float | None
     text: str = ""  # the matching chunk in full, for answers that quote it

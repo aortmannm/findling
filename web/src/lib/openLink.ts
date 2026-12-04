@@ -14,8 +14,16 @@ export interface AppLink {
 }
 
 export interface Linkable {
-  url: string;
+  /** null: the source has no link for this item; show it without one. */
+  url: string | null;
   app?: AppLink | null;
+}
+
+/** A result that opens somewhere. */
+export type Linked = Linkable & { url: string };
+
+export function hasLink(item: Linkable): item is Linked {
+  return item.url !== null;
 }
 
 export interface Platform {
@@ -32,7 +40,7 @@ export interface LinkAttributes {
 
 const CHROME = "com.android.chrome";
 
-export function linkAttributes(item: Linkable, platform: Platform): LinkAttributes {
+export function linkAttributes(item: Linked, platform: Platform): LinkAttributes {
   const newTab: LinkAttributes = { href: item.url, target: "_blank", rel: "noopener" };
   if (!platform.android) return newTab;
   if (item.app?.android_package) {
@@ -63,8 +71,10 @@ export function currentPlatform(): Platform {
   };
 }
 
-/** Open `item` from script (e.g. the Enter key), the same way its link would. */
+/** Open `item` from script (e.g. the Enter key), the same way its link would; an item
+ * without a link stays where it is. */
 export function openItem(item: Linkable, platform: Platform = currentPlatform()): void {
+  if (!hasLink(item)) return;
   const { href, target } = linkAttributes(item, platform);
   if (target) window.open(href, target, "noopener");
   else location.href = href;
