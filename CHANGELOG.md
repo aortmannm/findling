@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Strict Semantic Versioning.** `pyproject.toml` holds the one version (plain
+  `MAJOR.MINOR.PATCH`; now `0.1.0`, the first release once tagged); the web app,
+  the API and the image follow it, and a test checks they agree.
+  [docs/RELEASING.md](docs/RELEASING.md) says what counts as breaking and how to
+  release. A `release` workflow runs only for `vX.Y.Z` tags: it checks the tag
+  against the version and pushes a multi-arch image to GHCR as `X.Y.Z`, `X.Y`,
+  `X` and `latest`. The image carries `org.opencontainers.image.*` labels.
+- docs/API.md documents search paging (`offset`, `has_more`, `totals`).
 - **Back to top.** Once the results are scrolled more than a screen down, a round
   button at the bottom right (above the phone tab bar) scrolls back up, smoothly
   unless reduced motion is set, and puts the cursor in the search box.
@@ -329,6 +337,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Removed
 
+- The `-cuda` image variant is no longer promised in ARCHITECTURE.md; it was
+  never built.
 - **Google Keep** is no longer listed as a planned connector: it has no
   official API outside Google Workspace.
 - The shared `FINDLING_ACCESS_TOKEN` from development builds: sign in with an account and

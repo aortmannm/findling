@@ -19,6 +19,15 @@ COPY app ./app
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable --reinstall-package findling
 
 FROM python:3.12-slim
+# Set by the release workflow from pyproject.toml (docs/RELEASING.md); "dev" for local builds.
+ARG VERSION=dev
+ARG REVISION=unknown
+LABEL org.opencontainers.image.title="Findling" \
+      org.opencontainers.image.description="Local search across your self-hosted services" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://github.com/aortmannm/findling" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}"
 RUN useradd --system --uid 10001 --home-dir /data findling \
     && mkdir -p /data /config /connectors && chown findling /data
 COPY --from=build /app/.venv /app/.venv

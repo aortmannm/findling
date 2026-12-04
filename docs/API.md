@@ -1,7 +1,41 @@
-# API errors
+# API
 
 The REST API lives under `/api/v1`; its OpenAPI schema is at
-`/api/v1/openapi.json` (admins). Every error response, from an endpoint, the
+`/api/v1/openapi.json` (admins). Its `info.version` is the Findling version; see
+[RELEASING.md](RELEASING.md) for what may change between versions.
+
+## Search and paging
+
+`GET /api/v1/search` answers one page of a ranked list. It never calls an LLM.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `q` | `""` | The query, up to 500 characters. Empty with a date range: the items in that range, newest first. Empty without one: no hits |
+| `limit` | 20 | Hits per page, 1–100 |
+| `offset` | 0 | Where the page starts in the ranked list, 0–900 |
+| `source` | all | Repeat to search only these sources |
+| `from`, `to`, `undated` | – | Time range; see the OpenAPI schema |
+| `semantic_ratio` | 0.5 | 0 = keywords only, 1 = meaning only |
+
+The answer, besides `query`, `took_ms` and `hits`:
+
+| Field | Meaning |
+|---|---|
+| `offset` | Where this page starts |
+| `has_more` | Another page follows; ask for it with `offset` + the number of `hits` |
+| `totals` | Matching items per queried source over all pages; `null` if the index can't count them |
+| `total` | The sum of `totals` |
+| `total_is_lower_bound` | The totals are "at least": hits found only by meaning may follow further down |
+| `filters` | The filters that were applied |
+
+The order is stable while the index doesn't change, so paging with the same query
+and filters returns each hit once. Stop when `has_more` is false or a page comes
+back empty. To page through one source, send the same `source` filter with every
+page; `totals` stays the same across pages.
+
+## Errors
+
+Every error response, from an endpoint, the
 sign-in check or the framework, has one shape:
 
 ```json

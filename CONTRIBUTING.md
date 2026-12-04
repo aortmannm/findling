@@ -63,4 +63,7 @@ A connector can also live in its own package: register the class under the
   changes visibly, and before a release.
 - **Contracts:** the connector SDK, the `/api/v1` API and the config format
   are public. Breaking changes need a deprecation period and a note in
-  [CHANGELOG.md](CHANGELOG.md).
+  [CHANGELOG.md](CHANGELOG.md). Versions follow SemVer strictly; what counts as
+  breaking, and how a release is made: [docs/RELEASING.md](docs/RELEASING.md).
+- **Changelog:** every user-visible change adds a line under `[Unreleased]` in
+  [CHANGELOG.md](CHANGELOG.md) in the same PR.

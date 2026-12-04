@@ -45,5 +45,7 @@
 - [x] First-start wizard: no login, password, or password + two-factor codes (Authy and other TOTP apps); the first visitor sets it up (a setup code from the log unless on a private network); later changes need an admin or a setup code
 - [ ] Re-enable CI once the Actions billing/minutes issue is fixed (free once the repo is public): the `push` and `pull_request` triggers are back in `.github/workflows/ci.yml`; still needed: "Enable workflow" under Actions → CI on GitHub (the workflow is disabled there)
 - [x] No homelab details in tracked files (privacy guard green)
-- [x] README screenshots from fake data
+- [x] README screenshots from fake data (`npm run screenshots`)
+- [x] Strict SemVer with one version source and a tag-only release workflow to GHCR (docs/RELEASING.md)
+- [ ] First release: tag `v0.1.0` (the owner decides when), allow GHCR publishing for the repo
 - [x] CONTRIBUTING.md, SECURITY.md, CI (workflows written; GitHub Actions has not run them yet)
