@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-04
+
 ### Added
 
 - **Scroll buttons and mouse drag for the source filter row.** When the pills
@@ -459,3 +461,6 @@ All notable changes to this project are documented here. The format follows
   `/api/v1/health`, `/api/v1/status`. CLI: `serve`, `sync`, `config check`,
   `connector new`, `connector list`.
 - `compose.yaml` with `ollama` and `tika` profiles, Dockerfile, CI.
+
+[Unreleased]: https://github.com/aortmannm/findling/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/aortmannm/findling/releases/tag/v0.1.0
