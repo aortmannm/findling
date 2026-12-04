@@ -20,6 +20,7 @@ is reported and never stops the others.
 
 import logging
 import time
+from collections import deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -54,25 +55,65 @@ class SyncReport:
         return self.error is None
 
 
+RATE_WINDOW = 300.0  # seconds of recent progress the rate is measured over
+RATE_MIN_SPAN = 30.0  # no rate or ETA until progress has been watched this long
+_SAMPLE_EVERY = 1.0  # seconds between stored samples
+
+
 @dataclass
 class Progress:
-    """A sync that is running now. ``total`` is an estimate and may be unknown."""
+    """A sync that is running now. ``total`` is an estimate and may be unknown.
+
+    The rate counts only items finished while this process watched, over the last
+    ``RATE_WINDOW`` seconds, so a resumed sync that starts at a high ``done`` count
+    shows its real pace and settles quickly when the pace changes.
+    """
 
     source: str
     mode: str
     started: float  # time.monotonic()
     done: int = 0
     total: int | None = None
+    _samples: deque[tuple[float, int]] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._samples = deque([(self.started, self.done)])
+
+    def resume_from(self, done: int, now: float | None = None) -> None:
+        """Start counting at ``done`` items already finished before this run."""
+        self.done = done
+        self._samples = deque([(_now(now), done)])
+
+    def advance(self, now: float | None = None) -> None:
+        """One more item finished."""
+        self.done += 1
+        at = _now(now)
+        if at - self._samples[-1][0] >= _SAMPLE_EVERY:
+            self._samples.append((at, self.done))
+        while len(self._samples) > 1 and self._samples[1][0] <= at - RATE_WINDOW:
+            self._samples.popleft()
 
     def rate_per_minute(self, now: float | None = None) -> float:
-        elapsed = (time.monotonic() if now is None else now) - self.started
-        return 0.0 if elapsed <= 0 else self.done / elapsed * 60
+        at = _now(now)
+        base_at, base_done = self._samples[0]
+        for sample in self._samples:
+            if sample[0] > at - RATE_WINDOW:
+                break
+            base_at, base_done = sample
+        elapsed = at - base_at
+        if at - self._samples[0][0] < RATE_MIN_SPAN or elapsed <= 0:
+            return 0.0
+        return (self.done - base_done) / elapsed * 60
 
     def eta_seconds(self, now: float | None = None) -> float | None:
         rate = self.rate_per_minute(now)
         if self.total is None or rate <= 0:
             return None
         return max(0.0, (self.total - self.done) / rate * 60)
+
+
+def _now(now: float | None) -> float:
+    return time.monotonic() if now is None else now
 
 
 class SyncEngine:
@@ -157,7 +198,7 @@ class SyncEngine:
         events = self._full_events(source, connector)
         earlier = self.state.pass_seen(source)
         if (progress := self.progress.get(source)) is not None:
-            progress.done = len(earlier)  # a resumed pass shows what is already done
+            progress.resume_from(len(earlier))  # a resumed pass shows what is already done
         for event in events:
             if isinstance(event, Checkpoint):
                 cursor = event.cursor  # only valid once the whole pass is through
@@ -227,7 +268,7 @@ class SyncEngine:
 
     def _upsert(self, source: str, item: Item, report: SyncReport) -> None:
         if (progress := self.progress.get(source)) is not None:
-            progress.done += 1
+            progress.advance()
         try:
             changed = self.pipeline.upsert(source, item)
         except Exception:

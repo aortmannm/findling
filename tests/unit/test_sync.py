@@ -102,11 +102,46 @@ def test_progress_is_visible_while_a_sync_runs(setup: Setup) -> None:
     assert seen[:1] == [(0, 2)], "later full syncs estimate from last time"
 
 
+def _advance(progress: Progress, count: int, start: float, seconds: float) -> None:
+    """``count`` items spread evenly over ``seconds`` from ``start``."""
+    for i in range(1, count + 1):
+        progress.advance(now=start + seconds * i / count)
+
+
 def test_rate_and_eta() -> None:
-    progress = Progress("notes", "full", started=100.0, done=30, total=90)
+    progress = Progress("notes", "full", started=100.0, total=90)
+    _advance(progress, 30, start=100.0, seconds=60.0)
     assert progress.rate_per_minute(now=160.0) == 30.0
     assert progress.eta_seconds(now=160.0) == 120.0
-    assert Progress("notes", "full", started=100.0, done=0).eta_seconds(now=160.0) is None
+
+
+def test_no_rate_or_eta_before_enough_samples() -> None:
+    progress = Progress("notes", "full", started=100.0, total=90)
+    _advance(progress, 5, start=100.0, seconds=10.0)
+    assert progress.rate_per_minute(now=110.0) == 0.0
+    assert progress.eta_seconds(now=110.0) is None
+
+
+def test_resumed_sync_counts_only_items_done_since_the_restart() -> None:
+    progress = Progress("mail", "full", started=100.0, total=20_000)
+    progress.resume_from(15_000, now=100.0)
+    _advance(progress, 100, start=100.0, seconds=60.0)
+    assert progress.done == 15_100
+    assert progress.rate_per_minute(now=160.0) == 100.0
+    assert progress.eta_seconds(now=160.0) == 4_900 / 100 * 60
+
+
+def test_rate_follows_the_recent_pace() -> None:
+    progress = Progress("mail", "full", started=0.0, total=100_000)
+    _advance(progress, 6_000, start=0.0, seconds=600.0)  # 600/min for ten minutes
+    _advance(progress, 600, start=600.0, seconds=600.0)  # then 60/min
+    assert progress.rate_per_minute(now=1200.0) == pytest.approx(60.0, rel=0.05)
+
+
+def test_rate_drops_while_nothing_finishes() -> None:
+    progress = Progress("mail", "full", started=0.0, total=1_000)
+    _advance(progress, 120, start=0.0, seconds=60.0)
+    assert progress.rate_per_minute(now=120.0) == 60.0
 
 
 class BookmarkingConnector(ListConnector):
@@ -161,6 +196,30 @@ class ReconcilingConnector(ListConnector):
     def changes(self, cursor: str) -> Iterator[Item | Delete | Checkpoint | Reconcile]:
         yield Reconcile(frozenset(self.rows))
         yield Checkpoint(cursor)
+
+
+def test_resumed_sync_reports_the_items_already_done() -> None:
+    index, state = MemoryIndex(), StateStore(":memory:")
+    pipeline = Pipeline(index, CountingEmbedder(), state)
+    pipeline.prepare()
+    engine = SyncEngine(pipeline, state)
+    connector = BookmarkingConnector()
+    for item_id in "abc":
+        connector.put(item_id, f"Mail {item_id}")
+    connector.crash_after = 2
+    engine.sync("notes", connector, full=True)
+    connector.crash_after = None
+    seen: list[int] = []
+    resumed = connector.resume_full_sync
+
+    def watching(position: str) -> Iterator[Item | Checkpoint | Bookmark]:
+        for event in resumed(position):
+            seen.append(engine.progress["notes"].done)
+            yield event
+
+    connector.resume_full_sync = watching  # type: ignore[method-assign]
+    engine.sync("notes", connector, full=True)
+    assert seen[0] == 2, "starts at what the first pass finished"
 
 
 def test_reconcile_in_changes_removes_what_is_gone() -> None:

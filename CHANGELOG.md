@@ -15,6 +15,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Sync rate and time left are right after a restart.** A resumed full sync
+  divided every item already done by the time since the restart, so it showed
+  far too high a rate and too short a time left. The rate now counts only items
+  finished in the last five minutes, and neither is shown for the first 30 s.
 - **A large import no longer stalls other sources, or itself, on the index.**
   The write buffer was shared by every source, so each 60-second incremental
   sync of another source sent the import's half-full buffer as tiny tasks and
