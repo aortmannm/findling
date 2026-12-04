@@ -18,8 +18,14 @@ service it lives in. Searching for "fork settings" finds your note
 > offline PWA are next. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 <p align="center">
-  <img src="docs/images/search-desktop.png" alt="Searching for 'contract' finds a German purchase contract and lease" width="640">
-  <img src="docs/images/search-phone-dark.png" alt="The same search on a phone in dark mode" width="200">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/search-desktop-dark.png">
+    <img src="docs/images/search-desktop-light.png" alt="Searching for 'contract' finds German and English contracts, with a cited answer next to the results" width="640">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/search-phone-dark.png">
+    <img src="docs/images/search-phone-light.png" alt="The same search on a phone" width="200">
+  </picture>
 </p>
 <p align="center"><sub>Screenshots use invented data.</sub></p>
 

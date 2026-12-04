@@ -65,6 +65,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **New screenshots** in the README, in the Findling look, light and dark, desktop
+  and phone. `npm run screenshots` in `web/` regenerates them from invented demo
+  data with Playwright, so each release can refresh them.
 - **Homepage settings:** `url` is optional now (set it or `config_dir`), and the
   HTTP-service settings that never applied to Homepage (`token`, `max_rate`,
   `public_url`, `web_app`) are gone; remove them from a `[connectors.homepage]`

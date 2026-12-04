@@ -57,6 +57,10 @@ A connector can also live in its own package: register the class under the
 - **Privacy:** never commit real hostnames, addresses, names, tokens or data,
   not even in tests. Use `example.com`, `192.0.2.x` and made-up names. The
   privacy guard in the hooks catches the common cases; don't bypass it.
+- **Screenshots:** `cd web && npm run screenshots` rebuilds the app and writes
+  the README pictures (desktop and phone, light and dark) from the invented data
+  in `web/scripts/demo.ts`; no server or real data involved. Run it when the UI
+  changes visibly, and before a release.
 - **Contracts:** the connector SDK, the `/api/v1` API and the config format
   are public. Breaking changes need a deprecation period and a note in
   [CHANGELOG.md](CHANGELOG.md).
