@@ -94,6 +94,18 @@ class SearchSettings(BaseModel):
     )
 
 
+class LimitSettings(BaseModel):
+    """Requests per minute per caller (a signed-in user, else a client address); 0 turns
+    a limit off. Short bursts up to a minute's worth pass, so typing, paging and a
+    service's batch of webhooks never notice; only a steady flood gets 429."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    search_per_minute: int = Field(600, ge=0, description="/api/v1/search per caller.")
+    ask_per_minute: int = Field(30, ge=0, description="/api/v1/ask per caller.")
+    webhook_per_minute: int = Field(300, ge=0, description="/api/v1/hooks/* per client address.")
+
+
 class IngestSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -149,6 +161,7 @@ class Settings(BaseSettings):
     offline: OfflineSettings = OfflineSettings()
     search: SearchSettings = SearchSettings()
     ingest: IngestSettings = IngestSettings()
+    limits: LimitSettings = LimitSettings()
     auth: AuthSettings = AuthSettings()
     connectors: dict[str, ConnectorSection] = {}
 

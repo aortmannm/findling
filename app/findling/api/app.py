@@ -29,6 +29,7 @@ from findling.api.filters import (
     FiltersOut,
     search_filters,
 )
+from findling.api.ratelimit import RateLimiter, enforce
 from findling.api.web import web_files
 from findling.auth.access import can_manage
 from findling.auth.service import Principal
@@ -431,6 +432,8 @@ def create_app(
     app.include_router(account.router)
     app.include_router(oauth.router)
 
+    limiter = RateLimiter()
+
     def runtime_of(request: Request) -> Runtime:
         runtime: Runtime = request.app.state.runtime
         return runtime
@@ -550,6 +553,7 @@ def create_app(
         An empty `q` with a date range lists the items in that range, newest first.
         """
         runtime = runtime_of(request)
+        enforce(limiter, "search", request, runtime.settings.limits.search_per_minute)
         started = time.perf_counter()
         text = q.strip()
         filters = search_filters(source, date_from, date_to, undated)
@@ -610,7 +614,14 @@ def create_app(
         request: Request,
         source: str,
         payload: Annotated[dict[str, Any], Body()],
-        secret: Annotated[str | None, Query()] = None,
+        secret: Annotated[
+            str | None,
+            Query(
+                deprecated=True,
+                description="Deprecated: send the X-Findling-Secret header instead. A "
+                "secret in the URL ends up in proxy and access logs.",
+            ),
+        ] = None,
         x_findling_secret: Annotated[str | None, Header()] = None,
         x_recallo_secret: Annotated[
             str | None, Header(deprecated=True, description="The pre-rename X-Findling-Secret.")
@@ -618,9 +629,16 @@ def create_app(
     ) -> HookOut:
         """Webhook for a source: the service reports a change, Findling indexes it right away."""
         runtime = runtime_of(request)
+        enforce(limiter, "hook", request, runtime.settings.limits.webhook_per_minute)
         connector = runtime.connectors.get(source)
         expected = connector.config.webhook_secret if connector else None
         given = x_findling_secret or x_recallo_secret or secret or ""
+        if secret and not (x_findling_secret or x_recallo_secret):
+            log.warning(
+                "webhook secret sent in the URL (?secret=) is deprecated and will stop "
+                "working in a later minor release; send the X-Findling-Secret header",
+                extra={"source": source},
+            )
         if connector is None or expected is None:
             raise ApiError(404, Code.NOT_FOUND, f"no webhook for source {source!r}")
         if not hmac.compare_digest(given.encode(), expected.get_secret_value().encode()):
@@ -646,6 +664,7 @@ def create_app(
         Slow by nature; search never waits for it.
         """
         runtime = runtime_of(request)
+        enforce(limiter, "ask", request, runtime.settings.limits.ask_per_minute)
         answerer = runtime.answerer
         if answerer is None:
             raise ApiError(

@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Rate limits** on `/api/v1/search`, `/api/v1/ask` and `/api/v1/hooks/*`, per
+  signed-in user or client address, set in `[limits]` (600, 30 and 300 a minute by
+  default, bursts up to a minute's worth; 0 turns one off). Over the limit: 429
+  `too_many_requests` with `Retry-After`.
+- **Project hygiene:** a Code of Conduct (Contributor Covenant 2.1), Dependabot
+  (Python, npm, Docker, Compose and Actions; weekly, grouped), a gitleaks scan of the
+  whole history in CI, and the Dockerfile's base images pinned by digest.
 - **Strict Semantic Versioning.** `pyproject.toml` holds the one version (plain
   `MAJOR.MINOR.PATCH`; now `0.1.0`, the first release once tagged); the web app,
   the API and the image follow it, and a test checks they agree.
@@ -73,6 +80,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Deprecated:** the webhook secret in the URL (`?secret=`). Send the
+  `X-Findling-Secret` header; the URL form logs a warning and will be removed in a
+  later minor release.
 - **New screenshots** in the README, in the Findling look, light and dark, desktop
   and phone. `npm run screenshots` in `web/` regenerates them from invented demo
   data with Playwright, so each release can refresh them.

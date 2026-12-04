@@ -1,15 +1,16 @@
 # syntax=docker/dockerfile:1
 # Findling: API, web app, connectors and the built-in embedder in one image.
 
-FROM node:22-slim AS web
+# Base images pinned by digest; Dependabot proposes updates (.github/dependabot.yml).
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web ./
 RUN npm run build
 
-FROM python:3.12-slim AS build
-COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /bin/uv
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
+COPY --from=ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
@@ -18,7 +19,7 @@ COPY README.md LICENSE ./
 COPY app ./app
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable --reinstall-package findling
 
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 # Set by the release workflow from pyproject.toml (docs/RELEASING.md); "dev" for local builds.
 ARG VERSION=dev
 ARG REVISION=unknown

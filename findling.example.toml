@@ -36,6 +36,13 @@ backend = "builtin"          # CPU, in-process; or "ollama", "openai"
 
 # How much text per item is indexed (about 60 pages); 0 = no limit.
 # How many sources sync at the same time.
+# Requests per minute per caller (signed-in user, else address); 0 = no limit.
+# Bursts up to a minute's worth pass, so one person never notices.
+# [limits]
+# search_per_minute = 600
+# ask_per_minute = 30
+# webhook_per_minute = 300
+
 # [ingest]
 # max_text_chars = 200000
 # parallel_sources = 3

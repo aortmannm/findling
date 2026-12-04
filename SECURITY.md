@@ -126,6 +126,13 @@ for headless setups; a mode fixed in the config can't be changed in the web app.
   `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on API answers.
 - **Proxies:** `X-Forwarded-For` and `X-Forwarded-Proto` count only from
   addresses in `auth.trusted_proxies`.
+- **Rate limits:** search, Ask and webhooks are limited per caller (the signed-in
+  user, else the client address): 600, 30 and 300 requests a minute by default,
+  with bursts up to a minute's worth, set in `[limits]`. Over the limit: 429
+  `too_many_requests` with `Retry-After`. Failed sign-ins have their own backoff.
+- **Webhook secrets** go in the `X-Findling-Secret` header. The `?secret=` URL form
+  still works but is deprecated (it ends up in proxy logs), logs a warning, and
+  will be removed in a later minor release.
 
 ### Data
 

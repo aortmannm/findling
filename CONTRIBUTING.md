@@ -44,6 +44,8 @@ A connector can also live in its own package: register the class under the
 
 ## Everything else
 
+- **Conduct:** this project follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 - **Read first:** [ARCHITECTURE](docs/ARCHITECTURE.md) and
   [ROADMAP](docs/ROADMAP.md). Larger changes start as an issue.
 - **Rules that don't bend:** connectors never write to a service; no connector

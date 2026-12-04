@@ -46,6 +46,7 @@
 - [ ] Re-enable CI once the Actions billing/minutes issue is fixed (free once the repo is public): the `push` and `pull_request` triggers are back in `.github/workflows/ci.yml`; still needed: "Enable workflow" under Actions → CI on GitHub (the workflow is disabled there)
 - [x] No homelab details in tracked files (privacy guard green)
 - [x] README screenshots from fake data (`npm run screenshots`)
+- [x] Code of Conduct, Dependabot, gitleaks in CI, base images pinned by digest, rate limits on search/Ask/webhooks
 - [x] Strict SemVer with one version source and a tag-only release workflow to GHCR (docs/RELEASING.md)
 - [ ] First release: tag `v0.1.0` (the owner decides when), allow GHCR publishing for the repo
 - [x] CONTRIBUTING.md, SECURITY.md, CI (workflows written; GitHub Actions has not run them yet)
