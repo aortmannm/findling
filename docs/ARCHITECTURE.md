@@ -167,7 +167,11 @@ server can't be reached.
   it. The offline bundle carries only the visible sources; its epoch covers the
   user and that set, so a phone starts over when access is taken back, and the
   web app wipes the copy and kept originals when another account signs in on the
-  device. There is no per-item access inside a source: share a source only with
+  device. Users who aren't admins add their own sources, but only of connector
+  types marked `user_addable` (a mailbox at a fixed address), with
+  `admin_only_settings` left at their defaults; any other type could point the
+  server at hosts on its network. Owners share their sources; only admins hand
+  one to another owner. There is no per-item access inside a source: share a source only with
   people who may see everything its token sees. Secrets stay encrypted with the
   server key; the operator of the server can read all data.
 - Per-connector exclusions (paths, tags, entity domains) are part of the config.

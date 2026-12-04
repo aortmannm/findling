@@ -1,6 +1,8 @@
 """Who finds which source: private sources never reach another account."""
 
 from collections.abc import Iterator
+from contextlib import ExitStack
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,8 +12,11 @@ from findling.auth.access import Pinned, SourceAccessPolicy, can_see
 from findling.auth.service import Principal
 from findling.auth.store import AuthStore, SourceAccess, User
 from findling.config import ConnectorSection
+from findling.crypto import SecretBox
 from findling.offline import OfflineStore
-from findling.runtime import Runtime
+from findling.runtime import Runtime, _sources
+from findling.sdk import Bookmark, Checkpoint, Connector, ConnectorConfig, Delete, Item, Reconcile
+from findling.sources import SavedSources
 from tests.support import CountingEmbedder, ListConnector
 from tests.unit.conftest import ADMIN_PASSWORD
 from tests.unit.test_ask import EchoAnswerer
@@ -191,3 +196,111 @@ def test_toml_pinned_access_cant_be_changed_on_the_page(
     assert client.get("/api/v1/status").json()["sources"][0]["pinned"] is True
     refused = client.put("/api/v1/sources/notes/access", json={"visibility": "private"})
     assert refused.status_code == 409
+
+
+class MailboxConfig(ConnectorConfig):
+    host: str = "mail.example"
+
+
+class Mailbox(Connector[MailboxConfig]):
+    """A user-addable test type whose address only admins may change."""
+
+    name = "mailbox"
+    Config = MailboxConfig
+    user_addable = True
+    admin_only_settings = frozenset({"host"})
+    sensitive = True
+
+    def full_sync(self) -> Iterator[Item | Checkpoint | Bookmark]:
+        yield Checkpoint("0")
+
+    def changes(self, cursor: str) -> Iterator[Item | Delete | Checkpoint | Reconcile]:
+        yield Checkpoint(cursor)
+
+
+@pytest.fixture
+def users_add_sources(
+    runtime: Runtime, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[dict[str, TestClient]]:
+    """``ada`` (admin), ``kim`` and ``lee``, with the ``mailbox`` type installed."""
+    runtime.registry.types["mailbox"] = Mailbox
+    runtime.registry.types["list"] = ListConnector
+    runtime.saved = SavedSources(tmp_path / "sources.json", SecretBox.generate())
+
+    def reload() -> None:  # keeps the test types instead of discovering installed ones
+        runtime.connectors, runtime.source_errors = _sources(
+            runtime.settings, runtime.registry, runtime.extractors, runtime.saved.load()
+        )
+
+    monkeypatch.setattr(runtime, "reload_connectors", reload)
+    app = create_app(lambda: runtime, background_sync=False)
+    clients: dict[str, TestClient] = {}
+    with ExitStack() as stack:
+        for name, role in (("ada", "admin"), ("kim", "user"), ("lee", "user")):
+            clients[name] = stack.enter_context(TestClient(app, headers={"X-Findling-CSRF": "1"}))
+            runtime.auth.create_user(name, f"{name}'s long password", role)  # type: ignore[arg-type]
+            signed_in = clients[name].post(
+                "/api/v1/auth/login",
+                json={"username": name, "password": f"{name}'s long password"},
+            )
+            assert signed_in.status_code == 200, signed_in.text
+        yield clients
+
+
+def add(client: TestClient, source: str, **settings: str) -> int:
+    body = {"type": "mailbox", "source": source, "settings": settings}
+    status: int = client.post("/api/v1/sources", json=body).status_code
+    return status
+
+
+def test_users_add_private_sources_of_safe_types_only(
+    users_add_sources: dict[str, TestClient], runtime: Runtime
+) -> None:
+    kim, lee, ada = (users_add_sources[n] for n in ("kim", "lee", "ada"))
+    offered = {c["type"]: c for c in kim.get("/api/v1/connectors").json()}
+    assert set(offered) == {"mailbox"}
+    assert "host" not in offered["mailbox"]["settings_schema"]["properties"]
+    assert offered["mailbox"]["sensitive"] is True
+    assert add(kim, "kim_mail", host="192.0.2.7") == 200
+    assert "host" not in runtime.saved.load()["kim_mail"]["settings"], "admins only"
+    list_body = {"type": "list", "source": "kim_list", "settings": {}}
+    assert kim.post("/api/v1/sources", json=list_body).status_code == 404
+    mine = {s["name"]: s for s in kim.get("/api/v1/status").json()["sources"]}
+    assert mine["kim_mail"]["owner"] == "kim"
+    assert mine["kim_mail"]["can_manage"] is True
+    assert "kim_mail" not in {s["name"] for s in lee.get("/api/v1/status").json()["sources"]}
+    admin_view = {s["name"]: s for s in ada.get("/api/v1/status").json()["sources"]}
+    assert admin_view["kim_mail"]["can_manage"] is True, "admins manage every source"
+
+
+def test_other_users_cant_touch_or_take_over_a_source(
+    users_add_sources: dict[str, TestClient],
+) -> None:
+    kim, lee = users_add_sources["kim"], users_add_sources["lee"]
+    assert add(kim, "kim_mail") == 200
+    assert add(lee, "kim_mail") == 409, "a taken name is never overwritten"
+    assert lee.get("/api/v1/sources/kim_mail/settings").status_code == 404
+    assert lee.post("/api/v1/sources/kim_mail/enabled", json={"enabled": False}).status_code == 404
+    assert (
+        lee.put("/api/v1/sources/kim_mail/access", json={"visibility": "everyone"}).status_code
+        == 404
+    )
+    assert lee.delete("/api/v1/sources/kim_mail").status_code == 404
+    assert kim.get("/api/v1/sources/kim_mail/settings").status_code == 200
+
+
+def test_owners_share_but_only_admins_hand_over(
+    users_add_sources: dict[str, TestClient],
+) -> None:
+    kim, lee = users_add_sources["kim"], users_add_sources["lee"]
+    assert add(kim, "kim_mail") == 200
+    shared = kim.put(
+        "/api/v1/sources/kim_mail/access", json={"visibility": "users", "shared_with": ["lee"]}
+    )
+    assert shared.status_code == 200
+    assert "kim_mail" in {s["name"] for s in lee.get("/api/v1/status").json()["sources"]}
+    seen = {s["name"]: s for s in lee.get("/api/v1/status").json()["sources"]}["kim_mail"]
+    assert (seen["can_manage"], seen["shared_with"]) == (False, [])
+    handover = {"visibility": "private", "owner": "lee"}
+    assert kim.put("/api/v1/sources/kim_mail/access", json=handover).status_code == 403
+    assert {u["username"] for u in lee.get("/api/v1/users").json()} == {"ada", "kim", "lee"}

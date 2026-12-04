@@ -32,6 +32,7 @@ class Flow:
     redirect_uri: str
     verifier: str
     started: float
+    owner_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +40,8 @@ class SignedIn:
     type_name: str
     source: str
     settings: dict[str, Any]  # with the refresh token in spec.token_field
+    #: The account that started the sign-in; it owns the source.
+    owner_id: int | None = None
 
 
 class OAuthFlows:
@@ -55,6 +58,7 @@ class OAuthFlows:
         source: str,
         settings: dict[str, Any],
         redirect_uri: str,
+        owner_id: int | None = None,
     ) -> str:
         """The provider's sign-in address for a new flow."""
         client_id = str(settings.get(spec.client_id_field) or "")
@@ -65,7 +69,14 @@ class OAuthFlows:
         with self._lock:
             self._forget_old()
             self._flows[state] = Flow(
-                type_name, source, dict(settings), spec, redirect_uri, verifier, time.monotonic()
+                type_name,
+                source,
+                dict(settings),
+                spec,
+                redirect_uri,
+                verifier,
+                time.monotonic(),
+                owner_id,
             )
         return authorize_url(
             spec, client_id=client_id, redirect_uri=redirect_uri, state=state, challenge=challenge
@@ -88,7 +99,9 @@ class OAuthFlows:
             redirect_uri=flow.redirect_uri,
             transport=self.transport,
         )
-        return SignedIn(flow.type_name, flow.source, {**settings, spec.token_field: token})
+        return SignedIn(
+            flow.type_name, flow.source, {**settings, spec.token_field: token}, flow.owner_id
+        )
 
     def _forget_old(self) -> None:
         now = time.monotonic()

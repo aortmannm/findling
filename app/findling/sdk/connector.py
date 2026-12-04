@@ -103,6 +103,15 @@ class Connector[C: ConnectorConfig](ABC):
     #: Sign-in with OAuth 2 (authorization code + PKCE) on the setup page; the refresh
     #: token lands in the config field the spec names, never in the browser.
     oauth: ClassVar[OAuthSpec | None] = None
+    #: Users who aren't admins may add a source of this type for themselves. Only
+    #: for services at a fixed address (a cloud mailbox): a setting that points
+    #: Findling at any host would let every user probe the server's network.
+    user_addable: ClassVar[bool] = False
+    #: Settings only admins may change; for other users they keep their defaults
+    #: (e.g. the API or IMAP address of a ``user_addable`` connector).
+    admin_only_settings: ClassVar[frozenset[str]] = frozenset()
+    #: Holds private data such as mail: the app asks before it is shared with everyone.
+    sensitive: ClassVar[bool] = False
 
     @classmethod
     def detect(cls, http: HttpClient) -> bool:

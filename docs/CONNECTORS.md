@@ -66,6 +66,9 @@ class NotesConnector(Connector[NotesConfig]):
 | `Reconcile(ids)` in `changes()` | no | Every id the service has now; Findling removes the rest. For services that list ids cheaply but can't report deletions |
 | `raise CursorExpiredError` in `changes()` | no | The service refused the cursor (an expired sync token); Findling runs a full sync |
 | `full_sync_every` | no | Seconds between routine full syncs (default a day); `None` when `changes()` reports every deletion |
+| `user_addable` | no | `True` lets users who aren't admins add a source of this type for themselves. Only for a service at a fixed address (a cloud mailbox); a setting that points Findling at any host would let every user probe the server's network |
+| `admin_only_settings` | no | Settings users who aren't admins can't change; they keep their defaults (e.g. `{"api_url", "token_url"}` for Gmail). Hidden from those users' setup form |
+| `sensitive` | no | `True` for private data such as mail: the Sources page asks before such a source is shared with everyone |
 | `oauth = OAuthSpec(...)` | no | Sign-in with OAuth 2 (code + PKCE) on the setup page; the refresh token lands in a config field, encrypted. Use `RefreshTokenAuth` for the HTTP client. See `connectors/gmail.py` |
 
 **Services that can only list everything.** Subclass `SnapshotConnector` instead and

@@ -86,6 +86,9 @@ class GmailConnector(Connector[GmailConfig]):
     title = "Gmail"
     Config = GmailConfig
     oauth = GOOGLE
+    user_addable = True
+    admin_only_settings = frozenset({"api_url", "token_url"})
+    sensitive = True
     full_sync_every = None  # the history feed reports deletions; no daily full pass
     #: Bookmark the first sync this often (messages).
     bookmark_every = 200

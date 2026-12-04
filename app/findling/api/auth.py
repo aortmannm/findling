@@ -47,7 +47,7 @@ _PUBLIC = {
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/configure"),
     # The provider sends the browser back here cross-site, so the SameSite=Strict
-    # session cookie is missing; the single-use, ten-minute `state` an admin started
+    # session cookie is missing; the single-use, ten-minute `state` a user started
     # the flow with is what authorizes it (see api/oauth.py).
     ("GET", "/api/v1/oauth/callback"),
 }
@@ -59,6 +59,12 @@ _SCOPES: list[tuple[str, Scope | None]] = [
     ("/api/v1/ask", "ask"),
     ("/api/v1/offline/", "offline"),
     ("/api/v1/items/", "offline"),
+    ("/api/v1/users", "search"),  # user names, to share a source with
+    # Own sources (each route checks who manages which source); the rest is admin.
+    ("/api/v1/connectors/reload", "admin"),
+    ("/api/v1/connectors", "sources"),
+    ("/api/v1/sources", "sources"),
+    ("/api/v1/oauth/", "sources"),
 ]
 #: Paths an admin who still has to set up two-factor codes may use.
 _ENROLL = ("/api/v1/auth/me", "/api/v1/auth/totp", "/api/v1/auth/logout")

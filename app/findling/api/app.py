@@ -33,6 +33,7 @@ from findling.api.web import web_files
 from findling.auth.access import can_manage
 from findling.auth.service import Principal
 from findling.auth.store import SourceAccess, Visibility
+from findling.connectors.registry import connector_types as installed_types
 from findling.display import display_type, source_label
 from findling.embed.builtin import BuiltinEmbedder
 from findling.errors import FindlingError
@@ -205,6 +206,14 @@ class ConnectorInfoOut(BaseModel):
     docs: str
     settings_schema: dict[str, Any]
     oauth: OAuthInfoOut | None = Field(None, description="Set when the source signs in.")
+    user_addable: bool = Field(False, description="Users who aren't admins may add one.")
+    sensitive: bool = Field(
+        False, description="Private data such as mail: ask before sharing it with everyone."
+    )
+
+
+class UserNameOut(BaseModel):
+    username: str
 
 
 class CheckIn(BaseModel):
@@ -346,6 +355,15 @@ def _connected(runtime: Runtime) -> set[tuple[str, str]]:
     return pairs
 
 
+def _without(schema: dict[str, Any], fields: frozenset[str]) -> dict[str, Any]:
+    """A settings schema without ``fields`` (settings the caller may not change)."""
+    out = dict(schema)
+    out["properties"] = {k: v for k, v in schema.get("properties", {}).items() if k not in fields}
+    if "required" in schema:
+        out["required"] = [k for k in schema["required"] if k not in fields]
+    return out
+
+
 def _line(data: dict[str, Any]) -> bytes:
     return (json.dumps(data, ensure_ascii=False) + "\n").encode()
 
@@ -422,27 +440,25 @@ def create_app(
         """Liveness: the process is up. Use /api/v1/status for dependencies."""
         return HealthOut(status="ok", version=__version__)
 
-    def principal_of(request: Request) -> Principal:
-        principal: Principal = request.state.principal
-        return principal
+    principal_of = sources.principal_of
 
     def visible(request: Request) -> frozenset[str]:
         return runtime_of(request).visible_sources(principal_of(request))
 
     def with_access(
-        runtime: Runtime, principal: Principal, sources: list[SourceOut]
+        runtime: Runtime, principal: Principal, listed: list[SourceOut]
     ) -> list[SourceOut]:
         """Owner and visibility on each source; only the sources the caller may see,
         or all of them for an admin. Errors only for those who manage the source."""
         user = principal.user
         if principal.via == "open":
-            return [s.model_copy(update={"can_manage": True}) for s in sources]
+            return [s.model_copy(update={"can_manage": True}) for s in listed]
         records = runtime.access_records()
         pinned = runtime.pinned_access()
         names = {u.id: u.username for u in runtime.auth.store.users()}
         seen = runtime.visible_sources(principal)
         out: list[SourceOut] = []
-        for source in sources:
+        for source in listed:
             access = records.get(source.name)
             manage = can_manage(access, user)
             if not manage and source.name not in seen:
@@ -767,6 +783,7 @@ def create_app(
     def switch_source(request: Request, name: str, body: SourceSwitchIn) -> StatusOut:
         """Switch a source on or off (admins). Off: it isn't synced; its items stay found."""
         runtime = runtime_of(request)
+        sources.require_manage(runtime, principal_of(request), name)
         if name not in runtime.settings.connectors and name not in runtime.saved.load():
             raise ApiError(404, Code.NOT_FOUND, f"no source {name!r}")
         runtime.state.set_source_enabled(name, body.enabled)
@@ -779,10 +796,15 @@ def create_app(
         Secrets are stored on the server only, encrypted, and never returned.
         """
         runtime = runtime_of(request)
-        settings = sources.keep_secrets(runtime, body.type, body.source, body.settings)
         principal = principal_of(request)
-        owner = principal.user.id if principal.via != "open" else None
-        sources.store(runtime, body.type, body.source, settings, owner_id=owner)
+        cls = sources.addable_type(runtime, principal, body.type)
+        sources.require_free_or_managed(runtime, principal, body.source)
+        settings = sources.keep_secrets(
+            runtime, body.type, body.source, sources.user_settings(cls, principal, body.settings)
+        )
+        sources.store(
+            runtime, body.type, body.source, settings, owner_id=sources.owner_id(principal)
+        )
         return status(request)
 
     @app.put("/api/v1/sources/{name}/access")
@@ -838,6 +860,7 @@ def create_app(
     def source_settings(request: Request, name: str) -> SourceSettingsOut:
         """A saved source's settings for editing (admins). Secrets are never returned."""
         runtime = runtime_of(request)
+        sources.require_manage(runtime, principal_of(request), name)
         saved = runtime.saved.load().get(name)
         cls = runtime.registry.types.get(saved["type"]) if saved else None
         if saved is None or cls is None:
@@ -854,6 +877,7 @@ def create_app(
     def remove_source(request: Request, name: str) -> StatusOut:
         """Remove a source saved from the setup page, and its items from the index (admins)."""
         runtime = runtime_of(request)
+        sources.require_manage(runtime, principal_of(request), name)
         if not runtime.saved.remove(name):
             raise ApiError(
                 404, Code.NOT_FOUND, f"no saved source {name!r} (sources in findling.toml stay)"
@@ -887,25 +911,47 @@ def create_app(
     def connector_types(request: Request) -> list[ConnectorInfoOut]:
         """Installed connector types with their docs and settings schema (for the setup page)."""
         setup_allowed(request)
-        return [
-            ConnectorInfoOut(
-                type=i.type,
-                summary=i.summary,
-                docs=i.docs,
-                settings_schema=i.schema,
-                oauth=OAuthInfoOut(provider=i.oauth.provider, token_field=i.oauth.token_field)
-                if i.oauth
-                else None,
+        principal = principal_of(request)
+        types = runtime_of(request).registry.types or installed_types()
+        out = []
+        for i in setup.describe(types):
+            cls = types[i.type]
+            if not (sources.is_admin(principal) or cls.user_addable):
+                continue
+            schema = i.schema
+            if not sources.is_admin(principal) and cls.admin_only_settings:
+                schema = _without(schema, cls.admin_only_settings)
+            out.append(
+                ConnectorInfoOut(
+                    type=i.type,
+                    summary=i.summary,
+                    docs=i.docs,
+                    settings_schema=schema,
+                    oauth=OAuthInfoOut(provider=i.oauth.provider, token_field=i.oauth.token_field)
+                    if i.oauth
+                    else None,
+                    user_addable=cls.user_addable,
+                    sensitive=cls.sensitive,
+                )
             )
-            for i in setup.describe(runtime_of(request).registry.types)
-        ]
+        return out
+
+    @app.get("/api/v1/users")
+    def user_names(request: Request) -> list[UserNameOut]:
+        """Every account's user name, to share a source with."""
+        return [UserNameOut(username=u.username) for u in runtime_of(request).auth.store.users()]
 
     @app.post("/api/v1/connectors/{type_name}/check")
     def check_connector(request: Request, type_name: str, body: CheckIn) -> CheckOut:
         """Validate settings and run the connector's health check. Writes no configuration."""
         setup_allowed(request)
         runtime = runtime_of(request)
-        settings = sources.keep_secrets(runtime, type_name, body.source, body.settings)
+        principal = principal_of(request)
+        cls = sources.addable_type(runtime, principal, type_name)
+        sources.require_free_or_managed(runtime, principal, body.source)
+        settings = sources.keep_secrets(
+            runtime, type_name, body.source, sources.user_settings(cls, principal, body.settings)
+        )
         result = setup.check_connection(
             type_name, body.source, settings, types=runtime.registry.types
         )

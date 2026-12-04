@@ -38,9 +38,16 @@ All notable changes to this project are documented here. The format follows
   visibility: private, shared with chosen users, or everyone with an account.
   Search, Ask, the offline copy and originals only include sources the caller
   may see; admins manage all sources but find only what is shared with them.
-  `PUT /api/v1/sources/{name}/access` sets it (admins for now), and
+  `PUT /api/v1/sources/{name}/access` sets it (owners and admins), and
   `/api/v1/status` shows owner and visibility. In `findling.toml`, `owner` and
   `visibility` in a source's section pin them.
+- **Users add their own sources and share them.** Every account sees the
+  Sources page. Users who aren't admins add sources of connector types marked
+  `user_addable` (Gmail, Gmail over IMAP), sign in with OAuth themselves, and
+  choose who finds them; admins also change a source's owner. New API scope
+  `sources` and `GET /api/v1/users` (user names, for sharing).
+- **Connector API (additive):** `user_addable`, `admin_only_settings` and
+  `sensitive` class attributes; see docs/CONNECTORS.md.
 - **Homepage connector, complete.** Nested service groups (in id, tags and
   text), `siteMonitor`/`ping` host names as searchable text, basic auth or an
   extra header for a proxy in front of Homepage (stored encrypted), and a

@@ -22,8 +22,8 @@ Role = Literal["admin", "user"]
 #: Who sees a source: its owner only, the owner and the users it is shared with, or all.
 Visibility = Literal["private", "users", "everyone"]
 VISIBILITIES: tuple[Visibility, ...] = ("private", "users", "everyone")
-Scope = Literal["search", "ask", "offline", "admin"]
-SCOPES: tuple[Scope, ...] = ("search", "ask", "offline", "admin")
+Scope = Literal["search", "ask", "offline", "sources", "admin"]
+SCOPES: tuple[Scope, ...] = ("search", "ask", "offline", "sources", "admin")
 TOKEN_PREFIX = "rct_"  # noqa: S105 - a marker that makes leaked tokens easy to spot
 
 _MIGRATIONS: list[Migration] = [
@@ -126,7 +126,9 @@ class User:
 
     @property
     def scopes(self) -> frozenset[Scope]:
-        return frozenset(SCOPES if self.role == "admin" else ("search", "ask", "offline"))
+        if self.role == "admin":
+            return frozenset(SCOPES)
+        return frozenset(("search", "ask", "offline", "sources"))
 
 
 @dataclass(frozen=True, slots=True)

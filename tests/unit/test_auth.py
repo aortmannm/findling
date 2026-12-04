@@ -275,8 +275,11 @@ def test_plain_users_cannot_configure_findling(client: TestClient, runtime: Runt
     with TestClient(create_app(lambda: runtime, background_sync=False), headers=CSRF) as kim:
         assert login(kim, "kim", "kim's long password").status_code == 200
         assert kim.get("/api/v1/search", params={"q": "x"}).status_code == 200
-        for path in ("/api/v1/connectors", "/api/v1/admin/users", "/api/v1/openapi.json"):
+        for path in ("/api/v1/admin/users", "/api/v1/openapi.json"):
             assert kim.get(path).status_code == 403, path
+        # Users add their own sources, but only of types without a free address.
+        offered = {c["type"] for c in kim.get("/api/v1/connectors").json()}
+        assert offered == {"gmail", "gmail_imap"}
         assert kim.post("/api/v1/discover", json={"hosts": ["192.0.2.1"]}).status_code == 403
         assert (
             kim.post("/api/v1/auth/tokens", json={"name": "x", "scopes": ["admin"]}).status_code

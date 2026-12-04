@@ -20,7 +20,19 @@ export interface StatusSource {
   progress: SyncProgress | null;
   last_sync: string | null;
   last_error: string | null;
+  /** User name of the owner; null if that account was deleted. */
+  owner: string | null;
+  visibility: Visibility;
+  /** Who it is shared with (visibility "users"); only for those who manage it. */
+  shared_with: string[];
+  /** The caller may change it: its owner, or an admin. */
+  can_manage: boolean;
+  /** Owner or visibility come from findling.toml. */
+  pinned: boolean;
 }
+
+/** Who finds a source's items: its owner, the owner and chosen users, or everyone. */
+export type Visibility = "private" | "users" | "everyone";
 
 export interface Status {
   ask: boolean;

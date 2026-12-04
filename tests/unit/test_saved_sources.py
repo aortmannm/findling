@@ -82,12 +82,13 @@ def test_removing_a_saved_source_also_removes_its_items(
     assert client.delete("/api/v1/sources/runbooks").status_code == 404
 
 
-def test_only_admins_save_sources(client: TestClient, notes_dir: Path) -> None:
+def test_users_cant_save_sources_that_point_anywhere(client: TestClient, notes_dir: Path) -> None:
     client.post("/api/v1/admin/users", json={"username": "kim", "password": "kim's long password"})
     with TestClient(client.app, headers={"X-Findling-CSRF": "1"}) as kim:
         kim.post("/api/v1/auth/login", json={"username": "kim", "password": "kim's long password"})
-        assert kim.post("/api/v1/sources", json=body(notes_dir)).status_code == 403
-        assert kim.get("/api/v1/sources/runbooks/settings").status_code == 403
+        # markdown reads any path on the server: not for users (answered like a missing type)
+        assert kim.post("/api/v1/sources", json=body(notes_dir)).status_code == 404
+        assert kim.get("/api/v1/sources/runbooks/settings").status_code == 404
 
 
 def test_editing_shows_the_settings_but_never_the_secrets(

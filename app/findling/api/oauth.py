@@ -71,8 +71,9 @@ def _runtime(request: Request) -> Runtime:
 def start(request: Request, body: StartIn) -> StartOut:
     """Begin signing in a source; send the browser to ``authorize_url``."""
     runtime = _runtime(request)
-    cls = runtime.registry.types.get(body.type)
-    if cls is None or cls.oauth is None:
+    principal = sources.principal_of(request)
+    cls = sources.addable_type(runtime, principal, body.type)
+    if cls.oauth is None:
         raise ApiError(404, Code.NOT_FOUND, f"{body.type!r} doesn't sign in with OAuth")
     if body.source in runtime.settings.connectors:
         raise ApiError(
@@ -82,7 +83,10 @@ def start(request: Request, body: StartIn) -> StartOut:
         raise ApiError(
             400, Code.INVALID_REQUEST, f"redirect_uri must be <address>{CALLBACK} or {LOOPBACK}"
         )
-    settings = sources.keep_secrets(runtime, body.type, body.source, body.settings)
+    sources.require_free_or_managed(runtime, principal, body.source)
+    settings = sources.keep_secrets(
+        runtime, body.type, body.source, sources.user_settings(cls, principal, body.settings)
+    )
     try:
         cls.Config.model_validate(settings)
     except ValidationError as exc:
@@ -95,6 +99,7 @@ def start(request: Request, body: StartIn) -> StartOut:
             source=body.source,
             settings=settings,
             redirect_uri=body.redirect_uri,
+            owner_id=sources.owner_id(principal),
         )
     except FlowError as exc:
         raise ApiError(400, Code.INVALID_REQUEST, str(exc)) from None
@@ -141,7 +146,13 @@ def _complete(runtime: Runtime, state: str | None, code: str | None, error: str 
         raise ApiError(
             502, Code.UPSTREAM_ERROR, f"The provider's token endpoint failed: {exc}"
         ) from None
-    sources.store(runtime, signed_in.type_name, signed_in.source, signed_in.settings)
+    sources.store(
+        runtime,
+        signed_in.type_name,
+        signed_in.source,
+        signed_in.settings,
+        owner_id=signed_in.owner_id,
+    )
     return signed_in.source
 
 

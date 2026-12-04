@@ -101,6 +101,10 @@ As admin, open **Sources** (`/setup/`) to find services on your network, test a 
 server (`data/sources.json`, mode 600, encrypted), never shown again. Prefer files? The
 page also shows the section for `config/findling.toml`.
 
+Each source is private to whoever added it until they share it ("Sharing" on
+the Sources page: chosen people or everyone). Other accounts can add their own
+mailbox there, which nobody else finds unless they share it.
+
 No GPU and no model server needed: a small multilingual embedding model runs
 inside Findling (downloaded once, about 280 MB). The web app listens on
 `127.0.0.1:8080` by default; `/api/v1/status` shows the index and every source.

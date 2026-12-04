@@ -36,7 +36,7 @@ interface User {
   totp_enabled: boolean;
 }
 
-const SCOPES = ["search", "ask", "offline", "admin"];
+const SCOPES = ["search", "ask", "offline", "sources", "admin"];
 
 let account = $state<Me | null>(null);
 let sessions = $state<Session[]>([]);

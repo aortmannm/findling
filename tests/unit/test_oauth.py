@@ -105,7 +105,7 @@ def test_without_https_the_admin_pastes_the_address_the_browser_ended_on(
     assert runtime.saved.load()["mail"]["settings"]["refresh_token"] == REFRESH
 
 
-def test_only_admins_start_a_sign_in_and_redirects_are_checked(
+def test_only_signed_in_users_start_a_sign_in_and_redirects_are_checked(
     client: TestClient, anonymous: TestClient, fake: FakeGmail
 ) -> None:
     body = {"type": "gmail", "source": "mail", "settings": {}, "redirect_uri": CALLBACK}
@@ -113,3 +113,37 @@ def test_only_admins_start_a_sign_in_and_redirects_are_checked(
     elsewhere = {**body, "redirect_uri": "https://evil.example/steal"}
     assert client.post("/api/v1/oauth/start", json=elsewhere).status_code == 400
     assert client.post("/api/v1/oauth/start", json={**body, "type": "markdown"}).status_code == 404
+
+
+def test_a_user_signs_in_their_own_mailbox_which_stays_private(
+    client: TestClient, anonymous: TestClient, runtime: Runtime, fake: FakeGmail
+) -> None:
+    client.post("/api/v1/admin/users", json={"username": "kim", "password": "kim's long password"})
+    with TestClient(client.app, headers={"X-Findling-CSRF": "1"}) as kim:
+        kim.post("/api/v1/auth/login", json={"username": "kim", "password": "kim's long password"})
+        response = kim.post(
+            "/api/v1/oauth/start",
+            json={
+                "type": "gmail",
+                "source": "kim_mail",
+                "settings": {
+                    "client_id": CLIENT_ID,
+                    "client_secret": CLIENT_SECRET,
+                    "api_url": "http://192.0.2.7/",  # only admins may point it elsewhere
+                },
+                "redirect_uri": CALLBACK,
+            },
+        )
+        assert response.status_code == 200, response.text
+        state = parse_qs(urlsplit(response.json()["authorize_url"]).query)["state"][0]
+        fake.codes["code-3"] = "issued"
+        assert (
+            "signed_in=kim_mail"
+            in anonymous.get(f"/api/v1/oauth/callback?state={state}&code=code-3").text
+        )
+        assert "api_url" not in runtime.saved.load()["kim_mail"]["settings"]
+        kim_id = runtime.auth.store.user_by_name("kim")
+        assert kim_id is not None
+        access = runtime.auth.store.source_access()["kim_mail"]
+        assert (access.owner_id, access.visibility) == (kim_id.id, "private")
+        assert kim.get("/api/v1/sources/kim_mail/settings").status_code == 200

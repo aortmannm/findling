@@ -65,6 +65,16 @@ offline copy and downloads of originals all filter by the same rule, and an
 attempt to reach a source one may not see gets the same 404 as a source that
 doesn't exist. Changes are logged in the `audit` table of `auth.sqlite`.
 
+Users who aren't admins see the Sources page too. They add sources for
+themselves only of connector types marked `user_addable` (Gmail, Gmail over
+IMAP), and can't change settings such as a service's address there: a source
+that points at any host would let every account probe the server's network.
+They manage and share their own sources; finding services, local connectors
+and the access mode stay with admins. A source someone may not manage answers
+like one that doesn't exist, and a name in use is never overwritten. When an
+account is deleted, its sources keep syncing but nobody finds them until an
+admin gives them a new owner.
+
 This keeps accounts apart; it doesn't protect data from whoever runs the server.
 Connector secrets are encrypted with the server's key, and the index holds
 everything in plain text. Without login (mode 3) everyone sees every source.

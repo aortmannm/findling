@@ -29,17 +29,13 @@ const items = $derived<NavItem[]>([
     icon: "download",
     count: offlineCopy.kept.length,
   },
-  ...(app.isAdmin
-    ? [
-        {
-          href: "/setup/",
-          label: "Sources",
-          short: "Sources",
-          icon: "list" as const,
-          count: app.sources.length,
-        },
-      ]
-    : []),
+  {
+    href: "/setup/",
+    label: "Sources",
+    short: "Sources",
+    icon: "list" as const,
+    count: app.sources.length,
+  },
   { href: "/account/", label: "Account", short: "Account", icon: "user" },
 ]);
 
@@ -86,7 +82,7 @@ function current(href: string): boolean {
     <div class="tools"><ThemeToggle /></div>
     <div class="foot">
       {#if syncLine}
-        <a class="syncing num" href={app.isAdmin ? "/setup/" : undefined}>
+        <a class="syncing num" href="/setup/">
           <span class="pulse" aria-hidden="true"></span><span class="sync-text">{syncLine}</span>
         </a>
       {/if}

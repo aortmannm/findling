@@ -76,6 +76,9 @@ class GmailImapConnector(Connector[GmailImapConfig]):
     name = "gmail_imap"
     title = "Gmail (IMAP)"
     Config = GmailImapConfig
+    user_addable = True
+    admin_only_settings = frozenset({"host", "port"})
+    sensitive = True
     full_sync_every = None  # changes() reconciles every few hours on its own
     bookmark_every = 200
 

@@ -117,12 +117,14 @@ def test_status_and_reload_show_load_errors(
     assert "ModuleNotFoundError" in error["message"]
 
 
-def test_switching_sources_is_for_admins(runtime: Runtime, client: TestClient) -> None:
+def test_switching_sources_is_for_those_who_manage_them(
+    runtime: Runtime, client: TestClient
+) -> None:
     runtime.settings.connectors = {"notes": _section("list")}
     client.post("/api/v1/admin/users", json={"username": "kim", "password": "kim's long password"})
     with TestClient(client.app, headers={"X-Findling-CSRF": "1"}) as kim:
         kim.post("/api/v1/auth/login", json={"username": "kim", "password": "kim's long password"})
-        assert kim.post("/api/v1/sources/notes/enabled", json={"enabled": False}).status_code == 403
+        assert kim.post("/api/v1/sources/notes/enabled", json={"enabled": False}).status_code == 404
         assert kim.post("/api/v1/connectors/reload").status_code == 403
 
 

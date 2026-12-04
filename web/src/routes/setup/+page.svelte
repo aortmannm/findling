@@ -14,6 +14,7 @@ import Input from "#lib/ui/Input.svelte";
 import Notice from "#lib/ui/Notice.svelte";
 import Page from "#lib/ui/Page.svelte";
 import AccessCard, { type AccessState } from "./AccessCard.svelte";
+import SharingPanel from "./SharingPanel.svelte";
 import ProgressBar from "#lib/ui/ProgressBar.svelte";
 import Select from "#lib/ui/Select.svelte";
 import StatusDot from "#lib/ui/StatusDot.svelte";
@@ -27,6 +28,8 @@ interface ConnectorInfo {
   settings_schema: Schema;
   /** Set when the source signs in with OAuth; the sign-in fills `token_field`. */
   oauth: { provider: string; token_field: string } | null;
+  /** Private data such as mail: confirm before sharing it with everyone. */
+  sensitive: boolean;
 }
 interface Discovered {
   type: string;
@@ -61,6 +64,10 @@ let access = $state<AccessState | null>(null);
 const sources = $derived(app.status?.sources ?? []);
 const loadErrors = $derived(app.status?.load_errors ?? []);
 let reloading = $state(false);
+/** Every account's user name, to share a source with. */
+let users = $state<string[]>([]);
+/** The source whose sharing is being edited. */
+let sharing = $state<string | null>(null);
 let saving = $state(false);
 let saveMessage = $state("");
 
@@ -205,6 +212,11 @@ onMount(() => {
 async function load(): Promise<void> {
   const typesResponse = await apiFetch("/api/v1/connectors");
   if (typesResponse.ok) types = await typesResponse.json();
+  const usersResponse = await apiFetch("/api/v1/users");
+  if (usersResponse.ok) {
+    users = ((await usersResponse.json()) as { username: string }[]).map((u) => u.username);
+  }
+  if (!app.isAdmin) return; // finding services and the access mode are for admins
   const suggestion = await apiFetch("/api/v1/discover/suggestion");
   if (suggestion.ok) hosts = ((await suggestion.json()) as { network: string | null }).network ?? "";
   await loadDiscovered();
@@ -360,6 +372,22 @@ async function copy(text: string): Promise<void> {
   copied = true;
 }
 
+/** Who finds the source, in words. */
+function audience(s: Source): string {
+  const mine = s.owner !== null && s.owner === app.account?.username;
+  const owner = mine ? "you" : (s.owner ?? "nobody (owner deleted)");
+  if (!s.can_manage) return `Shared by ${owner}`;
+  if (s.visibility === "everyone") return "Everyone finds it";
+  if (s.visibility === "users" && s.shared_with.length > 0) {
+    return `${mine ? "You" : owner} and ${s.shared_with.join(", ")}`;
+  }
+  return mine ? "Only you" : `Only ${owner}`;
+}
+
+function sensitive(s: Source): boolean {
+  return types.find((t) => t.type === s.type)?.sensitive ?? false;
+}
+
 type Tone = "good" | "warn" | "bad" | "off";
 
 /** The status dot and line for a source, in order of importance. */
@@ -406,9 +434,11 @@ function health(s: Source): { tone: Tone; text: string } {
 
 <Page title="Sources" description="The services Findling reads. It only reads: nothing is ever changed there.">
   {#snippet actions()}
-    <Button variant="secondary" onclick={reload} busy={reloading} title="After editing a connector in your connectors folder">
-      <Icon name="refresh" size={15} /> Reload connectors
-    </Button>
+    {#if app.isAdmin}
+      <Button variant="secondary" onclick={reload} busy={reloading} title="After editing a connector in your connectors folder">
+        <Icon name="refresh" size={15} /> Reload connectors
+      </Button>
+    {/if}
   {/snippet}
 
   <Card flush>
@@ -425,12 +455,16 @@ function health(s: Source): { tone: Tone; text: string } {
                 {s.label}
                 {#if s.name !== s.type}<span class="muted type">{s.type}</span>{/if}
               </p>
-              {#if !s.progress}
+              {#if !s.progress && (s.can_manage || h.tone !== "bad")}
                 <p class="state" class:bad={h.tone === "bad"}>
                   <StatusDot tone={h.tone} />
                   <span>{h.text}</span>
                 </p>
               {/if}
+              <p class="state">
+                <Icon name={s.visibility === "private" ? "lock" : "user"} size={13} />
+                <span>{audience(s)}</span>
+              </p>
             </div>
             {#if s.progress}
               <div class="sync">
@@ -440,18 +474,41 @@ function health(s: Source): { tone: Tone; text: string } {
                 </p>
               </div>
             {/if}
-            <div class="controls">
-              {#if s.saved}
-                <Button variant="secondary" size="sm" onclick={() => edit(s)} disabled={s.error !== null}>Edit</Button>
-                <Button variant="danger" size="sm" onclick={() => removeSource(s.name)}>Remove</Button>
-              {/if}
-              <Switch
-                checked={s.enabled}
-                disabled={s.error !== null}
-                label="Sync {s.label}"
-                onchange={() => switchSource(s)}
-              />
-            </div>
+            {#if s.can_manage}
+              <div class="controls">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onclick={() => (sharing = sharing === s.name ? null : s.name)}
+                  aria-expanded={sharing === s.name}
+                >Sharing</Button>
+                {#if s.saved}
+                  <Button variant="secondary" size="sm" onclick={() => edit(s)} disabled={s.error !== null}>Edit</Button>
+                  <Button variant="danger" size="sm" onclick={() => removeSource(s.name)}>Remove</Button>
+                {/if}
+                <Switch
+                  checked={s.enabled}
+                  disabled={s.error !== null}
+                  label="Sync {s.label}"
+                  onchange={() => switchSource(s)}
+                />
+              </div>
+            {/if}
+            {#if sharing === s.name}
+              <div class="share">
+                <SharingPanel
+                  source={s}
+                  {users}
+                  isAdmin={app.isAdmin}
+                  sensitive={sensitive(s)}
+                  onsaved={(status) => {
+                    sharing = null;
+                    useStatus(status);
+                  }}
+                  oncancel={() => (sharing = null)}
+                />
+              </div>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -472,6 +529,7 @@ function health(s: Source): { tone: Tone; text: string } {
     <AccessCard bind:access />
   {/if}
 
+  {#if app.isAdmin}
   <Card
     title="Find services"
     description="Findling checks these hosts or private networks for services it can connect. It only looks: it sends no passwords and changes nothing. A whole network takes up to a minute."
@@ -526,6 +584,7 @@ function health(s: Source): { tone: Tone; text: string } {
       </ul>
     {/if}
   </Card>
+  {/if}
 
   <div bind:this={formCard}>
   <Card title={editing ? `Edit ${app.label(editing)}` : "Connect a service"}>
@@ -643,7 +702,8 @@ function health(s: Source): { tone: Tone; text: string } {
     grid-template-columns: 36px minmax(0, 1fr) auto;
     grid-template-areas:
       "tile info controls"
-      ". sync sync";
+      ". sync sync"
+      ". share share";
     align-items: center;
     column-gap: var(--sp-3);
     padding: var(--sp-3) var(--sp-5);
@@ -685,6 +745,9 @@ function health(s: Source): { tone: Tone; text: string } {
   .state.bad {
     color: var(--bad);
   }
+  .share {
+    grid-area: share;
+  }
   .sync {
     grid-area: sync;
     display: grid;
@@ -695,7 +758,8 @@ function health(s: Source): { tone: Tone; text: string } {
     .sources li {
       grid-template-areas:
         "tile info controls"
-        "tile sync controls";
+        "tile sync controls"
+        ". share share";
     }
     .sync {
       padding-top: 4px;
