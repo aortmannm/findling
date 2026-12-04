@@ -11,6 +11,7 @@ import { currentPlatform, hasLink, linkAttributes, openItem } from "#lib/openLin
 import {
   append,
   countLabel,
+  listEnd,
   type Paged,
   shouldLoadMore,
   tallyOf,
@@ -18,6 +19,7 @@ import {
   view,
 } from "#lib/paging.ts";
 import { SERVER_TIMEOUT_MS, type Sources, searchAnywhere } from "#lib/searchFlow.ts";
+import ResultsFooter from "#lib/ResultsFooter.svelte";
 import TimeRangeFilter from "#lib/TimeRangeFilter.svelte";
 import {
   apiBounds,
@@ -520,16 +522,14 @@ const askable = $derived(app.canAsk && !usingOffline);
           </li>
         {/each}
       </ul>
-      {#if shown?.hasMore && !loading}
-        <div class="more" use:nearView>
-          {#if moreFailed}
-            <span class="bad">Could not load more results.</span>
-            <Button variant="quiet" onclick={loadMore}>Load more</Button>
-          {:else if loadingMore}
-            <span class="muted">Loading more…</span>
-          {/if}
-        </div>
-      {/if}
+      <div use:nearView>
+        <ResultsFooter
+          state={listEnd({ hits: hits.length, hasMore: shown?.hasMore ?? false, searching: loading, failed: moreFailed })}
+          count={hits.length}
+          offline={usingOffline}
+          onretry={loadMore}
+        />
+      </div>
     {/if}
   </section>
 </div>
@@ -695,15 +695,6 @@ const askable = $derived(app.canAsk && !usingOffline);
     margin: var(--sp-2) 0 0;
     padding: 0;
     transition: opacity var(--ease);
-  }
-  .more {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--sp-3);
-    min-height: 48px;
-    padding: var(--sp-4) 0;
-    font-size: var(--t-sm);
   }
 
   .stale {

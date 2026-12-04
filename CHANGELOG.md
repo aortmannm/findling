@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **End of the result list.** Under the results the web app now says what is
+  happening: a spinner with "Loading more…" while the next page comes, "That's
+  all · N results" (noting the offline copy when it answered) at the end, and
+  "Couldn't load more · Retry" when a page failed. The footer keeps its height
+  between states and is announced to screen readers.
 - **Time-range filter.** `/api/v1/search` and `/api/v1/ask` take `from` and `to`
   (a date for its whole day in UTC, or a date and time with an offset) and
   `undated`. The range applies to an item's date (its own, else when it last

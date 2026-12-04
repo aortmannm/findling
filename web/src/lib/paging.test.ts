@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Hit, SearchResult } from "./api.ts";
-import { append, countLabel, shouldLoadMore, tallyOf, updateTally, view } from "./paging.ts";
+import {
+  append,
+  countLabel,
+  listEnd,
+  shouldLoadMore,
+  tallyOf,
+  updateTally,
+  view,
+} from "./paging.ts";
 
 const hit = (source: string, id: string): Hit => ({
   source,
@@ -129,4 +137,14 @@ test("a page of repeats still moves the offset on", () => {
   const next = append(list, page([hit("mail", "1"), hit("mail", "2")], { has_more: true }));
   assert.equal(next.hits.length, 3);
   assert.equal(next.next, 5, "the next request asks for the next offset, not the same one");
+});
+
+test("the list end says whether more is loading, failed or all is shown", () => {
+  const at = { hits: 3, hasMore: true, searching: false, failed: false };
+  assert.equal(listEnd(at), "loading", "more is there: it loads as the end nears");
+  assert.equal(listEnd({ ...at, failed: true }), "error");
+  assert.equal(listEnd({ ...at, hasMore: false }), "end");
+  assert.equal(listEnd({ ...at, hasMore: false, failed: true }), "end", "nothing left to retry");
+  assert.equal(listEnd({ ...at, searching: true }), null, "a new search replaces the list");
+  assert.equal(listEnd({ ...at, hits: 0, hasMore: false }), null, "no results says so above");
 });

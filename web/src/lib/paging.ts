@@ -114,3 +114,22 @@ export function shouldLoadMore(end: ListEnd): boolean {
 function key(hit: Hit): string {
   return `${hit.source}:${hit.id}`;
 }
+
+/** What the footer under the result list shows. */
+export type ListEndState = "loading" | "error" | "end";
+
+/**
+ * The footer under the result list: more is loading (it loads as soon as the end
+ * nears the screen), the last page failed, or every result is shown. Nothing while
+ * a new search runs or when there are no results (the status line says so).
+ */
+export function listEnd(list: {
+  hits: number;
+  hasMore: boolean;
+  searching: boolean;
+  failed: boolean;
+}): ListEndState | null {
+  if (list.searching || list.hits === 0) return null;
+  if (!list.hasMore) return "end";
+  return list.failed ? "error" : "loading";
+}
