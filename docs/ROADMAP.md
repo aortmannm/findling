@@ -19,6 +19,7 @@
 
 ## M2 – Everything else
 - [x] `mealie`, `homeassistant`, `immich`, `homepage`, `markdown`
+- [x] Time-range filter: presets and custom days, undated items hidden unless switched on, in search, Ask and the offline copy; search state in the URL
 - [x] `gmail` (Gmail API, own OAuth client) and `gmail_imap` (app password): all mail and attachments, resumable first sync
 - [x] `imap`: any IMAP server on the generic read-only IMAP layer, with an optional webmail link (`link_template`)
 - [x] Per-source visibility: owner plus private / shared with users / everyone, enforced in search, Ask, the offline copy and originals

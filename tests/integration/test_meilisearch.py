@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from findling.index.base import IndexChunk, SearchQuery
+from findling.index.base import IndexChunk, SearchFilters, SearchQuery
 from findling.index.meilisearch import MeilisearchError, MeilisearchIndex
 
 pytestmark = pytest.mark.meili
@@ -103,8 +103,20 @@ def test_replace_drops_old_chunks_and_empty_removes(index: MeilisearchIndex) -> 
 def test_source_filter(index: MeilisearchIndex) -> None:
     index.replace_item("notes", "1", [chunk("1", 0, "Zelt", "Zelt", [1, 0, 0])])
     index.wait_for_tasks()
-    assert index.search(SearchQuery("Zelt", sources=["recipes"], visible=ALL)).hits == []
-    assert len(index.search(SearchQuery("Zelt", sources=["notes"], visible=ALL)).hits) == 1
+    assert (
+        index.search(
+            SearchQuery("Zelt", filters=SearchFilters(sources=["recipes"]), visible=ALL)
+        ).hits
+        == []
+    )
+    assert (
+        len(
+            index.search(
+                SearchQuery("Zelt", filters=SearchFilters(sources=["notes"]), visible=ALL)
+            ).hits
+        )
+        == 1
+    )
 
 
 def test_sources_outside_visible_are_never_found(index: MeilisearchIndex) -> None:
@@ -113,7 +125,9 @@ def test_sources_outside_visible_are_never_found(index: MeilisearchIndex) -> Non
     hidden = frozenset({"recipes"})
     by_meaning = SearchQuery("tent", vector=[1, 0, 0], semantic_ratio=1.0, visible=hidden)
     assert index.search(by_meaning).hits == []
-    keyword = index.search(SearchQuery("Zelt", sources=["notes"], visible=hidden))
+    keyword = index.search(
+        SearchQuery("Zelt", filters=SearchFilters(sources=["notes"]), visible=hidden)
+    )
     assert keyword.hits == []
     assert not keyword.totals
     assert index.search(SearchQuery("Zelt", visible=frozenset())).hits == []
@@ -165,7 +179,9 @@ def test_pages_follow_each_other_and_totals_count_items(index: MeilisearchIndex)
     # Per item, not per chunk; on every page, not just the one that holds the hits.
     assert first.totals == second.totals == {"mail": 25, "notes": 3}
     assert not first.totals_are_lower_bounds
-    filtered = index.search(SearchQuery("Zelt", limit=20, sources=["notes"], visible=ALL))
+    filtered = index.search(
+        SearchQuery("Zelt", limit=20, filters=SearchFilters(sources=["notes"]), visible=ALL)
+    )
     assert filtered.totals == {"notes": 3}
 
 
@@ -202,3 +218,31 @@ def test_the_date_comes_back_and_can_be_filtered_and_sorted(index: MeilisearchIn
         json={"q": "", "filter": f"date < {int(WHEN.timestamp())}", "sort": ["date:asc"]},
     )
     assert [h["item_id"] for h in found["hits"]] == ["old"]
+
+
+def test_date_range_filter_and_undated_items(index: MeilisearchIndex) -> None:
+    dates = {
+        "jan": datetime(2026, 1, 15, tzinfo=UTC),
+        "mar": datetime(2026, 3, 15, tzinfo=UTC),
+        "undated": None,
+    }
+    for item_id, when in dates.items():
+        index.replace_item(
+            "notes", item_id, [replace(chunk(item_id, 0, "Zelt", "Zelt", [1, 0, 0]), date=when)]
+        )
+    index.wait_for_tasks()
+
+    def found(
+        filters: SearchFilters, text: str = "Zelt", *, newest_first: bool = False
+    ) -> list[str]:
+        query = SearchQuery(text, limit=10, filters=filters, newest_first=newest_first, visible=ALL)
+        return [h.item_id for h in index.search(query).hits]
+
+    february_on = SearchFilters(date_from=datetime(2026, 2, 1, tzinfo=UTC))
+    assert found(february_on) == ["mar"]
+    assert sorted(found(replace(february_on, include_undated=True))) == ["mar", "undated"]
+    until_february = SearchFilters(date_to=datetime(2026, 2, 1, tzinfo=UTC), sources=["notes"])
+    assert found(until_february) == ["jan"]
+    assert sorted(found(SearchFilters())) == ["jan", "mar", "undated"]
+    everything = SearchFilters(date_from=datetime(2000, 1, 1, tzinfo=UTC))
+    assert found(everything, "", newest_first=True) == ["mar", "jan"]

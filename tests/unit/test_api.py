@@ -1,5 +1,6 @@
 import threading
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -331,3 +332,35 @@ def test_found_services_hide_connected_ones(client: TestClient, runtime: Runtime
     assert len(client.get("/api/v1/discover/found").json()) == 1
     runtime.connectors["home"] = HomepageConnector(HomepageConfig(url="http://192.0.2.9:3000/"))
     assert client.get("/api/v1/discover/found").json() == []
+
+
+def test_search_filters_by_date_range_and_lists_a_range_newest_first(
+    client: TestClient, runtime: Runtime
+) -> None:
+    connector = runtime.connectors["notes"]
+    assert isinstance(connector, ListConnector)
+    connector.put("old", "Zelt alt", date=datetime(2025, 6, 1, tzinfo=UTC))
+    connector.put("new", "Zelt neu", date=datetime(2026, 3, 1, tzinfo=UTC))
+    connector.put("undated", "Zelt ohne Datum", updated=datetime(1970, 1, 1, tzinfo=UTC))
+    runtime.engine.pipeline.prepare()
+    runtime.engine.sync("notes", connector)
+
+    def ids(**params: str) -> list[str]:
+        response = client.get("/api/v1/search", params=params)
+        assert response.status_code == 200, response.text
+        return [h["id"] for h in response.json()["hits"]]
+
+    assert sorted(ids(q="zelt")) == ["new", "old", "undated"]
+    assert ids(q="zelt", **{"from": "2026-01-01"}) == ["new"]
+    assert sorted(ids(q="zelt", to="2026-01-01", undated="true")) == ["old", "undated"]
+    assert ids(q="", **{"from": "2020-01-01"}) == ["new", "old"]
+    body = client.get("/api/v1/search", params={"q": "zelt", "to": "2025-12-31"}).json()
+    assert body["filters"] == {
+        "sources": [],
+        "from": None,
+        "to": "2025-12-31T23:59:59.999999Z",
+        "undated": False,
+    }
+    inverted = {"q": "zelt", "from": "2026-02-01", "to": "2026-01-01"}
+    refused = client.get("/api/v1/search", params=inverted)
+    assert refused.status_code == 400

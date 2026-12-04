@@ -8,6 +8,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Time-range filter.** `/api/v1/search` and `/api/v1/ask` take `from` and `to`
+  (a date for its whole day in UTC, or a date and time with an offset) and
+  `undated`. The range applies to an item's date (its own, else when it last
+  changed); items without a date are hidden while a range is active unless
+  `undated=true`. An empty `q` with a range lists the items in it, newest first.
+  The search answers with the `filters` it applied. The web app has a time chip
+  next to the source filters (last 7 or 30 days, this or last year, earlier
+  years, custom days, a switch for undated items, a bottom sheet on phones), Ask
+  uses the active filters, the offline search applies them too, and the search
+  state lives in the URL, so back, reload and bookmarks keep it.
 - **`imap` connector: mail from any IMAP server.** Every folder but Junk,
   Trash and Drafts (or the folders you name), with attachments, read-only and
   without marking anything read; resumable first sync, new mail and (with
@@ -55,8 +65,14 @@ All notable changes to this project are documented here. The format follows
   `user` differs from the one it stored, and ignore items of other sources.
 - **Index plugins: `SearchQuery.visible` is required.** A backend must restrict
   every search (keyword and vector) to these sources, intersected with
-  `sources`; an empty set finds nothing. `SearchQuery.allowed_sources()` gives
+  `filters.sources`; an empty set finds nothing. `SearchQuery.allowed_sources()` gives
   the resulting list.
+- **Index plugins: `SearchQuery.sources` is now `SearchQuery.filters`**, a
+  `SearchFilters` with `sources`, `date_from`, `date_to` (inclusive, timezone-aware)
+  and `include_undated`, plus `SearchQuery.newest_first` for an empty query.
+  Migration for a backend: read `query.filters.sources` instead of
+  `query.sources`, and apply the date range to the stored item date (undated
+  items only pass a range with `include_undated`).
 - **`Item.url` may be `None`** (connector API) for connectors that set
   `links_optional = True`; the REST API's `hits[].url`, the Ask sources and
   offline bundle items may then be `null`. Every other connector still links

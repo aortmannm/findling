@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from findling.errors import FindlingError
 from findling.health import Health
-from findling.index.base import IndexChunk, SearchHit, SearchQuery, SearchResults
+from findling.index.base import IndexChunk, SearchFilters, SearchHit, SearchQuery, SearchResults
 
 EMBEDDER = "default"
 DEFAULT_INDEX = "findling"
@@ -34,6 +34,26 @@ class MeilisearchError(FindlingError):
 
 
 _JSON = {"Content-Type": "application/json"}
+
+
+def filter_expression(sources: Sequence[str], filters: SearchFilters) -> str:
+    """The Meilisearch ``filter``: only ``sources`` (the ones the caller may see and
+    asked for), and ``filters``' time range.
+
+    ``date`` is stored as Unix seconds, or null for an item without a date.
+    """
+    parts = [f"source IN {json.dumps(list(sources))}"]
+    if filters.has_date_range:
+        bounds = []
+        if filters.date_from is not None:
+            bounds.append(f"date >= {int(filters.date_from.timestamp())}")
+        if filters.date_to is not None:
+            bounds.append(f"date <= {int(filters.date_to.timestamp())}")
+        in_range = " AND ".join(bounds)
+        if filters.include_undated:
+            in_range = f"({in_range}) OR date IS NULL OR date NOT EXISTS"
+        parts.append(f"({in_range})")
+    return " AND ".join(parts)
 
 
 def item_key(source: str, item_id: str) -> str:
@@ -309,8 +329,11 @@ class MeilisearchIndex:
             # Kaltmiete" keeps "Kaltmiete"); the default drops the last word first.
             "matchingStrategy": "frequency",
         }
-        # Only the sources the caller may see; applies to keyword and vector hits alike.
-        body["filter"] = f"source IN {json.dumps(allowed)}"
+        # Only the sources the caller may see (applies to keyword and vector hits
+        # alike), and the time range.
+        body["filter"] = filter_expression(allowed, query.filters)
+        if query.newest_first:
+            body["sort"] = ["date:desc"]
         # Keyword matches per source, per item, by a second query in the same
         # request: a hybrid query's facets count its meaning candidates too, and
         # only exhaustive paging (``page``) counts per item (distinct) exactly.

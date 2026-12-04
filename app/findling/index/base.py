@@ -35,27 +35,59 @@ class IndexChunk:
 
 
 @dataclass(frozen=True, slots=True)
+class SearchFilters:
+    """What a search is narrowed to. Every backend applies these before ranking.
+
+    The date range applies to an item's date (``Item.effective_date``: its own date,
+    else when it last changed). Items with no date at all fall outside any range
+    unless ``include_undated`` is set; without a range, they are always included.
+    """
+
+    sources: Sequence[str] = ()
+    #: Earliest date, inclusive; None leaves the range open.
+    date_from: datetime | None = None
+    #: Latest date, inclusive; None leaves the range open.
+    date_to: datetime | None = None
+    include_undated: bool = False
+
+    def __post_init__(self) -> None:
+        for bound in (self.date_from, self.date_to):
+            if bound is not None and bound.tzinfo is None:
+                raise ValueError("date_from and date_to must be timezone-aware")
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise ValueError("date_from is after date_to")
+
+    @property
+    def has_date_range(self) -> bool:
+        return self.date_from is not None or self.date_to is not None
+
+
+@dataclass(frozen=True, slots=True)
 class SearchQuery:
+    """A search. An empty ``text`` lists every item that passes the filters."""
+
     text: str
     vector: Sequence[float] | None = None
     limit: int = 20
     #: Skip this many hits (of the list as ranked), for "load more".
     offset: int = 0
-    sources: Sequence[str] = ()
+    filters: SearchFilters = field(default_factory=SearchFilters)
+    #: Order by date, newest first, instead of by relevance (undated items last).
+    newest_first: bool = False
     semantic_ratio: float = 0.5
     #: Hits found only by meaning (no keyword matched) must reach this similarity,
     #: and at most ``max_semantic`` of them are returned. Keyword hits always stay.
     min_similarity: float = 0.0
     max_semantic: int = 1000
     #: The sources the caller may see. Required, and every backend must apply it on
-    #: top of ``sources``: an empty set finds nothing. This is what keeps one user's
+    #: top of ``filters.sources``: an empty set finds nothing. This is what keeps one user's
     #: private sources out of another's results (see findling.auth.access).
     visible: frozenset[str] = field(kw_only=True)
 
     def allowed_sources(self) -> list[str]:
-        """``visible``, narrowed to ``sources`` if any were asked for; sorted."""
-        if self.sources:
-            return sorted(self.visible.intersection(self.sources))
+        """``visible``, narrowed to ``filters.sources`` if any were asked for; sorted."""
+        if self.filters.sources:
+            return sorted(self.visible.intersection(self.filters.sources))
         return sorted(self.visible)
 
 

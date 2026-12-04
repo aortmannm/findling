@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime
 
 from findling.health import Health
-from findling.index.base import IndexChunk, SearchHit, SearchQuery, SearchResults
+from findling.index.base import IndexChunk, SearchFilters, SearchHit, SearchQuery, SearchResults
 from findling.sdk import Bookmark, Checkpoint, Connector, ConnectorConfig, Delete, Item, Reconcile
 
 
@@ -66,8 +66,12 @@ class MemoryIndex:
             )
             for chunks in self.items.values()
             for c in chunks[:1]
-            if q in (c.title + " " + c.text).lower() and c.source in query.allowed_sources()
+            if q in (c.title + " " + c.text).lower()
+            and c.source in query.allowed_sources()
+            and _passes(c, query.filters)
         ]
+        if query.newest_first:
+            found.sort(key=lambda h: h.date.timestamp() if h.date else float("-inf"), reverse=True)
         end = query.offset + query.limit
         return SearchResults(
             hits=found[query.offset : end],
@@ -80,6 +84,17 @@ class MemoryIndex:
 
     def close(self) -> None:
         pass
+
+
+def _passes(c: IndexChunk, filters: SearchFilters) -> bool:
+    """The time range (sources are checked through ``allowed_sources``)."""
+    if not filters.has_date_range:
+        return True
+    if c.date is None:
+        return filters.include_undated
+    return (filters.date_from is None or c.date >= filters.date_from) and (
+        filters.date_to is None or c.date <= filters.date_to
+    )
 
 
 class CountingEmbedder:
@@ -118,11 +133,21 @@ class ListConnector(Connector[ConnectorConfig]):
         self.deleted: dict[str, int] = {}
         self.version = 0
         self.broken = False
+        #: item id -> (date, updated) for items put with dates of their own.
+        self.dates: dict[str, tuple[datetime | None, datetime]] = {}
         self.unlinked: set[str] = set()  # ids served without a deep link
 
-    def put(self, item_id: str, title: str) -> None:
+    def put(
+        self,
+        item_id: str,
+        title: str,
+        *,
+        date: datetime | None = None,
+        updated: datetime = datetime(2026, 1, 1, tzinfo=UTC),
+    ) -> None:
         self.version += 1
         self.rows[item_id] = (self.version, title)
+        self.dates[item_id] = (date, updated)
 
     def remove(self, item_id: str) -> None:
         self.version += 1
@@ -148,11 +173,13 @@ class ListConnector(Connector[ConnectorConfig]):
 
     def _item(self, item_id: str) -> Item:
         _, title = self.rows[item_id]
+        date, updated = self.dates.get(item_id, (None, datetime(2026, 1, 1, tzinfo=UTC)))
         return Item(
             id=item_id,
             kind="note",
             title=title,
             text=f"{title} body",
             url=None if item_id in self.unlinked else f"http://list.example/{item_id}",
-            updated=datetime(2026, 1, 1, tzinfo=UTC),
+            updated=updated,
+            date=date,
         )

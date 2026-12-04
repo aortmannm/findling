@@ -49,13 +49,25 @@ export class ServerError extends Error {
   }
 }
 
+/** A time range as the API takes it: ISO times with their UTC offset. */
+export interface DateFilter {
+  from?: string;
+  to?: string;
+  /** With a range: also include items that have no date. */
+  undated?: boolean;
+}
+
 export async function search(
   query: string,
-  options: { sources?: string[]; offset?: number; signal?: AbortSignal } = {},
+  options: { sources?: string[]; offset?: number; dates?: DateFilter; signal?: AbortSignal } = {},
 ): Promise<SearchResult> {
   const params = new URLSearchParams({ q: query });
   for (const source of options.sources ?? []) params.append("source", source);
   if (options.offset) params.set("offset", String(options.offset));
+  const { from, to, undated } = options.dates ?? {};
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  if ((from || to) && undated) params.set("undated", "true");
   const response = await apiFetch(`/api/v1/search?${params}`, { signal: options.signal });
   if (!response.ok) throw new ServerError(response.status);
   return (await response.json()) as SearchResult;

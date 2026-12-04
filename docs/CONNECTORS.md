@@ -88,7 +88,9 @@ metadata), and optionally `date` (timezone-aware; when the thing itself happened
 a document's date, a mail's `Date` header, the first day of a photo album). Set
 `date` only when the service knows it; search falls back to `updated`, and a
 connector without any time puts the Unix epoch in `updated` and leaves `date`
-`None`, so no 1970 date is shown. The source name comes from the config
+`None`, so no 1970 date is shown. The search's time filter uses the same date,
+so an item without one (no `date`, epoch `updated`) counts as undated and is
+hidden while a time range is active unless the user shows undated items. The source name comes from the config
 section, so one connector type can run twice (two Nextcloud accounts).
 
 How a result shows its type is derived when results leave the API, never stored,

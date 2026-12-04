@@ -1,5 +1,6 @@
 import json
 from collections.abc import Iterator, Sequence
+from datetime import UTC, datetime
 
 import httpx
 from fastapi.testclient import TestClient
@@ -47,6 +48,22 @@ def test_ask_streams_sources_then_the_answer(client: TestClient, runtime: Runtim
     }
     assert rest == [{"text": "Laut Notiz "}, {"text": "[1]."}, {"done": True}]
     assert answerer.seen[0].text == "Federgabel Einstellungen body"
+
+
+def test_ask_answers_only_from_the_chosen_time_range(client: TestClient, runtime: Runtime) -> None:
+    connector = runtime.connectors["notes"]
+    assert isinstance(connector, ListConnector)
+    connector.put("old", "Federgabel alt", date=datetime(2024, 5, 1, tzinfo=UTC))
+    connector.put("new", "Federgabel neu", date=datetime(2026, 5, 1, tzinfo=UTC))
+    runtime.engine.pipeline.prepare()
+    runtime.engine.sync("notes", connector)
+    answerer = EchoAnswerer()
+    runtime.answerer = answerer
+    body = {"question": "federgabel", "from": "2026-01-01", "to": "2026-12-31"}
+    client.post("/api/v1/ask", json=body)
+    assert [p.title for p in answerer.seen] == ["Federgabel neu"]
+    inverted = {**body, "from": "2027-01-01"}
+    assert client.post("/api/v1/ask", json=inverted).status_code == 400
 
 
 def test_ask_without_a_model_is_not_found(client: TestClient) -> None:

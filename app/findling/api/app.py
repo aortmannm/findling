@@ -22,6 +22,13 @@ from findling.answer.base import Passage
 from findling.api import account, errors, oauth, sources
 from findling.api.auth import Client, guard, inline_script_hashes, security_headers
 from findling.api.errors import ApiError, Code, ErrorOut
+from findling.api.filters import (
+    FROM_DESCRIPTION,
+    TO_DESCRIPTION,
+    UNDATED_DESCRIPTION,
+    FiltersOut,
+    search_filters,
+)
 from findling.api.web import web_files
 from findling.auth.access import can_manage
 from findling.auth.service import Principal
@@ -171,6 +178,7 @@ class SearchOut(BaseModel):
     query: str
     took_ms: float
     hits: list[HitOut]
+    filters: FiltersOut = Field(description="The filters applied to this search.")
     offset: int = Field(0, description="Where this page starts in the ranked list.")
     has_more: bool = Field(False, description="Another page follows at offset + len(hits).")
     totals: dict[str, int] | None = Field(
@@ -284,6 +292,9 @@ class BundleOut(BaseModel):
 class AskIn(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     sources: list[str] = Field(default_factory=list)
+    date_from: str | None = Field(None, alias="from", description=FROM_DESCRIPTION)
+    date_to: str | None = Field(None, alias="to", description=TO_DESCRIPTION)
+    undated: bool = Field(False, description=UNDATED_DESCRIPTION)
     passages: int = Field(6, ge=1, le=12)
 
 
@@ -514,14 +525,26 @@ def create_app(
         offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
         source: Annotated[list[str] | None, Query()] = None,
         semantic_ratio: Annotated[float, Query(ge=0, le=1)] = 0.5,
+        date_from: Annotated[str | None, Query(alias="from", description=FROM_DESCRIPTION)] = None,
+        date_to: Annotated[str | None, Query(alias="to", description=TO_DESCRIPTION)] = None,
+        undated: Annotated[bool, Query(description=UNDATED_DESCRIPTION)] = False,
     ) -> SearchOut:
-        """Hybrid search as you type: one query embedding plus one index query, no LLM."""
+        """Hybrid search as you type: one query embedding plus one index query, no LLM.
+
+        An empty `q` with a date range lists the items in that range, newest first.
+        """
         runtime = runtime_of(request)
         started = time.perf_counter()
         text = q.strip()
-        if not text:
-            return SearchOut(query=q, took_ms=0.0, hits=[], offset=offset, totals={}, total=0)
-        vector = runtime.embedder.embed_query(text) if semantic_ratio > 0 else None
+        filters = search_filters(source, date_from, date_to, undated)
+        allowed = visible(request)
+        applied = FiltersOut.of(filters, allowed)
+        browsing = not text and filters.has_date_range
+        if not text and not browsing:
+            return SearchOut(
+                query=q, took_ms=0.0, hits=[], filters=applied, offset=offset, totals={}, total=0
+            )
+        vector = runtime.embedder.embed_query(text) if text and semantic_ratio > 0 else None
         embedded = time.perf_counter()
         try:
             found = runtime.index.search(
@@ -530,11 +553,12 @@ def create_app(
                     vector=vector,
                     limit=limit,
                     offset=offset,
-                    sources=tuple(source or ()),
+                    filters=filters,
+                    newest_first=browsing,
                     semantic_ratio=semantic_ratio,
                     min_similarity=runtime.settings.search.min_similarity,
                     max_semantic=runtime.settings.search.max_semantic,
-                    visible=visible(request),
+                    visible=allowed,
                 )
             )
         except FindlingError as exc:
@@ -557,6 +581,7 @@ def create_app(
                 )
                 for h in found.hits
             ],
+            filters=applied,
             offset=offset,
             has_more=found.has_more,
             totals=None if found.totals is None else dict(found.totals),
@@ -613,21 +638,21 @@ def create_app(
                 "no answer model configured ([answerer] in findling.toml)",
             )
         question = body.question.strip()
-        scope = tuple(body.sources)
+        scope = search_filters(body.sources, body.date_from, body.date_to, body.undated)
         allowed = visible(request)
         hybrid = runtime.index.search(
             SearchQuery(
                 text=question,
                 vector=runtime.embedder.embed_query(question),
                 limit=body.passages,
-                sources=scope,
+                filters=scope,
                 visible=allowed,
             )
         )
         # A question is mostly filler words, which pushes a rare exact term ("Kaltmiete")
         # down the hybrid ranking. The best keyword hits always get a place too.
         keyword = runtime.index.search(
-            SearchQuery(text=question, limit=2, sources=scope, semantic_ratio=0.0, visible=allowed)
+            SearchQuery(text=question, limit=2, filters=scope, semantic_ratio=0.0, visible=allowed)
         )
         hits = list({(h.source, h.item_id): h for h in (*keyword.hits, *hybrid.hits)}.values())
         hits = hits[: body.passages]

@@ -12,7 +12,7 @@ spike, not by guessing.
 | **Embedder** | Default: **built in**, a small multilingual model running in-process on the CPU (`fastembed`/ONNX, `paraphrase-multilingual-mpnet-base-v2` with int8 weights, chosen by the [benchmark](BENCHMARKS.md)), so Findling works without any model server. Optional: Ollama (e.g. `bge-m3` on a GPU) or any OpenAI-compatible `/v1/embeddings` server. Findling computes all vectors itself and hands them to the index |
 | **Index** | Meilisearch with hybrid search: keyword (typo-tolerant) and vector, combined with a semantic ratio. Holds items and chunks with their deep links |
 | **API** | FastAPI, versioned under `/api/v1`: `search` (as-you-type), `hooks/<source>` (webhooks), `status`, `health`, the setup API (`connectors`, `connectors/<type>/check`, `discover`); `ask` (optional LLM answer with cited sources, streamed), `offline/bundle` and `offline/model` (the phone copy), `items/<source>/<id>/original`. Errors: one shape with stable codes ([API.md](API.md)) |
-| **Web app** | Static SvelteKit build served by the API. One search box, results grouped by source, filters by source, type and date. Installable PWA |
+| **Web app** | Static SvelteKit build served by the API. One search box, results grouped by source, filters by source and time range (kept in the URL, so back and bookmarks work). Installable PWA |
 
 ## Search path (must stay fast)
 
@@ -27,11 +27,23 @@ spike, not by guessing.
    list from the top; the totals add them once seen and say so while more could
    follow (`total_is_lower_bound`, shown as "250+").
 
+**Filters** are part of the index query, applied before ranking and counting, so
+the totals and pages cover exactly the filtered set: `source` and a time range
+(`from`, `to`; a date means its whole day, a time needs a UTC offset). The range
+applies to each item's date: its own `date`, else `updated`. Items without any
+date are left out while a range is active, unless `undated=true`. The web app
+offers presets (last 7 or 30 days, this or last year, earlier years) and custom
+days; presets stay relative in the URL (`range=30d`) and are turned into absolute
+times in the browser's time zone when a search is sent. An empty query with a
+range lists the items in it, newest first, without embedding anything. Index
+backends get the filters as one `SearchFilters` value.
+
 No LLM is involved. `/api/v1/ask` is a separate button and may take seconds: it
 takes the best hybrid hits plus the best keyword-only hits (a question is mostly
 filler words, which would push a rare exact term down), sends them numbered to the
 answerer plugin (Ollama by default) and streams the answer, which cites them as
-`[n]`. The web app turns each `[n]` into a link to the item.
+`[n]`. It takes the same `sources`, `from`, `to` and `undated` as the search, and
+the web app sends the filters that are active. The web app turns each `[n]` into a link to the item.
 
 ## Freshness
 
@@ -91,7 +103,8 @@ server can't be reached.
   the copy catches up once the index is current. An item enters the bundle with
   its vector. `offline.max_age_days` keeps only recent items in the copy.
 - **Keyword search offline:** MiniSearch in the browser (prefix and small typos;
-  all words must match).
+  all words must match). The time filter works offline too, with the same rules:
+  items outside the range are dropped before scoring.
 - **Semantic search offline:** the query is embedded on the phone with
   `paraphrase-multilingual-MiniLM-L12-v2` through transformers.js, the same ONNX
   file the server used for the stored vectors, so both sides produce the same

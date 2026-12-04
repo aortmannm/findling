@@ -8,6 +8,7 @@ import MiniSearch from "minisearch";
 import type { Hit } from "./api.ts";
 import { displayType } from "./displayType.ts";
 import { apiFetch } from "./http.ts";
+import { type Bounds, inRange } from "./timeRange.ts";
 
 export interface OfflineItem {
   key: string; // "<source>:<id>"
@@ -223,31 +224,63 @@ function snippet(text: string, terms: string[]): string {
   );
 }
 
+/** An item's date: its own, else when it changed (copies from before `date` lack it). */
+function itemDate(item: OfflineItem): string | null {
+  return item.date === undefined ? item.updated : item.date;
+}
+
+/** Narrows an offline search, with the same rules as the server's filters. */
+export interface OfflineFilter {
+  bounds: Bounds | null;
+  /** With a range: also include items that have no date. */
+  undated: boolean;
+}
+
 /**
  * Search the offline copy. Keyword scores (MiniSearch, normalised to the best hit)
  * and, when a query vector is given, cosine similarity to each item's vector are
- * blended, with meaning weighted higher, like the server's hybrid search.
+ * blended, with meaning weighted higher, like the server's hybrid search. Items
+ * outside the time range are left out before scoring. An empty query with a range
+ * lists the items in it, newest first.
  */
 export async function search(
   query: string,
   queryVector?: Float32Array,
   limit = 20,
+  filter: OfflineFilter = { bounds: null, undated: false },
 ): Promise<Hit[]> {
-  if (!query.trim()) return [];
+  const ranged =
+    filter.bounds !== null && (filter.bounds.from !== null || filter.bounds.to !== null);
+  if (!query.trim() && !ranged) return [];
   await prepare();
   if (!index) return [];
+  const passes = (item: OfflineItem): boolean =>
+    inRange(itemDate(item), filter.bounds, filter.undated);
   const scores = new Map<string, number>();
+  if (!query.trim()) {
+    const newest = [...byKey.values()]
+      .filter(passes)
+      .sort((a, b) => (Date.parse(itemDate(b) ?? "") || 0) - (Date.parse(itemDate(a) ?? "") || 0));
+    for (const item of newest.slice(0, limit)) scores.set(item.key, 0);
+  }
   // Every word must match (prefix, small typos). Without a query vector, fall back to
   // any word; with one, meaning covers that case better than partial matches.
-  let keyword = index.search(query, { combineWith: "AND", fuzzy: 0.15 });
-  if (keyword.length === 0 && !queryVector) {
-    keyword = index.search(query, { combineWith: "OR", fuzzy: 0.15 });
+  const allowed = (r: { id: unknown }): boolean => {
+    const item = byKey.get(r.id as string);
+    return item !== undefined && passes(item);
+  };
+  let keyword = query.trim()
+    ? index.search(query, { combineWith: "AND", fuzzy: 0.15, filter: allowed })
+    : [];
+  if (query.trim() && keyword.length === 0 && !queryVector) {
+    keyword = index.search(query, { combineWith: "OR", fuzzy: 0.15, filter: allowed });
   }
   const top = keyword[0]?.score ?? 1;
   const keywordWeight = queryVector ? 0.35 : 1;
   for (const r of keyword) scores.set(r.id as string, (r.score / top) * keywordWeight);
-  if (queryVector) {
+  if (queryVector && query.trim()) {
     for (const item of byKey.values()) {
+      if (!passes(item)) continue;
       let dot = 0;
       for (let i = 0; i < item.vector.length; i++)
         dot += (item.vector[i] ?? 0) * (queryVector[i] ?? 0);
@@ -257,7 +290,7 @@ export async function search(
   }
   const terms = query.split(/\s+/).filter(Boolean);
   return [...scores.entries()]
-    .sort((a, b) => b[1] - a[1])
+    .sort((a, b) => b[1] - a[1]) // stable: the newest-first list keeps its order
     .slice(0, limit)
     .flatMap(([key, score]) => {
       const item = byKey.get(key);

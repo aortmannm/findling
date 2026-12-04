@@ -1,5 +1,6 @@
 /** "Ask": a cited answer from the local LLM, streamed as it is written. */
 
+import type { DateFilter } from "./api.ts";
 import { apiFetch } from "./http.ts";
 import { SERVER_TIMEOUT_MS } from "./searchFlow.ts";
 
@@ -12,11 +13,18 @@ export interface Cited {
 
 export type Part = { text: string } | { cite: Cited | undefined; number: number };
 
+/** What an answer may draw on: the search's source and time filters. */
+export interface Scope {
+  sources?: string[];
+  dates?: DateFilter;
+}
+
 /** Stream an answer; `onUpdate` gets the sources once and the text so far. */
 export async function ask(
   question: string,
   onUpdate: (sources: Cited[], text: string) => void,
   signal?: AbortSignal,
+  scope: Scope = {},
 ): Promise<void> {
   if (!navigator.onLine) throw new Error("ask needs the server");
   // The answer may take long to write, but the server must start answering soon.
@@ -27,7 +35,11 @@ export async function ask(
     response = await apiFetch("/api/v1/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({
+        question,
+        sources: scope.sources ?? [],
+        ...scope.dates,
+      }),
       signal: signal ? AbortSignal.any([signal, started.signal]) : started.signal,
     });
   } catch (error) {

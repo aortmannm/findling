@@ -1,6 +1,7 @@
 <script lang="ts">
 import { onMount, untrack } from "svelte";
-import { type Hit, highlight, type SearchResult, search } from "#lib/api.ts";
+import { goto } from "$app/navigation";
+import { type DateFilter, type Hit, highlight, type SearchResult, search } from "#lib/api.ts";
 import { app } from "#lib/app.svelte.ts";
 import { type Cited, ask, parts } from "#lib/ask.ts";
 import { displayType } from "#lib/displayType.ts";
@@ -17,6 +18,15 @@ import {
   view,
 } from "#lib/paging.ts";
 import { SERVER_TIMEOUT_MS, type Sources, searchAnywhere } from "#lib/searchFlow.ts";
+import TimeRangeFilter from "#lib/TimeRangeFilter.svelte";
+import {
+  apiBounds,
+  type Bounds,
+  readState,
+  resolve,
+  type TimeRange,
+  writeState,
+} from "#lib/timeRange.ts";
 import Badge from "#lib/ui/Badge.svelte";
 import Button from "#lib/ui/Button.svelte";
 import Icon from "#lib/ui/Icon.svelte";
@@ -36,6 +46,11 @@ let query = $state("");
 let result = $state<SearchResult | null>(null);
 let error = $state("");
 let only = $state<string | null>(null);
+let range = $state<TimeRange | null>(null);
+/** With a range: also show items that have no date. */
+let undated = $state(false);
+/** The time filter of the results shown, resolved when they were searched. */
+let searched: { bounds: Bounds | null; dates: DateFilter } = { bounds: null, dates: {} };
 let usingOffline = $state(false);
 let loading = $state(false);
 let slow = $state(false);
@@ -57,12 +72,14 @@ async function askQuestion(): Promise<void> {
   asking = new AbortController();
   answer = { text: "", sources: [], busy: true };
   try {
+    const { dates } = currentFilter();
     await ask(
       query,
       (sources, text) => {
         answer = { text, sources, busy: true };
       },
       asking.signal,
+      { sources: only === null ? [] : [only], dates },
     );
   } catch (e) {
     if (!(e instanceof DOMException && e.name === "AbortError")) {
@@ -81,9 +98,16 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
 let inflight: AbortController | undefined;
 const platform = currentPlatform();
+/** The time filter as of now: relative ranges ("last 7 days") end today. */
+function currentFilter(): { bounds: Bounds | null; dates: DateFilter } {
+  if (range === null) return { bounds: null, dates: {} };
+  const bounds = resolve(range, new Date());
+  return { bounds, dates: { ...apiBounds(bounds), undated } };
+}
+
 const searchSources: Sources = {
-  server: (text, signal) => search(text, { signal }),
-  local: (text) => offlineCopy.search(text),
+  server: (text, signal) => search(text, { signal, dates: searched.dates }),
+  local: (text) => offlineCopy.search(text, { bounds: searched.bounds, undated }),
   hasLocal: () => offlineCopy.stored > 0,
   online: () => navigator.onLine,
   timeoutMs: SERVER_TIMEOUT_MS,
@@ -118,6 +142,7 @@ async function loadMore(): Promise<void> {
     const next = await search(first.query.trim(), {
       sources: source === null ? [] : [source],
       offset: list.next,
+      dates: searched.dates,
       signal: request.signal,
     });
     if (request.signal.aborted) return;
@@ -175,7 +200,7 @@ function run(text: string): void {
   clearTimeout(timer);
   inflight?.abort();
   cancelMore();
-  if (!text.trim()) {
+  if (!text.trim() && range === null) {
     result = null;
     error = "";
     settle();
@@ -191,6 +216,7 @@ function run(text: string): void {
     }, SKELETON_AFTER_MS);
     try {
       await offlineCopy.counted(); // the copy is known before deciding where to search
+      searched = currentFilter();
       const answer = await searchAnywhere(text, searchSources, signal);
       result = answer.result;
       loaded = new Map();
@@ -209,8 +235,59 @@ function run(text: string): void {
 function clear(): void {
   query = "";
   run("");
+  saveState(false);
   input?.focus();
 }
+
+// The search lives in the URL (q, source, range or from/to, undated), so the back
+// button and bookmarks work. Typing replaces the entry; a new filter adds one.
+let urlTimer: ReturnType<typeof setTimeout> | undefined;
+const URL_DEBOUNCE_MS = 400;
+
+function saveState(newEntry: boolean): void {
+  clearTimeout(urlTimer);
+  const params = writeState({ q: query.trim() ? query : "", source: only, range, undated });
+  const search = params.size > 0 ? `?${params}` : "";
+  if (search === location.search) return;
+  void goto(`${location.pathname}${search}`, { shallow: true, replace: !newEntry });
+}
+
+function typed(): void {
+  run(query);
+  clearTimeout(urlTimer);
+  urlTimer = setTimeout(() => saveState(false), URL_DEBOUNCE_MS);
+}
+
+function chooseSource(source: string | null): void {
+  only = source;
+  saveState(true);
+}
+
+function chooseRange(next: TimeRange | null, showUndated: boolean): void {
+  range = next;
+  undated = next !== null && showUndated;
+  saveState(true);
+  run(query);
+}
+
+/** Take the search from the URL: on opening the page, and on back and forward. */
+function restore(): void {
+  const state = readState(new URLSearchParams(location.search));
+  query = state.q;
+  only = state.source;
+  range = state.range;
+  undated = state.undated;
+  run(query);
+}
+
+onMount(() => {
+  if (location.search) restore();
+  window.addEventListener("popstate", restore);
+  return () => {
+    window.removeEventListener("popstate", restore);
+    clearTimeout(urlTimer);
+  };
+});
 
 function openFirst(event: KeyboardEvent): void {
   const first = hits[0];
@@ -276,7 +353,7 @@ const askable = $derived(app.canAsk && !usingOffline);
         enterkeyhint="search"
         autofocus
         bind:value={query}
-        oninput={() => run(query)}
+        oninput={typed}
         onkeydown={openFirst}
       />
       <span class="trail">
@@ -297,28 +374,31 @@ const askable = $derived(app.canAsk && !usingOffline);
       </span>
     </div>
 
-    <div class="filters" role="group" aria-label="Filter by source" bind:this={filterRow} use:scrollFade>
-      {#if sources.length > 0}
-        <Pill
-          active={only === null}
-          count={result ? countLabel(tally.total, tally.lowerBound) : undefined}
-          onclick={() => (only = null)}
-        >
-          All
-        </Pill>
-        {#each sources as source (source)}
+    <div class="filter-bar">
+      <TimeRangeFilter {range} {undated} onchange={chooseRange} />
+      <div class="filters" role="group" aria-label="Filter by source" bind:this={filterRow} use:scrollFade>
+        {#if sources.length > 0}
           <Pill
-            active={only === source}
-            color={sourceColor(source, app.sources)}
-            count={result
-              ? countLabel(tally.bySource.get(source) ?? 0, tally.lowerBound)
-              : undefined}
-            onclick={() => (only = only === source ? null : source)}
+            active={only === null}
+            count={result ? countLabel(tally.total, tally.lowerBound) : undefined}
+            onclick={() => chooseSource(null)}
           >
-            {app.label(source)}
+            All
           </Pill>
-        {/each}
-      {/if}
+          {#each sources as source (source)}
+            <Pill
+              active={only === source}
+              color={sourceColor(source, app.sources)}
+              count={result
+                ? countLabel(tally.bySource.get(source) ?? 0, tally.lowerBound)
+                : undefined}
+              onclick={() => chooseSource(only === source ? null : source)}
+            >
+              {app.label(source)}
+            </Pill>
+          {/each}
+        {/if}
+      </div>
     </div>
 
     <p class="status num" aria-live="polite">
@@ -328,7 +408,7 @@ const askable = $derived(app.canAsk && !usingOffline);
       {:else if loading}
         Searching…
       {:else if result && hits.length === 0}
-        Nothing found for “{result.query}”
+        {#if result.query.trim()}Nothing found for “{result.query}”{:else}Nothing in this time range{/if}
       {:else if result}
         {#if hits.length < matching}{hits.length} of {/if}{countLabel(
           Math.max(matching, hits.length),
@@ -520,6 +600,19 @@ const askable = $derived(app.canAsk && !usingOffline);
   /* Filter row: scrolls sideways when the pills don't fit. On phones it runs
      to the screen edges, with the first pill aligned to the search field. The
      edges fade while there is more to scroll to. */
+  /* The time filter stays put; the source pills scroll beside it. */
+  .filter-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+  .filter-bar .filters {
+    flex: 1;
+    min-width: 0;
+    margin-left: -4px;
+    padding-left: 4px;
+  }
   .filters {
     --fade: 28px;
     display: flex;
