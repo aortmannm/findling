@@ -66,8 +66,7 @@ class MemoryIndex:
             )
             for chunks in self.items.values()
             for c in chunks[:1]
-            if q in (c.title + " " + c.text).lower()
-            and (not query.sources or c.source in query.sources)
+            if q in (c.title + " " + c.text).lower() and c.source in query.allowed_sources()
         ]
         end = query.offset + query.limit
         return SearchResults(

@@ -32,7 +32,9 @@ interface BundleItem extends Omit<OfflineItem, "key" | "vector"> {
 
 interface Bundle {
   format: number; // the item shape's version; a new one comes with a new epoch
-  epoch: string;
+  epoch: string; // changes with the server's copy and with the sources the user may see
+  user: string; // whose copy this is
+  sources: string[]; // the sources the user may see
   seq: number;
   model: string;
   items: BundleItem[];
@@ -132,12 +134,20 @@ export async function sync(): Promise<number> {
     const response = await apiFetch(`/api/v1/offline/bundle?${params}`);
     if (!response.ok) throw new Error(`offline sync failed: ${response.status}`);
     const bundle = (await response.json()) as Bundle;
+    if ((await d.get("meta", "user")) !== bundle.user) {
+      // Another account signed in on this device: nothing of the last one may stay.
+      await d.clear("pins");
+      await d.put("meta", bundle.user, "user");
+      epoch = undefined;
+    }
     if (bundle.epoch !== epoch) {
       await d.clear("items");
       byKey.clear();
       if (index) index = newIndex();
       epoch = bundle.epoch;
+      await dropPinsOutside(d, bundle.sources);
     }
+    const allowed = new Set(bundle.sources);
     if (!index) stale = true;
     const tx = d.transaction(["items", "meta"], "readwrite");
     for (const gone of bundle.deleted) {
@@ -147,6 +157,7 @@ export async function sync(): Promise<number> {
       await tx.objectStore("items").delete(key);
     }
     for (const raw of bundle.items) {
+      if (!allowed.has(raw.source)) continue;
       const item: OfflineItem = {
         ...raw,
         key: `${raw.source}:${raw.id}`,
@@ -167,6 +178,19 @@ export async function sync(): Promise<number> {
     if (!bundle.more) return d.count("items");
     await nextIdle(); // a long catch-up must not hold the page
   }
+}
+
+/** Kept originals of sources the user may no longer see are deleted with the copy. */
+async function dropPinsOutside(d: IDBPDatabase<Schema>, sources: string[]): Promise<void> {
+  const keep = new Set(sources);
+  for (const key of await d.getAllKeys("pins")) {
+    if (!keep.has(pinSource(key))) await d.delete("pins", key);
+  }
+}
+
+/** The source of a pin key "<source>:<id>" (source names never contain ":"). */
+export function pinSource(key: string): string {
+  return key.slice(0, key.indexOf(":"));
 }
 
 /** Resolves when the browser is idle (or after a short wait where it can't tell). */

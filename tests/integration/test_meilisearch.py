@@ -40,6 +40,9 @@ def index() -> Iterator[MeilisearchIndex]:
     index.close()
 
 
+ALL = frozenset({"notes", "recipes", "mail"})
+
+
 def chunk(
     item_id: str, no: int, title: str, text: str, vector: list[float], **extra: str
 ) -> IndexChunk:
@@ -69,7 +72,7 @@ def test_keyword_search_groups_chunks_per_item(index: MeilisearchIndex) -> None:
     )
     index.replace_item("notes", "2", [chunk("2", 0, "Packing list", "Tent", [0, 1, 0])])
     index.wait_for_tasks()
-    hits = index.search(SearchQuery("Luftdruk")).hits  # typo on purpose
+    hits = index.search(SearchQuery("Luftdruk", visible=ALL)).hits  # typo on purpose
     assert [(h.item_id, h.url) for h in hits] == [("1", "http://notes.example/notes/1")]
     assert "<mark>" in hits[0].snippet
     assert hits[0].extra == {"path": "/Bike/fork.pdf"}  # for the hit's type label
@@ -79,7 +82,9 @@ def test_vector_search_finds_by_meaning(index: MeilisearchIndex) -> None:
     index.replace_item("notes", "1", [chunk("1", 0, "Federgabel", "Luftdruck", [1, 0, 0])])
     index.replace_item("notes", "2", [chunk("2", 0, "Packing list", "Tent", [0, 1, 0])])
     index.wait_for_tasks()
-    hits = index.search(SearchQuery("fork settings", vector=[0.9, 0.1, 0], semantic_ratio=1.0)).hits
+    hits = index.search(
+        SearchQuery("fork settings", vector=[0.9, 0.1, 0], semantic_ratio=1.0, visible=ALL)
+    ).hits
     assert hits[0].item_id == "1"
 
 
@@ -89,17 +94,29 @@ def test_replace_drops_old_chunks_and_empty_removes(index: MeilisearchIndex) -> 
     )
     index.replace_item("notes", "1", [chunk("1", 0, "Liste", "nur noch Kocher", [1, 0, 0])])
     index.wait_for_tasks()
-    assert index.search(SearchQuery("Zelt")).hits == []
+    assert index.search(SearchQuery("Zelt", visible=ALL)).hits == []
     index.replace_item("notes", "1", [])
     index.wait_for_tasks()
-    assert index.search(SearchQuery("Kocher")).hits == []
+    assert index.search(SearchQuery("Kocher", visible=ALL)).hits == []
 
 
 def test_source_filter(index: MeilisearchIndex) -> None:
     index.replace_item("notes", "1", [chunk("1", 0, "Zelt", "Zelt", [1, 0, 0])])
     index.wait_for_tasks()
-    assert index.search(SearchQuery("Zelt", sources=["recipes"])).hits == []
-    assert len(index.search(SearchQuery("Zelt", sources=["notes"])).hits) == 1
+    assert index.search(SearchQuery("Zelt", sources=["recipes"], visible=ALL)).hits == []
+    assert len(index.search(SearchQuery("Zelt", sources=["notes"], visible=ALL)).hits) == 1
+
+
+def test_sources_outside_visible_are_never_found(index: MeilisearchIndex) -> None:
+    index.replace_item("notes", "1", [chunk("1", 0, "Zelt", "Zelt", [1, 0, 0])])
+    index.wait_for_tasks()
+    hidden = frozenset({"recipes"})
+    by_meaning = SearchQuery("tent", vector=[1, 0, 0], semantic_ratio=1.0, visible=hidden)
+    assert index.search(by_meaning).hits == []
+    keyword = index.search(SearchQuery("Zelt", sources=["notes"], visible=hidden))
+    assert keyword.hits == []
+    assert not keyword.totals
+    assert index.search(SearchQuery("Zelt", visible=frozenset())).hits == []
 
 
 def test_a_different_vector_size_needs_a_reindex(index: MeilisearchIndex) -> None:
@@ -115,16 +132,20 @@ def test_weak_meaning_only_hits_are_cut_but_keyword_hits_stay(index: Meilisearch
     index.replace_item("notes", "near", [chunk("near", 0, "Stove", "cooking", [0.9, 0.3, 0])])
     index.replace_item("notes", "far", [chunk("far", 0, "Tax", "receipts", [0, 1, 0])])
     index.wait_for_tasks()
-    query = SearchQuery("Zelt", vector=[1, 0, 0], semantic_ratio=0.5, limit=10)
+    query = SearchQuery("Zelt", vector=[1, 0, 0], semantic_ratio=0.5, limit=10, visible=ALL)
     everything = {h.item_id for h in index.search(query).hits}
     assert everything == {"kw", "close", "near", "far"}
     cut = index.search(
-        SearchQuery("Zelt", vector=[1, 0, 0], semantic_ratio=0.5, limit=10, min_similarity=0.8)
+        SearchQuery(
+            "Zelt", vector=[1, 0, 0], semantic_ratio=0.5, limit=10, min_similarity=0.8, visible=ALL
+        )
     ).hits
     assert {h.item_id for h in cut} == {"kw", "close", "near"}
     assert next(h for h in cut if h.item_id == "kw").keyword_match
     capped = index.search(
-        SearchQuery("Zelt", vector=[1, 0, 0], semantic_ratio=0.5, limit=10, max_semantic=1)
+        SearchQuery(
+            "Zelt", vector=[1, 0, 0], semantic_ratio=0.5, limit=10, max_semantic=1, visible=ALL
+        )
     ).hits
     assert {h.item_id for h in capped} == {"kw", "close"}
 
@@ -136,15 +157,15 @@ def test_pages_follow_each_other_and_totals_count_items(index: MeilisearchIndex)
     for n in range(3):
         index.replace_item("notes", f"n{n}", [chunk(f"n{n}", 0, "Zelt", "Zelt", [0, 1, 0])])
     index.wait_for_tasks()
-    first = index.search(SearchQuery("Zelt", limit=20))
-    second = index.search(SearchQuery("Zelt", limit=20, offset=20))
+    first = index.search(SearchQuery("Zelt", limit=20, visible=ALL))
+    second = index.search(SearchQuery("Zelt", limit=20, offset=20, visible=ALL))
     assert (len(first.hits), first.has_more) == (20, True)
     assert (len(second.hits), second.has_more) == (8, False)
     assert len({h.item_id for h in (*first.hits, *second.hits)}) == 28
     # Per item, not per chunk; on every page, not just the one that holds the hits.
     assert first.totals == second.totals == {"mail": 25, "notes": 3}
     assert not first.totals_are_lower_bounds
-    filtered = index.search(SearchQuery("Zelt", limit=20, sources=["notes"]))
+    filtered = index.search(SearchQuery("Zelt", limit=20, sources=["notes"], visible=ALL))
     assert filtered.totals == {"notes": 3}
 
 
@@ -154,7 +175,9 @@ def test_totals_count_meaning_only_hits_once_seen(index: MeilisearchIndex) -> No
     index.replace_item("notes", "far", [chunk("far", 0, "Tax", "receipts", [0, 0, 1])])
     index.wait_for_tasks()
     found = index.search(
-        SearchQuery("Zelt", vector=[1, 0, 0], limit=10, min_similarity=0.8, max_semantic=3)
+        SearchQuery(
+            "Zelt", vector=[1, 0, 0], limit=10, min_similarity=0.8, max_semantic=3, visible=ALL
+        )
     )
     assert {h.item_id for h in found.hits} == {"kw", "close"}
     assert found.totals == {"notes": 2}
@@ -171,7 +194,7 @@ def test_the_date_comes_back_and_can_be_filtered_and_sorted(index: MeilisearchIn
         "notes", "none", [replace(chunk("none", 0, "Zelt", "Zelt", [1, 0, 0]), date=None)]
     )
     index.wait_for_tasks()
-    dates = {h.item_id: h.date for h in index.search(SearchQuery("Zelt")).hits}
+    dates = {h.item_id: h.date for h in index.search(SearchQuery("Zelt", visible=ALL)).hits}
     assert dates == {"old": happened, "new": WHEN, "none": None}
     found = index._call(
         "POST",

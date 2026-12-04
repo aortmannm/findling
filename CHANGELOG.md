@@ -14,9 +14,27 @@ All notable changes to this project are documented here. The format follows
   counts ("250", or "250+" while hits found only by meaning may still follow)
   instead of the hits of the first page, and "Load more" fetches the next page
   for the active filter.
+- **Private and shared sources.** Every source now has an owner and a
+  visibility: private, shared with chosen users, or everyone with an account.
+  Search, Ask, the offline copy and originals only include sources the caller
+  may see; admins manage all sources but find only what is shared with them.
+  `PUT /api/v1/sources/{name}/access` sets it (admins for now), and
+  `/api/v1/status` shows owner and visibility. In `findling.toml`, `owner` and
+  `visibility` in a source's section pin them.
 
 ### Changed
 
+- **Upgrade note: existing sources become private.** On the first start, every
+  source belongs to the first admin and only that account finds its items until
+  it is shared (`PUT /api/v1/sources/{name}/access`, or `visibility =
+  "everyone"` in `findling.toml`). Phones load their offline copy once more.
+- **Offline bundle:** new fields `user` and `sources`; the epoch now changes
+  when the sources a user may see change. A client must delete the copy when
+  `user` differs from the one it stored, and ignore items of other sources.
+- **Index plugins: `SearchQuery.visible` is required.** A backend must restrict
+  every search (keyword and vector) to these sources, intersected with
+  `sources`; an empty set finds nothing. `SearchQuery.allowed_sources()` gives
+  the resulting list.
 - **Index plugins: `Index.search()` returns `SearchResults`** (the page of hits,
   per-source totals, whether they are lower bounds, whether more follow)
   instead of a list of hits, and `SearchQuery` has an `offset`. Migration for a

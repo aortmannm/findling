@@ -17,7 +17,7 @@ import os
 import re
 import tomllib
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_settings import (
@@ -64,6 +64,16 @@ class ConnectorSection(PluginSection):
         default=None, description="Connector plugin to use; defaults to the section name."
     )
     enabled: bool = True
+    owner: str | None = Field(
+        default=None,
+        description="Account that owns the source; default: the first admin. "
+        "Set here, it can't be changed on the Sources page.",
+    )
+    visibility: Literal["private", "everyone"] | None = Field(
+        default=None,
+        description="Who finds the source's items: 'private' (its owner only) or "
+        "'everyone' with an account. Default: private, changeable on the Sources page.",
+    )
 
 
 class SearchSettings(BaseModel):

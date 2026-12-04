@@ -37,6 +37,11 @@ def test_status_reports_each_source(client: TestClient, runtime: Runtime) -> Non
             "progress": None,
             "last_sync": None,
             "last_error": None,
+            "owner": "admin",
+            "visibility": "private",
+            "shared_with": [],
+            "can_manage": True,
+            "pinned": False,
         }
     ]
     runtime.last_reports["notes"] = SyncReport("notes", error="ConnectionError: down")

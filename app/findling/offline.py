@@ -17,9 +17,10 @@ over instead of applying deltas.
 """
 
 import base64
+import hashlib
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -138,11 +139,27 @@ class OfflineStore:
     def forget(self, source: str, item_id: str) -> None:
         self.state.delete_offline(source, item_id)
 
-    def bundle(self, *, epoch: str | None, since: int, limit: int = 500) -> Bundle:
-        current = f"{FORMAT}.{self.state.offline_epoch()}"
+    def bundle(
+        self,
+        *,
+        epoch: str | None,
+        since: int,
+        sources: Collection[str],
+        user: str,
+        limit: int = 500,
+    ) -> Bundle:
+        """Changes after ``since`` in the sources ``user`` may see.
+
+        The epoch covers the user and their ``sources``: when a source is no longer
+        shared with them, the epoch changes and the phone starts over, so nothing of
+        that source stays on it.
+        """
+        allowed = sorted(sources)
+        scope = hashlib.sha256(json.dumps([user, allowed]).encode()).hexdigest()[:16]
+        current = f"{FORMAT}.{self.state.offline_epoch()}.{scope}"
         if epoch != current:
             since = 0  # a new copy: the phone starts over
-        rows = self.state.offline_since(since, limit + 1)
+        rows = self.state.offline_since(since, limit + 1, allowed)
         more = len(rows) > limit
         rows = rows[:limit]
         items, deleted = [], []

@@ -143,8 +143,20 @@ server can't be reached.
   HttpOnly, SameSite=Strict cookie; optional TOTP two-factor codes (can be
   required for admins); scoped, revocable API tokens for scripts; brute-force
   backoff; CSRF header check; strict CSP and other security headers; forwarded
-  headers only from configured proxies. All users of an instance see the same
-  index. Details: [SECURITY.md](../SECURITY.md).
+  headers only from configured proxies. Details: [SECURITY.md](../SECURITY.md).
+- **Who sees which source (settled):** visibility is per source. Each source has
+  an owner and is private (the owner only), shared with chosen users, or visible
+  to everyone with an account. Admins manage every source but find only what is
+  shared with them, like anyone else. One function
+  (`findling.auth.access.SourceAccessPolicy.visible`) decides it, and
+  `SearchQuery.visible` is a required field that every index backend applies to
+  keyword and vector hits alike, so search, Ask and any future route can't skip
+  it. The offline bundle carries only the visible sources; its epoch covers the
+  user and that set, so a phone starts over when access is taken back, and the
+  web app wipes the copy and kept originals when another account signs in on the
+  device. There is no per-item access inside a source: share a source only with
+  people who may see everything its token sees. Secrets stay encrypted with the
+  server key; the operator of the server can read all data.
 - Per-connector exclusions (paths, tags, entity domains) are part of the config.
 - The offline bundle on a phone is as sensitive as the index. *Open:* encrypting
   it at rest with a key derived from a PIN.

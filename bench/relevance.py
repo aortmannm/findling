@@ -54,7 +54,9 @@ def main() -> None:
     pipeline.flush()
 
     def hits(text: str) -> list[Any]:
-        query = SearchQuery(text=text, vector=embedder.embed_query(text), limit=20)
+        query = SearchQuery(
+            text=text, vector=embedder.embed_query(text), limit=20, visible=frozenset({"notes"})
+        )
         return index.search(query).hits  # no cutoff: the rules below are applied here
 
     answerable = [(q.expected, hits(q.text)) for q in QUERIES]

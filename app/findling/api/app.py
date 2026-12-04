@@ -23,6 +23,9 @@ from findling.api import account, errors, oauth, sources
 from findling.api.auth import Client, guard, inline_script_hashes, security_headers
 from findling.api.errors import ApiError, Code, ErrorOut
 from findling.api.web import web_files
+from findling.auth.access import can_manage
+from findling.auth.service import Principal
+from findling.auth.store import SourceAccess, Visibility
 from findling.display import display_type, source_label
 from findling.embed.builtin import BuiltinEmbedder
 from findling.errors import FindlingError
@@ -67,6 +70,31 @@ class SourceOut(BaseModel):
     progress: ProgressOut | None = Field(None, description="Set while a sync is running.")
     last_sync: datetime | None = None
     last_error: str | None = None
+    owner: str | None = Field(
+        None, description="User name of the owner; null if the owner's account is gone."
+    )
+    visibility: Visibility = Field(
+        "private",
+        description="Who finds its items: the owner only, the owner and `shared_with`, "
+        "or everyone with an account.",
+    )
+    shared_with: list[str] = Field(
+        default_factory=list,
+        description="Users it is shared with (visibility 'users'); shown to those who "
+        "may manage the source.",
+    )
+    can_manage: bool = Field(False, description="The caller may change who sees it.")
+    pinned: bool = Field(
+        False, description="Owner or visibility is set in findling.toml and can't be changed."
+    )
+
+
+class SourceAccessIn(BaseModel):
+    visibility: Visibility
+    shared_with: list[str] = Field(
+        default_factory=list, max_length=500, description="User names (visibility 'users')."
+    )
+    owner: str | None = Field(None, description="New owner's user name (admins only).")
 
 
 class LoadErrorOut(BaseModel):
@@ -232,7 +260,17 @@ class OfflineDeleteOut(BaseModel):
 
 class BundleOut(BaseModel):
     format: int = Field(description="Version of the item shape; part of the epoch.")
-    epoch: str
+    epoch: str = Field(
+        description="Identifies this copy; new when the server rebuilds its state or "
+        "when the sources the user may see change."
+    )
+    user: str = Field(
+        description="Whose copy this is. A device that holds another user's copy "
+        "must delete it before storing this one."
+    )
+    sources: list[str] = Field(
+        description="The sources the user may see; drop items of any other source."
+    )
     seq: int
     model: str
     items: list[OfflineItemOut]
@@ -370,6 +408,50 @@ def create_app(
         """Liveness: the process is up. Use /api/v1/status for dependencies."""
         return HealthOut(status="ok", version=__version__)
 
+    def principal_of(request: Request) -> Principal:
+        principal: Principal = request.state.principal
+        return principal
+
+    def visible(request: Request) -> frozenset[str]:
+        return runtime_of(request).visible_sources(principal_of(request))
+
+    def with_access(
+        runtime: Runtime, principal: Principal, sources: list[SourceOut]
+    ) -> list[SourceOut]:
+        """Owner and visibility on each source; only the sources the caller may see,
+        or all of them for an admin. Errors only for those who manage the source."""
+        user = principal.user
+        if principal.via == "open":
+            return [s.model_copy(update={"can_manage": True}) for s in sources]
+        records = runtime.access_records()
+        pinned = runtime.pinned_access()
+        names = {u.id: u.username for u in runtime.auth.store.users()}
+        seen = runtime.visible_sources(principal)
+        out: list[SourceOut] = []
+        for source in sources:
+            access = records.get(source.name)
+            manage = can_manage(access, user)
+            if not manage and source.name not in seen:
+                continue
+            update: dict[str, Any] = {
+                "owner": names.get(access.owner_id) if access and access.owner_id else None,
+                "visibility": access.visibility if access else "private",
+                "can_manage": manage,
+                "pinned": source.name in runtime.settings.connectors
+                and (
+                    pinned[source.name].owner is not None
+                    or pinned[source.name].visibility is not None
+                ),
+            }
+            if manage:
+                update["shared_with"] = sorted(
+                    names[u] for u in (access.users if access else ()) if u in names
+                )
+            else:
+                update |= {"error": None, "last_error": None}
+            out.append(source.model_copy(update=update))
+        return out
+
     @app.get("/api/v1/status")
     def status(request: Request) -> StatusOut:
         runtime = runtime_of(request)
@@ -407,6 +489,7 @@ def create_app(
                     saved=name in saved and name not in runtime.settings.connectors,
                 )
             )
+        sources = with_access(runtime, principal_of(request), sources)
         return StatusOut(
             ok=index.ok and all(s.last_error is None and s.error is None for s in sources),
             version=__version__,
@@ -448,6 +531,7 @@ def create_app(
                     semantic_ratio=semantic_ratio,
                     min_similarity=runtime.settings.search.min_similarity,
                     max_semantic=runtime.settings.search.max_semantic,
+                    visible=visible(request),
                 )
             )
         except FindlingError as exc:
@@ -523,18 +607,20 @@ def create_app(
             )
         question = body.question.strip()
         scope = tuple(body.sources)
+        allowed = visible(request)
         hybrid = runtime.index.search(
             SearchQuery(
                 text=question,
                 vector=runtime.embedder.embed_query(question),
                 limit=body.passages,
                 sources=scope,
+                visible=allowed,
             )
         )
         # A question is mostly filler words, which pushes a rare exact term ("Kaltmiete")
         # down the hybrid ranking. The best keyword hits always get a place too.
         keyword = runtime.index.search(
-            SearchQuery(text=question, limit=2, sources=scope, semantic_ratio=0.0)
+            SearchQuery(text=question, limit=2, sources=scope, semantic_ratio=0.0, visible=allowed)
         )
         hits = list({(h.source, h.item_id): h for h in (*keyword.hits, *hybrid.hits)}.values())
         hits = hits[: body.passages]
@@ -583,10 +669,16 @@ def create_app(
                 Code.FEATURE_DISABLED,
                 "the offline copy is disabled (offline.enabled = false)",
             )
-        bundle = runtime.offline.bundle(epoch=epoch, since=since, limit=limit)
+        principal = principal_of(request)
+        allowed = visible(request)
+        bundle = runtime.offline.bundle(
+            epoch=epoch, since=since, limit=limit, user=str(principal.user.id), sources=allowed
+        )
         return BundleOut(
             format=bundle.format,
             epoch=bundle.epoch,
+            user=str(principal.user.id),
+            sources=sorted(allowed),
             seq=bundle.seq,
             model=runtime.settings.offline.model,
             items=[
@@ -614,6 +706,8 @@ def create_app(
         """The item's original file, read from its service (for keeping it on the phone)."""
         runtime = runtime_of(request)
         connector = runtime.connectors.get(source)
+        if source not in visible(request):
+            connector = None  # the same answer as for a source that doesn't exist
         if connector is None or not connector.has_originals:
             raise ApiError(404, Code.NOT_FOUND, f"{source!r} has no originals to download")
         extra = runtime.offline.item_extra(source, item_id) if runtime.offline else None
@@ -647,7 +741,58 @@ def create_app(
         """
         runtime = runtime_of(request)
         settings = sources.keep_secrets(runtime, body.type, body.source, body.settings)
-        sources.store(runtime, body.type, body.source, settings)
+        principal = principal_of(request)
+        owner = principal.user.id if principal.via != "open" else None
+        sources.store(runtime, body.type, body.source, settings, owner_id=owner)
+        return status(request)
+
+    @app.put("/api/v1/sources/{name}/access")
+    def set_source_access(request: Request, name: str, body: SourceAccessIn) -> StatusOut:
+        """Set who finds a source's items: its owner only, chosen users, or everyone.
+
+        Its owner or an admin; only an admin hands a source to another owner.
+        """
+        runtime = runtime_of(request)
+        principal = principal_of(request)
+        if principal.via == "open":
+            raise ApiError(404, Code.NO_ACCOUNTS, "there are no accounts in no-login mode")
+        current = runtime.access_records().get(name)
+        if current is None or not can_manage(current, principal.user):
+            raise ApiError(404, Code.NOT_FOUND, f"no source {name!r}")
+        pinned = runtime.pinned_access()[name] if name in runtime.settings.connectors else None
+        store = runtime.auth.store
+        owner_id = current.owner_id
+        if body.owner is not None:
+            if principal.user.role != "admin":
+                raise ApiError(403, Code.MISSING_PERMISSION, "only admins change the owner")
+            new_owner = store.user_by_name(body.owner)
+            if new_owner is None:
+                raise ApiError(400, Code.INVALID_REQUEST, f"no user {body.owner!r}")
+            owner_id = new_owner.id
+        if pinned and (
+            (pinned.owner is not None and owner_id != current.owner_id)
+            or (pinned.visibility is not None and body.visibility != current.visibility)
+        ):
+            raise ApiError(
+                409,
+                Code.DEFINED_IN_CONFIG,
+                f"findling.toml sets who sees {name!r}; change it there",
+            )
+        users: set[int] = set()
+        for username in body.shared_with if body.visibility == "users" else []:
+            user = store.user_by_name(username)
+            if user is None:
+                raise ApiError(400, Code.INVALID_REQUEST, f"no user {username!r}")
+            users.add(user.id)
+        store.set_source_access(
+            SourceAccess(name, owner_id, body.visibility, frozenset(users)),
+            actor_id=principal.user.id,
+            action="source.access",
+        )
+        log.info(
+            "source access changed",
+            extra={"source": name, "visibility": body.visibility, "by": principal.user.id},
+        )
         return status(request)
 
     @app.get("/api/v1/sources/{name}/settings")
@@ -679,6 +824,8 @@ def create_app(
         runtime.engine.pipeline.flush(name)
         runtime.state.set_cursor(name, None)
         runtime.state.clear_bookmark(name)
+        principal = principal_of(request)
+        runtime.auth.store.forget_source(name, actor_id=principal.user.id)
         runtime.reload_connectors()
         runtime.state.set_meta(RELOAD_KEY, str(time.time()))
         return status(request)

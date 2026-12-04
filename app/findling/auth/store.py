@@ -19,6 +19,9 @@ from typing import Any, Literal
 from findling.migrations import Migration, migrate
 
 Role = Literal["admin", "user"]
+#: Who sees a source: its owner only, the owner and the users it is shared with, or all.
+Visibility = Literal["private", "users", "everyone"]
+VISIBILITIES: tuple[Visibility, ...] = ("private", "users", "everyone")
 Scope = Literal["search", "ask", "offline", "admin"]
 SCOPES: tuple[Scope, ...] = ("search", "ask", "offline", "admin")
 TOKEN_PREFIX = "rct_"  # noqa: S105 - a marker that makes leaked tokens easy to spot
@@ -75,6 +78,34 @@ CREATE TABLE IF NOT EXISTS meta (
 )
 """,
     ],
+    # 2: who owns each source and who else may see it, plus a log of those changes.
+    [
+        """
+CREATE TABLE source_access (
+    source      TEXT PRIMARY KEY,
+    owner_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    visibility  TEXT NOT NULL,
+    created     REAL NOT NULL
+)
+""",
+        """
+CREATE TABLE source_shares (
+    source   TEXT NOT NULL REFERENCES source_access(source) ON DELETE CASCADE,
+    user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (source, user_id)
+)
+""",
+        """
+CREATE TABLE audit (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    time      REAL NOT NULL,
+    actor_id  INTEGER,
+    action    TEXT NOT NULL,
+    source    TEXT NOT NULL DEFAULT '',
+    detail    TEXT NOT NULL DEFAULT ''
+)
+""",
+    ],
 ]
 
 
@@ -117,6 +148,24 @@ class ApiToken:
     scopes: frozenset[Scope]
     created: float
     last_used: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class SourceAccess:
+    source: str
+    #: ``None``: the owner's account was deleted; only admins see the source then.
+    owner_id: int | None
+    visibility: Visibility
+    users: frozenset[int] = frozenset()
+
+
+@dataclass(frozen=True, slots=True)
+class AuditEntry:
+    time: float
+    actor_id: int | None
+    action: str
+    source: str
+    detail: str
 
 
 class AuthStore:
@@ -286,6 +335,67 @@ class AuthStore:
 
     def clear_failures(self, key: str) -> None:
         self._write("DELETE FROM failures WHERE key = ?", key)
+
+    # -- source access -------------------------------------------------------------------
+
+    def source_access(self) -> dict[str, SourceAccess]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM source_access").fetchall()
+            shares = self._db.execute("SELECT source, user_id FROM source_shares").fetchall()
+        users: dict[str, set[int]] = {}
+        for share in shares:
+            users.setdefault(share["source"], set()).add(int(share["user_id"]))
+        return {
+            r["source"]: SourceAccess(
+                source=r["source"],
+                owner_id=r["owner_id"],
+                visibility=r["visibility"],
+                users=frozenset(users.get(r["source"], ())),
+            )
+            for r in rows
+        }
+
+    def first_admin(self) -> User | None:
+        return _user(self._row("SELECT * FROM users WHERE role = 'admin' ORDER BY id LIMIT 1"))
+
+    def set_source_access(self, access: SourceAccess, *, actor_id: int | None, action: str) -> None:
+        """Create or replace a source's owner, visibility and shares, and log it."""
+        users = sorted(access.users) if access.visibility == "users" else []
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT INTO source_access (source, owner_id, visibility, created)"
+                " VALUES (?, ?, ?, ?) ON CONFLICT (source) DO UPDATE SET"
+                " owner_id = excluded.owner_id, visibility = excluded.visibility",
+                (access.source, access.owner_id, access.visibility, self.clock()),
+            )
+            self._db.execute("DELETE FROM source_shares WHERE source = ?", (access.source,))
+            self._db.executemany(
+                "INSERT INTO source_shares (source, user_id) SELECT ?, id FROM users WHERE id = ?",
+                [(access.source, u) for u in users],
+            )
+            detail = json.dumps(
+                {"owner": access.owner_id, "visibility": access.visibility, "users": users}
+            )
+            self._audit(actor_id, action, access.source, detail)
+
+    def forget_source(self, source: str, *, actor_id: int | None) -> None:
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM source_access WHERE source = ?", (source,))
+            self._audit(actor_id, "source.removed", source, "")
+
+    def audit_log(self, limit: int = 100) -> list[AuditEntry]:
+        rows = self._rows(
+            "SELECT time, actor_id, action, source, detail FROM audit ORDER BY id DESC LIMIT ?",
+            limit,
+        )
+        return [AuditEntry(**dict(r)) for r in rows]
+
+    def _audit(self, actor_id: int | None, action: str, source: str, detail: str) -> None:
+        """Inside a held lock and transaction."""
+        self._db.execute(
+            "INSERT INTO audit (time, actor_id, action, source, detail) VALUES (?, ?, ?, ?, ?)",
+            (self.clock(), actor_id or None, action, source, detail),
+        )
 
     # -- meta ------------------------------------------------------------------------------
 

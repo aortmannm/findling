@@ -7,9 +7,10 @@ from typing import Any
 
 from findling import plugins
 from findling.answer.base import Answerer
-from findling.auth.service import Auth
+from findling.auth.access import Pinned, SourceAccessPolicy
+from findling.auth.service import Auth, Principal
 from findling.auth.settings import AuthSettings
-from findling.auth.store import AuthStore
+from findling.auth.store import AuthStore, SourceAccess
 from findling.config import ConnectorSection, Settings
 from findling.connectors.registry import Registry, discover
 from findling.crypto import SecretBox
@@ -80,6 +81,22 @@ class Runtime:
         if getattr(connector.config, "web_app", False):
             return self.public_link(source, url), None
         return None
+
+    def pinned_access(self) -> dict[str, Pinned]:
+        """Every known source, with the owner and visibility findling.toml sets for it."""
+        sections = self.settings.connectors
+        names = {*sections, *self.connectors, *self.source_errors}
+        return {
+            name: Pinned(s.owner, s.visibility) if (s := sections.get(name)) else Pinned()
+            for name in names
+        }
+
+    def access_records(self) -> dict[str, SourceAccess]:
+        return SourceAccessPolicy(self.auth.store).records(self.pinned_access())
+
+    def visible_sources(self, principal: Principal) -> frozenset[str]:
+        """The sources whose items ``principal`` may find (see findling.auth.access)."""
+        return SourceAccessPolicy(self.auth.store).visible(principal, self.pinned_access())
 
     def enabled(self, source: str) -> bool:
         return source not in self.state.disabled_sources()

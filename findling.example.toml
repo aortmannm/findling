@@ -46,6 +46,9 @@ backend = "builtin"          # CPU, in-process; or "ollama", "openai"
 
 # One section per source. The section name is the source's name; `type` picks the
 # connector when it differs (e.g. two Nextcloud accounts).
+# Every source has an owner (default: the first admin) and is private to them
+# until shared on the Sources page. `owner = "name"` and `visibility = "everyone"`
+# (or "private") set it here instead, and then can't be changed in the app.
 # [connectors.paperless]
 # url = "http://192.0.2.10:8000"
 # token = "${PAPERLESS_TOKEN}"

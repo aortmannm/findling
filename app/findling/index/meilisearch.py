@@ -279,6 +279,9 @@ class MeilisearchIndex:
         # ``max_semantic`` of them count over the whole list. So every page is cut
         # from the list as ranked from the top, plus one hit that tells whether
         # another page follows.
+        allowed = query.allowed_sources()
+        if not allowed:
+            return SearchResults(hits=[], totals={})
         end = query.offset + query.limit
         window = min(end + 1, MAX_HITS)
         body: dict[str, Any] = {
@@ -306,8 +309,8 @@ class MeilisearchIndex:
             # Kaltmiete" keeps "Kaltmiete"); the default drops the last word first.
             "matchingStrategy": "frequency",
         }
-        if query.sources:
-            body["filter"] = f"source IN {json.dumps(list(query.sources))}"
+        # Only the sources the caller may see; applies to keyword and vector hits alike.
+        body["filter"] = f"source IN {json.dumps(allowed)}"
         # Keyword matches per source, per item, by a second query in the same
         # request: a hybrid query's facets count its meaning candidates too, and
         # only exhaustive paging (``page``) counts per item (distinct) exactly.
@@ -318,7 +321,7 @@ class MeilisearchIndex:
             "hitsPerPage": 0,
             "matchingStrategy": "frequency",
             "facets": ["source"],
-            **({"filter": body["filter"]} if "filter" in body else {}),
+            "filter": body["filter"],
         }
         pure_semantic = query.vector is not None and query.semantic_ratio >= 1
         if query.vector is not None:

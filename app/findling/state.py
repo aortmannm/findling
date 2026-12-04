@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import uuid
 from array import array
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 from findling.migrations import Migration, migrate
@@ -267,13 +267,18 @@ class StateStore:
             )
 
     def offline_since(
-        self, seq: int, limit: int
+        self, seq: int, limit: int, sources: Sequence[str]
     ) -> list[tuple[int, str, str, str | None, bytes | None]]:
+        """Published rows of ``sources`` after ``seq``."""
+        if not sources:
+            return []
+        marks = ",".join("?" * len(sources))
         with self._lock:
             rows = self._db.execute(
-                "SELECT seq, source, item_id, doc, vector FROM offline WHERE seq > ?"
+                "SELECT seq, source, item_id, doc, vector FROM offline WHERE seq > ?"  # noqa: S608 - only placeholders
+                f" AND source IN ({marks})"
                 " AND (doc IS NULL OR vector IS NOT NULL) ORDER BY seq LIMIT ?",
-                (seq, limit),
+                (seq, *sources, limit),
             ).fetchall()
         return [(int(r[0]), str(r[1]), str(r[2]), r[3], r[4]) for r in rows]
 

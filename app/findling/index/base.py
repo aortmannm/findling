@@ -47,6 +47,16 @@ class SearchQuery:
     #: and at most ``max_semantic`` of them are returned. Keyword hits always stay.
     min_similarity: float = 0.0
     max_semantic: int = 1000
+    #: The sources the caller may see. Required, and every backend must apply it on
+    #: top of ``sources``: an empty set finds nothing. This is what keeps one user's
+    #: private sources out of another's results (see findling.auth.access).
+    visible: frozenset[str] = field(kw_only=True)
+
+    def allowed_sources(self) -> list[str]:
+        """``visible``, narrowed to ``sources`` if any were asked for; sorted."""
+        if self.sources:
+            return sorted(self.visible.intersection(self.sources))
+        return sorted(self.visible)
 
 
 @dataclass(frozen=True, slots=True)

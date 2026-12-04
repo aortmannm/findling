@@ -53,6 +53,22 @@ Afterwards the wizard is closed.
    a proxy that isn't in `auth.trusted_proxies` is refused. To serve everyone who
    can reach it, set `open_networks = ["0.0.0.0/0", "::/0"]`.
 
+### Who sees which source
+
+Every source has an owner and a visibility: **private** (the owner only),
+**shared** with chosen users, or **everyone** with an account. Sources found at
+the first start after an upgrade, and new sources in `findling.toml`, belong to
+the first admin and are private until shared; `owner` and `visibility` in a
+source's `findling.toml` section pin them. Admins manage every source (owner,
+sharing, removal) but find only the sources shared with them. Search, Ask, the
+offline copy and downloads of originals all filter by the same rule, and an
+attempt to reach a source one may not see gets the same 404 as a source that
+doesn't exist. Changes are logged in the `audit` table of `auth.sqlite`.
+
+This keeps accounts apart; it doesn't protect data from whoever runs the server.
+Connector secrets are encrypted with the server's key, and the index holds
+everything in plain text. Without login (mode 3) everyone sees every source.
+
 Changing the mode later needs, in accounts mode, a signed-in admin's password
 (and two-factor code); without login, a setup code from the server
 (`findling auth setup-code`), which also serves for recovery.
