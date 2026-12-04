@@ -486,6 +486,8 @@ function health(s: Source): { tone: Tone; text: string } {
                   <Button variant="secondary" size="sm" onclick={() => edit(s)} disabled={s.error !== null}>Edit</Button>
                   <Button variant="danger" size="sm" onclick={() => removeSource(s.name)}>Remove</Button>
                 {/if}
+              </div>
+              <div class="toggle">
                 <Switch
                   checked={s.enabled}
                   disabled={s.error !== null}
@@ -695,18 +697,23 @@ function health(s: Source): { tone: Tone; text: string } {
     margin: 0;
     padding: 0;
   }
-  /* A running sync gets its own row under the name: full width on a phone,
-     between the tile and the controls on wider screens. */
+  /* Narrow lists (phones): tile, name and switch on the first line; the sync
+     progress and the buttons get their own full-width lines below, so the
+     status text never has to share its width with them. */
+  .sources {
+    container-type: inline-size;
+  }
   .sources li {
     display: grid;
     grid-template-columns: 36px minmax(0, 1fr) auto;
     grid-template-areas:
-      "tile info controls"
+      "tile info toggle"
       ". sync sync"
+      ". controls controls"
       ". share share";
-    align-items: center;
+    align-items: start;
     column-gap: var(--sp-3);
-    padding: var(--sp-3) var(--sp-5);
+    padding: var(--sp-3) var(--sp-4);
     border-bottom: 1px solid var(--line);
   }
   .sources li:last-child {
@@ -729,6 +736,7 @@ function health(s: Source): { tone: Tone; text: string } {
   }
   .name {
     font-weight: 600;
+    overflow-wrap: anywhere;
   }
   .type {
     font-weight: 400;
@@ -754,17 +762,6 @@ function health(s: Source): { tone: Tone; text: string } {
     gap: 6px;
     padding-top: 6px;
   }
-  @media (min-width: 700px) {
-    .sources li {
-      grid-template-areas:
-        "tile info controls"
-        "tile sync controls"
-        ". share share";
-    }
-    .sync {
-      padding-top: 4px;
-    }
-  }
   .scan {
     display: grid;
     gap: var(--sp-2);
@@ -779,8 +776,35 @@ function health(s: Source): { tone: Tone; text: string } {
   .controls {
     grid-area: controls;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--sp-3);
+    gap: var(--sp-2);
+    padding-top: var(--sp-2);
+  }
+  .toggle {
+    grid-area: toggle;
+    display: flex;
+    padding-top: 1px;
+  }
+  /* Wide enough for the buttons next to the name: one line per source. */
+  @container (min-width: 600px) {
+    .sources li {
+      grid-template-columns: 36px minmax(0, 1fr) auto auto;
+      grid-template-areas:
+        "tile info controls toggle"
+        "tile sync controls toggle"
+        ". share share share";
+      padding: var(--sp-3) var(--sp-5);
+    }
+    .sync {
+      padding-top: 4px;
+    }
+    .controls {
+      padding-top: 0;
+    }
+    .toggle {
+      padding-top: 5px;
+    }
   }
   .errors {
     display: grid;
@@ -797,6 +821,7 @@ function health(s: Source): { tone: Tone; text: string } {
   }
   .found li {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-3);

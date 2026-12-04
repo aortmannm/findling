@@ -135,6 +135,12 @@ All notable changes to this project are documented here. The format follows
   copy: the app dropped the old copy and then applied only the server's delta. It now
   fetches the copy anew in that case, and every device refetches its copy once after
   the update.
+- **Source list on phones.** The Sharing, Edit and Remove buttons and the sync
+  switch took the whole row on a narrow screen, so a source's status ("Synced …",
+  "Only you", errors) shrank to one letter per line. Rows now keep the name and the
+  switch on the first line, the status at full width under the name, and the
+  buttons on their own line; lists at least 600px wide still show one line per
+  source. The "Found, not connected" rows wrap their buttons the same way.
 - The source chips and the time chip line up again on desktop: the row no longer
   shows a scrollbar under the chips (the wheel and the edge fade still scroll and
   hint), and both use one chip height. The result count reads "40 of 45" again
