@@ -45,7 +45,7 @@ services:
   # cloned folder belongs to you, so this one-shot step hands data/ to that user
   # (only the files that aren't already its) and exits.
   data-permissions:
-    image: busybox:1.37.0
+    image: busybox:1.38.0
     container_name: findling-data-permissions
     restart: "no"
     volumes:
@@ -53,7 +53,7 @@ services:
     command: ["find", "/data", "!", "-user", "10001", "-exec", "chown", "10001:10001", "{}", "+"]
 
   meilisearch:
-    image: getmeili/meilisearch:v1.58.0
+    image: getmeili/meilisearch:v1.59.0
     container_name: findling-meilisearch
     restart: unless-stopped
     environment:
@@ -90,6 +90,6 @@ services:
 
   tika:
     profiles: [tika]
-    image: apache/tika:3.3.3.1-full
+    image: apache/tika:4.2.0-2-full
     container_name: findling-tika
     restart: unless-stopped
