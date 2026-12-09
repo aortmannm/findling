@@ -4,6 +4,7 @@ import { goto } from "$app/navigation";
 import { type DateFilter, type Hit, highlight, type SearchResult, search } from "#lib/api.ts";
 import { app } from "#lib/app.svelte.ts";
 import { type Cited, ask, parts } from "#lib/ask.ts";
+import { connection } from "#lib/connection.svelte.ts";
 import { displayType } from "#lib/displayType.ts";
 import { formatDate } from "#lib/format.ts";
 import { offlineCopy } from "#lib/offlineCopy.svelte.ts";
@@ -119,6 +120,7 @@ const searchSources: Sources = {
   local: (text) => offlineCopy.search(text, { bounds: searched.bounds, undated }),
   hasLocal: () => offlineCopy.stored > 0,
   online: () => navigator.onLine,
+  reachable: () => connection.reachable,
   timeoutMs: SERVER_TIMEOUT_MS,
 };
 

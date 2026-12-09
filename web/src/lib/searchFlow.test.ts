@@ -13,6 +13,7 @@ function sources(over: Partial<Sources> = {}): Sources {
     local: async () => result("local"),
     hasLocal: () => true,
     online: () => true,
+    reachable: () => true,
     timeoutMs: 20,
     ...over,
   };
@@ -26,6 +27,19 @@ test("offline, the server is not even asked", async () => {
   let asked = false;
   const s = sources({
     online: () => false,
+    server: async () => {
+      asked = true;
+      return result("s");
+    },
+  });
+  assert.equal((await searchAnywhere("q", s)).mode, "offline");
+  assert.equal(asked, false);
+});
+
+test("when the server was recently unreachable, the copy is used immediately", async () => {
+  let asked = false;
+  const s = sources({
+    reachable: () => false,
     server: async () => {
       asked = true;
       return result("s");

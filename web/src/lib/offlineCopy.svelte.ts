@@ -5,6 +5,7 @@
  */
 
 import type { Hit, SearchResult } from "./api.ts";
+import { connection } from "./connection.svelte.ts";
 import * as embedder from "./embed.ts";
 import { loadModelNow, onConnectionChange, thisDevice } from "./modelPolicy.ts";
 import * as offline from "./offline.ts";
@@ -64,6 +65,7 @@ class OfflineCopy {
       this.synced = await offline.lastSynced();
       this.loadModelIfDue();
       onConnectionChange(() => this.loadModelIfDue());
+      connection.onReconnect(() => void this.refresh());
       await this.refresh();
     })();
     setInterval(() => void this.refresh(), SYNC_EVERY_MS);
