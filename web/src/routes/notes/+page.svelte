@@ -12,6 +12,7 @@ let newTitle = $state("");
 let addItemTexts = $state<Record<string, string>>({});
 let addItemFocus = $state<Record<string, boolean>>({});
 let selectedSuggestion = $state<Record<string, number>>({});
+let checkedCollapsed = $state<Record<string, boolean>>({});
 
 onMount(() => void notesStore.start());
 onDestroy(() => notesStore.stop());
@@ -26,7 +27,7 @@ async function addNote(): Promise<void> {
 function sortedNotes(): Note[] {
   return [...notesStore.notes].sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    return b.updated_at - a.updated_at;
+    return b.created_at - a.created_at;
   });
 }
 
@@ -95,23 +96,30 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
   addItemTexts[noteId] = "";
   selectedSuggestion[noteId] = -1;
 }
+
 </script>
 
 <svelte:head><title>Notes · Findling</title></svelte:head>
 
 <Page title="Notes" description="Local checklists — works offline, syncs when connected." wide>
   <div class="add-bar">
-    <input
-      type="text"
-      class="add-input"
-      placeholder="New note title…"
-      bind:value={newTitle}
-      onkeydown={(e) => { if (e.key === "Enter") void addNote(); }}
-    />
-    <Button onclick={() => void addNote()} disabled={!newTitle.trim()}>
-      <Icon name="plus" size={16} /> New note
-    </Button>
+    <form class="add-bar-form" onsubmit={(e) => { e.preventDefault(); void addNote(); }}>
+      <input
+        type="text"
+        class="add-input"
+        placeholder="New note title…"
+        enterkeyhint="done"
+        bind:value={newTitle}
+      />
+      <Button type="submit" disabled={!newTitle.trim()}>
+        <Icon name="plus" size={16} /> New note
+      </Button>
+    </form>
   </div>
+
+  {#if notesStore.syncing}
+    <p class="sync-status">Syncing…</p>
+  {/if}
 
   {#if notesStore.loading}
     <p class="muted">Loading…</p>
@@ -126,6 +134,7 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
         {@const query = addItemTexts[noteId] ?? ""}
         {@const suggestions = addItemFocus[noteId] ? getSuggestions(query, noteId) : []}
         {@const selIdx = selectedSuggestion[noteId] ?? -1}
+        {@const collapsed = checkedCollapsed[noteId] !== false && checked.length > 0}
         <div class="card" class:pinned={note.pinned}>
           <header>
             <h3 class="note-title">{note.title || "Untitled"}</h3>
@@ -143,7 +152,7 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
             </div>
           </header>
           <ul class="items">
-            {#each unchecked as item}
+            {#each unchecked as item (item.text)}
               <li class="item">
                 <label class="item-row">
                   <input type="checkbox" onchange={() => toggleItem(noteId, note.items, item.text, true)} />
@@ -154,21 +163,50 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
                 </button>
               </li>
             {/each}
-            {#each checked as item}
-              <li class="item checked">
-                <label class="item-row">
-                  <input type="checkbox" checked onchange={() => toggleItem(noteId, note.items, item.text, false)} />
-                  <span>{item.text}</span>
-                </label>
-              </li>
-            {/each}
           </ul>
+          {#if checked.length > 0}
+            <button
+              type="button"
+              class="checked-toggle"
+              onclick={() => { checkedCollapsed[noteId] = !collapsed; }}
+            >
+              <Icon name={collapsed ? "chevron-right" : "chevron-down"} size={14} />
+              {checked.length} checked
+            </button>
+            {#if !collapsed}
+              <ul class="items checked-items">
+                {#each checked as item (item.text)}
+                  <li class="item checked">
+                    <label class="item-row">
+                      <input type="checkbox" checked onchange={() => toggleItem(noteId, note.items, item.text, false)} />
+                      <span>{item.text}</span>
+                    </label>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          {/if}
           <div class="add-item">
-            <div class="add-item-row">
+            <form
+              class="add-item-row"
+              onsubmit={(e) => {
+                e.preventDefault();
+                const curSugs = addItemFocus[noteId] ? getSuggestions(addItemTexts[noteId] ?? "", noteId) : [];
+                const curSel = selectedSuggestion[noteId] ?? -1;
+                const sel = curSugs[curSel];
+                if (curSel >= 0 && sel) {
+                  useSuggestion(noteId, note.items, sel);
+                } else {
+                  addItemToNote(noteId, note.items, addItemTexts[noteId] ?? "");
+                }
+              }}
+            >
               <input
                 type="text"
                 class="add-item-input"
                 placeholder="Add item…"
+                enterkeyhint="done"
+                autocomplete="off"
                 value={query}
                 oninput={(e) => { addItemTexts[noteId] = (e.target as HTMLInputElement).value; }}
                 onfocus={() => { addItemFocus[noteId] = true; }}
@@ -182,28 +220,19 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
                   } else if (e.key === "ArrowUp") {
                     e.preventDefault();
                     selectedSuggestion[noteId] = Math.max(curSel - 1, -1);
-                  } else if (e.key === "Enter") {
-                    e.preventDefault();
-                    const sel = curSugs[curSel];
-                    if (curSel >= 0 && sel) {
-                      useSuggestion(noteId, note.items, sel);
-                    } else {
-                      addItemToNote(noteId, note.items, addItemTexts[noteId] ?? "");
-                    }
                   } else if (e.key === "Escape") {
                     addItemFocus[noteId] = false;
                   }
                 }}
               />
               <button
-                type="button"
+                type="submit"
                 class="add-item-btn"
                 disabled={!(addItemTexts[noteId] ?? "").trim()}
-                onclick={() => addItemToNote(noteId, note.items, addItemTexts[noteId] ?? "")}
               >
                 <Icon name="plus" size={16} />
               </button>
-            </div>
+            </form>
             {#if suggestions.length > 0}
               <ul class="suggestions" role="listbox">
                 {#each suggestions as sug, i}
@@ -234,6 +263,11 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
     display: flex;
     gap: var(--sp-2);
   }
+  .add-bar-form {
+    display: flex;
+    gap: var(--sp-2);
+    flex: 1;
+  }
   .add-input {
     flex: 1;
     min-width: 0;
@@ -243,6 +277,11 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
     background: var(--surface);
     color: var(--fg);
     font: inherit;
+  }
+  .sync-status {
+    font-size: var(--t-sm);
+    color: var(--muted);
+    margin: var(--sp-1) 0 0;
   }
   .empty {
     padding: var(--sp-5);
@@ -257,7 +296,6 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--r);
-    overflow: hidden;
   }
   .card.pinned {
     border-color: var(--accent);
@@ -286,11 +324,15 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
     padding: var(--sp-2) var(--sp-4);
     margin: 0;
   }
+  .checked-items {
+    padding-top: 0;
+  }
   .item {
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: var(--sp-1) 0;
+    min-height: 36px;
     border-bottom: 1px solid var(--line-light, var(--line));
   }
   .item:last-child {
@@ -309,17 +351,18 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
     min-width: 0;
   }
   .item-row input {
-    width: 16px;
-    height: 16px;
+    width: 20px;
+    height: 20px;
     margin: 0;
     accent-color: var(--accent);
     cursor: pointer;
+    flex-shrink: 0;
   }
   .remove-btn {
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 32px;
+    height: 32px;
     border: none;
     background: none;
     color: var(--muted);
@@ -331,6 +374,22 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
     color: var(--danger, var(--fg));
     background: var(--surface-2);
   }
+  .checked-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    padding: var(--sp-1) var(--sp-4);
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: var(--t-sm);
+    cursor: pointer;
+    width: 100%;
+    text-align: left;
+  }
+  .checked-toggle:hover {
+    color: var(--fg);
+  }
   .add-item {
     padding: var(--sp-2) var(--sp-4) var(--sp-3);
   }
@@ -341,7 +400,7 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
   .add-item-input {
     flex: 1;
     min-width: 0;
-    padding: var(--sp-1) var(--sp-2);
+    padding: var(--sp-2);
     border: 1px solid var(--line);
     border-radius: var(--r-sm);
     background: var(--bg);
@@ -352,8 +411,8 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
   .add-item-btn {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 36px;
+    height: 36px;
     border: 1px solid var(--line);
     border-radius: var(--r-sm);
     background: var(--surface);

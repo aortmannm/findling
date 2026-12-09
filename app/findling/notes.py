@@ -76,7 +76,11 @@ class NoteStore:
         with self._lock, self._db:
             self._db.execute(
                 "INSERT INTO notes (id, user_id, title, items, pinned, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                " VALUES (?, ?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT(id) DO UPDATE SET"
+                " title=excluded.title, items=excluded.items, pinned=excluded.pinned,"
+                " updated_at=excluded.updated_at"
+                " WHERE user_id=excluded.user_id",
                 (note_id, user_id, title, items_json, int(pinned), now, now),
             )
         return Note(
