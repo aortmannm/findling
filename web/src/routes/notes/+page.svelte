@@ -13,6 +13,7 @@ let addItemTexts = $state<Record<string, string>>({});
 let addItemFocus = $state<Record<string, boolean>>({});
 let selectedSuggestion = $state<Record<string, number>>({});
 let checkedCollapsed = $state<Record<string, boolean>>({});
+let editingItem = $state<{ noteId: string; oldText: string; newText: string } | null>(null);
 
 onMount(() => void notesStore.start());
 onDestroy(() => notesStore.stop());
@@ -42,6 +43,24 @@ function removeItem(noteId: string, items: CheckItem[], text: string): void {
   const filtered = [...items];
   filtered.splice(idx, 1);
   void notesStore.update(noteId, { items: filtered });
+}
+
+function startEdit(noteId: string, text: string): void {
+  editingItem = { noteId, oldText: text, newText: text };
+}
+
+function commitEdit(noteId: string, items: CheckItem[]): void {
+  if (!editingItem) return;
+  const trimmed = editingItem.newText.trim();
+  if (trimmed && trimmed !== editingItem.oldText) {
+    const updated = items.map((it) =>
+      it.text === editingItem?.oldText ? { ...it, text: trimmed } : it,
+    );
+    void notesStore.update(noteId, { items: updated });
+  } else if (!trimmed) {
+    removeItem(noteId, items, editingItem.oldText);
+  }
+  editingItem = null;
 }
 
 function getSuggestions(query: string, noteId: string): Array<{ text: string; score: number; sourceNoteId: string }> {
@@ -97,12 +116,13 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
   selectedSuggestion[noteId] = -1;
 }
 
+const STATUS_LABEL = { synced: "Synced", pending: "Saving…", offline: "Offline" } as const;
 </script>
 
 <svelte:head><title>Notes · Findling</title></svelte:head>
 
 <Page title="Notes" description="Local checklists — works offline, syncs when connected." wide>
-  <div class="add-bar">
+  <div class="top-bar">
     <form class="add-bar-form" onsubmit={(e) => { e.preventDefault(); void addNote(); }}>
       <input
         type="text"
@@ -115,11 +135,12 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
         <Icon name="plus" size={16} /> New note
       </Button>
     </form>
+    {#if notesStore.notes.length > 0}
+      <span class="sync-pill" class:pending={notesStore.syncStatus === "pending"} class:offline={notesStore.syncStatus === "offline"}>
+        {STATUS_LABEL[notesStore.syncStatus]}
+      </span>
+    {/if}
   </div>
-
-  {#if notesStore.syncing}
-    <p class="sync-status">Syncing…</p>
-  {/if}
 
   {#if notesStore.loading}
     <p class="muted">Loading…</p>
@@ -156,7 +177,19 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
               <li class="item">
                 <label class="item-row">
                   <input type="checkbox" onchange={() => toggleItem(noteId, note.items, item.text, true)} />
-                  <span>{item.text}</span>
+                  {#if editingItem?.noteId === noteId && editingItem?.oldText === item.text}
+                    <input
+                      type="text"
+                      class="edit-input"
+                      enterkeyhint="done"
+                      value={editingItem.newText}
+                      oninput={(e) => { if (editingItem) editingItem.newText = (e.target as HTMLInputElement).value; }}
+                      onblur={() => commitEdit(noteId, note.items)}
+                      onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitEdit(noteId, note.items); } else if (e.key === "Escape") { editingItem = null; } }}
+                    />
+                  {:else}
+                    <span class="item-text" role="button" tabindex="0" onclick={() => startEdit(noteId, item.text)} onkeydown={(e) => { if (e.key === "Enter") startEdit(noteId, item.text); }}>{item.text}</span>
+                  {/if}
                 </label>
                 <button type="button" class="remove-btn" onclick={() => removeItem(noteId, note.items, item.text)}>
                   <Icon name="x" size={14} />
@@ -259,8 +292,9 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
 </Page>
 
 <style>
-  .add-bar {
+  .top-bar {
     display: flex;
+    align-items: center;
     gap: var(--sp-2);
   }
   .add-bar-form {
@@ -278,10 +312,22 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
     color: var(--fg);
     font: inherit;
   }
-  .sync-status {
-    font-size: var(--t-sm);
+  .sync-pill {
+    font-size: var(--t-xs, 0.75rem);
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .sync-pill.pending {
+    color: var(--warning, #c08000);
+    background: color-mix(in srgb, var(--warning, #c08000) 12%, transparent);
+  }
+  .sync-pill.offline {
     color: var(--muted);
-    margin: var(--sp-1) 0 0;
+    background: color-mix(in srgb, var(--muted) 12%, transparent);
   }
   .empty {
     padding: var(--sp-5);
@@ -350,13 +396,28 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
     flex: 1;
     min-width: 0;
   }
-  .item-row input {
+  .item-row input[type="checkbox"] {
     width: 20px;
     height: 20px;
     margin: 0;
     accent-color: var(--accent);
     cursor: pointer;
     flex-shrink: 0;
+  }
+  .item-text {
+    cursor: text;
+  }
+  .edit-input {
+    flex: 1;
+    min-width: 0;
+    padding: var(--sp-1) var(--sp-1);
+    border: 1px solid var(--accent);
+    border-radius: var(--r-sm);
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
+    font-size: inherit;
+    outline: none;
   }
   .remove-btn {
     display: grid;
