@@ -13,8 +13,10 @@ const PROBE_TIMEOUT_MS = 4_000;
 const RETRY_MS = 5_000;
 
 class Connection {
-  /** True when the last probe (or a successful API call) reached the server. */
-  reachable = $state(navigator.onLine);
+  /** True once a probe or API call confirmed the server is reachable. */
+  reachable = $state(false);
+  /** True once reachability has been determined at least once. */
+  confirmed = $state(false);
   #timer: ReturnType<typeof setTimeout> | undefined;
   #started = false;
   #listeners: Array<() => void> = [];
@@ -28,11 +30,16 @@ class Connection {
     );
     window.addEventListener("online", () => this.#onOnline());
     window.addEventListener("offline", () => this.#onOffline());
-    if (navigator.onLine) void this.probe();
+    if (navigator.onLine) {
+      void this.probe();
+    } else {
+      this.confirmed = true;
+    }
   }
 
   /** Something reached the server successfully — no probe needed. */
   reachedServer(): void {
+    this.confirmed = true;
     if (!this.reachable) {
       this.reachable = true;
       this.#notify();
@@ -42,6 +49,7 @@ class Connection {
 
   /** A fetch to the server failed with a network error or timeout. */
   serverUnreachable(): void {
+    this.confirmed = true;
     if (this.reachable) {
       this.reachable = false;
       this.#notify();
@@ -84,6 +92,7 @@ class Connection {
   }
 
   #onOffline(): void {
+    this.confirmed = true;
     this.reachable = false;
     this.#notify();
     clearTimeout(this.#timer);
