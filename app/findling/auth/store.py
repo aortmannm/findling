@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from findling.migrations import Migration, migrate
+from findling.notes import NoteStore
 
 Role = Literal["admin", "user"]
 #: Who sees a source: its owner only, the owner and the users it is shared with, or all.
@@ -106,6 +107,22 @@ CREATE TABLE audit (
 )
 """,
     ],
+    # 3: notes — local checklist notes per user, for the Notes tab.
+    [
+        """
+CREATE TABLE notes (
+    id          TEXT PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title       TEXT NOT NULL DEFAULT '',
+    items       TEXT NOT NULL DEFAULT '[]',
+    pinned      INTEGER NOT NULL DEFAULT 0,
+    created_at  REAL NOT NULL,
+    updated_at  REAL NOT NULL,
+    deleted_at  REAL
+)
+""",
+        "CREATE INDEX notes_user ON notes (user_id, deleted_at, updated_at)",
+    ],
 ]
 
 
@@ -182,6 +199,13 @@ class AuthStore:
             self._db.execute("PRAGMA foreign_keys = ON")
             self._db.execute("PRAGMA journal_mode = WAL")
             migrate(self._db, _MIGRATIONS, name="auth")
+        self._notes: NoteStore | None = None
+
+    @property
+    def notes(self) -> NoteStore:
+        if self._notes is None:
+            self._notes = NoteStore(self._db, self._lock)
+        return self._notes
 
     # -- users -----------------------------------------------------------------------------
 

@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from findling import __version__, setup
 from findling.answer.base import Passage
-from findling.api import account, errors, oauth, sources
+from findling.api import account, errors, notes, oauth, sources
 from findling.api.auth import Client, guard, inline_script_hashes, security_headers
 from findling.api.errors import ApiError, Code, ErrorOut
 from findling.api.filters import (
@@ -430,6 +430,7 @@ def create_app(
     )
     app.middleware("http")(security_headers(inline_script_hashes(web_dir)))
     app.include_router(account.router)
+    app.include_router(notes.router)
     app.include_router(oauth.router)
 
     limiter = RateLimiter()
