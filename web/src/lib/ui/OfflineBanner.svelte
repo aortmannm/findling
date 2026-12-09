@@ -4,7 +4,7 @@ import { offlineCopy } from "../offlineCopy.svelte.ts";
 import Icon from "./Icon.svelte";
 </script>
 
-{#if !connection.reachable}
+{#if connection.confirmed && !connection.reachable}
   <div class="banner" role="status">
     <Icon name="offline" size={16} />
     <span>

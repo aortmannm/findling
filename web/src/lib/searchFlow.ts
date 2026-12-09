@@ -52,7 +52,8 @@ export async function searchAnywhere(
 function unreachable(error: unknown, timeout: AbortSignal): boolean {
   if (timeout.aborted) return true;
   if (error instanceof TypeError) return true; // fetch: no network, DNS, TLS
-  return error instanceof ServerError && error.status >= 500;
+  // 403: a reverse proxy (NPM) blocks access from outside the allowed network.
+  return error instanceof ServerError && (error.status >= 500 || error.status === 403);
 }
 
 async function local(query: string, sources: Sources, signal?: AbortSignal): Promise<Answer> {

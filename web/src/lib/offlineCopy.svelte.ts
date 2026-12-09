@@ -56,8 +56,8 @@ class OfflineCopy {
     this.#started = true;
     void (async () => {
       await this.counted();
-      // Without the server, the next search is local: have the index ready for it.
-      if (!navigator.onLine) void offline.prepare();
+      // Without a confirmed server, the next search is local: build the index now.
+      if (this.stored > 0 && !connection.reachable) void offline.prepare();
       window.addEventListener("offline", () => void offline.prepare());
       await offline.nextIdle(2_000);
       void this.keepStorage();

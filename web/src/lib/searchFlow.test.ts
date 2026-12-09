@@ -54,9 +54,10 @@ test("a server that hangs is given up after the timeout", async () => {
   assert.equal(answer.mode, "offline");
 });
 
-test("network errors and proxy errors fall back to the copy", async () => {
+test("network errors, proxy errors and 403 fall back to the copy", async () => {
   for (const failure of [
     new TypeError("Failed to fetch"),
+    new ServerError(403),
     new ServerError(502),
     new ServerError(504),
   ]) {
@@ -65,7 +66,7 @@ test("network errors and proxy errors fall back to the copy", async () => {
   }
 });
 
-test("a server that answered with a client error is not second-guessed", async () => {
+test("a server that answered with a non-proxy client error is not second-guessed", async () => {
   const s = sources({ server: async () => Promise.reject(new ServerError(400)) });
   await assert.rejects(searchAnywhere("q", s), ServerError);
 });
