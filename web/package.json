@@ -11,6 +11,8 @@
     "check": "svelte-kit sync && svelte-check --fail-on-warnings",
     "lint": "biome check .",
     "test": "node --test src/lib/*.test.ts",
+    "test:idb": "vitest run",
+    "test:e2e": "npx playwright test --trace off",
     "screenshots": "npm run build && node scripts/screenshots.ts"
   },
   "imports": {
@@ -19,15 +21,18 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
+    "@playwright/test": "^1.65.2",
     "@sveltejs/adapter-static": "^4.0.1",
     "@sveltejs/kit": "^3.4.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@types/node": "^22.20.7",
+    "fake-indexeddb": "^6.2.9",
     "playwright-core": "1.65.2",
     "svelte": "^5.59.2",
     "svelte-check": "^4.7.8",
     "typescript": "^6.0.3",
-    "vite": "^8.4.0"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

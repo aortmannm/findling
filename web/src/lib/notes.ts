@@ -67,14 +67,15 @@ export async function getNote(id: string): Promise<Note | undefined> {
 
 export async function createNote(note: Note): Promise<void> {
   const d = await db();
-  await d.put("notes", note);
-  const change: PendingChange = {
+  const tx = d.transaction(["notes", "pending"], "readwrite");
+  await tx.objectStore("notes").put(note);
+  await tx.objectStore("pending").put({
     key: `create-${note.id}`,
     kind: "create",
     note_id: note.id,
     timestamp: Date.now(),
-  };
-  await d.put("pending", change);
+  } satisfies PendingChange);
+  await tx.done;
 }
 
 export async function updateNote(
@@ -82,40 +83,35 @@ export async function updateNote(
   patch: { title?: string; items?: CheckItem[]; pinned?: boolean },
 ): Promise<void> {
   const d = await db();
-  const existing = await d.get("notes", id);
+  const tx = d.transaction(["notes", "pending"], "readwrite");
+  const existing = await tx.objectStore("notes").get(id);
   if (!existing) return;
   const updated: Note = {
     ...existing,
     ...patch,
     updated_at: Date.now() / 1000,
   };
-  await d.put("notes", updated);
-  const change: PendingChange = {
+  await tx.objectStore("notes").put(updated);
+  await tx.objectStore("pending").put({
     key: `update-${id}`,
     kind: "update",
     note_id: id,
     timestamp: Date.now(),
-  };
-  await d.put("pending", change);
+  } satisfies PendingChange);
+  await tx.done;
 }
 
 export async function deleteNote(id: string): Promise<void> {
   const d = await db();
-  await d.delete("notes", id);
-  const change: PendingChange = {
+  const tx = d.transaction(["notes", "pending"], "readwrite");
+  await tx.objectStore("notes").delete(id);
+  await tx.objectStore("pending").put({
     key: `delete-${id}`,
     kind: "delete",
     note_id: id,
     timestamp: Date.now(),
-  };
-  await d.put("pending", change);
-}
-
-/** Set of note IDs that have unsynced local changes. */
-async function pendingNoteIds(): Promise<Set<string>> {
-  const d = await db();
-  const pending = await d.getAll("pending");
-  return new Set(pending.map((c) => c.note_id));
+  } satisfies PendingChange);
+  await tx.done;
 }
 
 export async function pushChanges(): Promise<void> {
@@ -124,11 +120,11 @@ export async function pushChanges(): Promise<void> {
   for (const change of pending) {
     try {
       if (change.kind === "create" || change.kind === "update") {
-        const note = await d.get("notes", change.note_id);
-        if (!note) {
-          await d.delete("pending", change.key);
-          continue;
-        }
+        const rtx = d.transaction(["notes", "pending"], "readwrite");
+        const note = await rtx.objectStore("notes").get(change.note_id);
+        const cur = await rtx.objectStore("pending").get(change.key);
+        await rtx.done;
+        if (!note || !cur) continue;
         const body = { id: note.id, title: note.title, items: note.items, pinned: note.pinned };
         if (change.kind === "create") {
           await apiFetch("/api/v1/notes", {
@@ -143,10 +139,21 @@ export async function pushChanges(): Promise<void> {
             body: JSON.stringify(body),
           });
         }
+        const dtx = d.transaction("pending", "readwrite");
+        const still = await dtx.store.get(change.key);
+        if (still && still.timestamp === cur.timestamp) {
+          await dtx.store.delete(change.key);
+        }
+        await dtx.done;
       } else if (change.kind === "delete") {
         await apiFetch(`/api/v1/notes/${change.note_id}`, { method: "DELETE" });
+        const dtx = d.transaction("pending", "readwrite");
+        const still = await dtx.store.get(change.key);
+        if (still && still.timestamp === change.timestamp) {
+          await dtx.store.delete(change.key);
+        }
+        await dtx.done;
       }
-      await d.delete("pending", change.key);
     } catch {
       break;
     }
@@ -160,26 +167,36 @@ export async function pullChanges(): Promise<Note[]> {
   const res = await apiFetch(`/api/v1/notes/sync?since=${since}`);
   if (!res.ok) return d.getAll("notes");
   const data: { notes: Note[]; deleted: string[] } = await res.json();
-  const dirty = await pendingNoteIds();
-  const tx = d.transaction("notes", "readwrite");
+  const tx = d.transaction(["notes", "pending"], "readwrite");
+  const pending = await tx.objectStore("pending").getAll();
+  const dirty = new Set(pending.map((c) => c.note_id));
   for (const note of data.notes) {
     if (!dirty.has(note.id)) {
-      await tx.store.put(note);
+      await tx.objectStore("notes").put(note);
     }
   }
   for (const id of data.deleted) {
     if (!dirty.has(id)) {
-      await tx.store.delete(id);
+      await tx.objectStore("notes").delete(id);
     }
   }
+  const result = await tx.objectStore("notes").getAll();
   await tx.done;
   await d.put("meta", { key: "last_sync", value: String(Date.now() / 1000) });
-  return d.getAll("notes");
+  return result;
 }
 
 export async function syncNotes(): Promise<Note[]> {
   await pushChanges();
   return pullChanges();
+}
+
+/** Reset the cached IDB connection (for tests only). */
+export function _resetDB(): void {
+  if (_db) {
+    _db.close();
+    _db = undefined;
+  }
 }
 
 /** Fuzzy match scoring: 1.0 prefix, 0.8 contains, 0.5 word match, 0.3 edit distance. */

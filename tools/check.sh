@@ -25,6 +25,6 @@ step "pytest"
 uv run --frozen pytest -q
 if [ -d web/node_modules ]; then
   step "web app"
-  (cd web && npm run -s lint && npm run -s check && npm run -s test >/dev/null && npm run -s build >/dev/null)
+  (cd web && npm run -s lint && npm run -s check && npm run -s test >/dev/null && npm run -s test:idb >/dev/null && npm run -s build >/dev/null)
 fi
 printf '\nall checks passed\n'

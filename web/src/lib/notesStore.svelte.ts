@@ -8,12 +8,24 @@ import * as db from "./notes.ts";
 
 const SYNC_INTERVAL = 30_000;
 
+export type SyncStatus = "synced" | "pending" | "offline";
+
 class NotesStore {
   notes = $state<Note[]>([]);
   loading = $state(false);
   syncing = $state(false);
+  hasPending = $state(false);
   #timer: ReturnType<typeof setInterval> | undefined;
   #unsubReconnect: (() => void) | undefined;
+  #gen = 0;
+  #debouncedSync: ReturnType<typeof setTimeout> | undefined;
+  #flushWrites: Promise<void> = Promise.resolve();
+
+  get syncStatus(): SyncStatus {
+    if (!connection.reachable) return "offline";
+    if (this.hasPending || this.syncing) return "pending";
+    return "synced";
+  }
 
   async start(): Promise<void> {
     this.loading = true;
@@ -29,7 +41,15 @@ class NotesStore {
 
   stop(): void {
     clearInterval(this.#timer);
+    clearTimeout(this.#debouncedSync);
     this.#unsubReconnect?.();
+  }
+
+  #scheduleSync(): void {
+    clearTimeout(this.#debouncedSync);
+    this.#debouncedSync = setTimeout(() => {
+      if (connection.reachable) void this.sync();
+    }, 200);
   }
 
   async load(): Promise<void> {
@@ -39,16 +59,24 @@ class NotesStore {
   async sync(): Promise<void> {
     if (this.syncing || !connection.reachable) return;
     this.syncing = true;
+    const gen = this.#gen;
     try {
-      this.notes = await db.syncNotes();
+      await this.#flushWrites;
+      const pulled = await db.syncNotes();
+      if (this.#gen === gen) {
+        this.notes = pulled;
+        this.hasPending = false;
+      }
     } catch {
       // offline or error — keep local state
     } finally {
       this.syncing = false;
+      if (this.#gen !== gen) void this.sync();
     }
   }
 
   async create(title: string, items: CheckItem[]): Promise<Note> {
+    this.#gen++;
     const note: Note = {
       id: crypto.randomUUID().replace(/-/g, "").slice(0, 16),
       title,
@@ -57,9 +85,15 @@ class NotesStore {
       created_at: Date.now() / 1000,
       updated_at: Date.now() / 1000,
     };
-    await db.createNote(note);
     this.notes = [note, ...this.notes];
-    if (connection.reachable) void this.sync();
+    this.hasPending = true;
+    this.#scheduleSync();
+    const w = db.createNote(note);
+    this.#flushWrites = this.#flushWrites.then(
+      () => w,
+      () => w,
+    );
+    await w;
     return note;
   }
 
@@ -67,19 +101,32 @@ class NotesStore {
     id: string,
     patch: { title?: string; items?: CheckItem[]; pinned?: boolean },
   ): Promise<void> {
+    this.#gen++;
     const idx = this.notes.findIndex((n) => n.id === id);
     const existing = this.notes[idx];
     if (idx >= 0 && existing) {
       this.notes[idx] = { ...existing, ...patch };
     }
-    await db.updateNote(id, patch);
-    if (connection.reachable) void this.sync();
+    this.hasPending = true;
+    this.#scheduleSync();
+    const w = db.updateNote(id, $state.snapshot(patch));
+    this.#flushWrites = this.#flushWrites.then(
+      () => w,
+      () => w,
+    );
   }
 
   async delete(id: string): Promise<void> {
-    await db.deleteNote(id);
+    this.#gen++;
     this.notes = this.notes.filter((n) => n.id !== id);
-    if (connection.reachable) void this.sync();
+    this.hasPending = true;
+    this.#scheduleSync();
+    const w = db.deleteNote(id);
+    this.#flushWrites = this.#flushWrites.then(
+      () => w,
+      () => w,
+    );
+    await w;
   }
 
   allCheckItems(): CheckItem[] {
