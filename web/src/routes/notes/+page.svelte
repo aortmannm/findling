@@ -332,7 +332,6 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
     background: var(--surface-2);
   }
   .add-item {
-    position: relative;
     padding: var(--sp-2) var(--sp-4) var(--sp-3);
   }
   .add-item-row {
@@ -370,17 +369,12 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
     cursor: not-allowed;
   }
   .suggestions {
-    position: absolute;
-    left: var(--sp-4);
-    right: var(--sp-4);
     list-style: none;
-    margin: 0;
+    margin: var(--sp-1) 0 0;
     padding: var(--sp-1) 0;
-    background: var(--surface);
+    background: var(--surface-2);
     border: 1px solid var(--line);
     border-radius: var(--r-sm);
-    box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
-    z-index: 10;
     max-height: 180px;
     overflow-y: auto;
   }
