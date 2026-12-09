@@ -18,6 +18,8 @@ export interface Sources {
   /** An offline copy with items exists on this device. */
   hasLocal: () => boolean;
   online: () => boolean;
+  /** The last server call actually reached the server. */
+  reachable: () => boolean;
   /** Give the server this long; a phone in a dead spot must not wait forever. */
   timeoutMs: number;
 }
@@ -30,7 +32,8 @@ export async function searchAnywhere(
   sources: Sources,
   signal?: AbortSignal,
 ): Promise<Answer> {
-  if (!sources.online() && sources.hasLocal()) return local(query, sources, signal);
+  if ((!sources.online() || !sources.reachable()) && sources.hasLocal())
+    return local(query, sources, signal);
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), sources.timeoutMs);
   const combined = signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal;

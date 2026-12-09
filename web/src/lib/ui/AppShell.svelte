@@ -6,6 +6,7 @@ import { offlineCopy } from "../offlineCopy.svelte.ts";
 import { percentDone } from "../progress.ts";
 import Icon, { type IconName } from "./Icon.svelte";
 import Logo from "./Logo.svelte";
+import OfflineBanner from "./OfflineBanner.svelte";
 import OfflineStatus from "./OfflineStatus.svelte";
 import ThemeToggle from "./ThemeToggle.svelte";
 
@@ -99,6 +100,7 @@ function current(href: string): boolean {
   </header>
 
   <main class="content">
+    <OfflineBanner />
     {@render children()}
   </main>
 

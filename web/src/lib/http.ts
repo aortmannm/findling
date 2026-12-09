@@ -1,14 +1,31 @@
 /**
  * Calls to the Findling API with the session cookie. Every request carries the CSRF
- * header the server requires; a 401 sends the user to the sign-in page.
+ * header the server requires; a 401 sends the user to the sign-in page (only when
+ * the server is reachable, so an offline app never bounces to login).
  */
 
 export const CSRF_HEADER = "X-Findling-CSRF";
 
+/** Called on every successful or failed API fetch; set by the connection tracker. */
+let _onReached: (() => void) | undefined;
+let _onUnreachable: (() => void) | undefined;
+
+export function onApiFetch(reached: () => void, unreachable: () => void): void {
+  _onReached = reached;
+  _onUnreachable = unreachable;
+}
+
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set(CSRF_HEADER, "1");
-  const response = await fetch(path, { ...init, headers, credentials: "same-origin" });
+  let response: Response;
+  try {
+    response = await fetch(path, { ...init, headers, credentials: "same-origin" });
+  } catch (error) {
+    _onUnreachable?.();
+    throw error;
+  }
+  _onReached?.();
   if (response.status === 401 && !path.startsWith("/api/v1/auth/")) {
     const next = encodeURIComponent(location.pathname + location.search);
     location.assign(`/login/?next=${next}`);

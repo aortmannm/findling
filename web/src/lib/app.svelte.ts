@@ -3,6 +3,7 @@
  * Loaded once by the app shell; pages read it instead of fetching it again.
  */
 
+import { connection } from "./connection.svelte.ts";
 import { humanize } from "./displayType.ts";
 import { apiFetch, type Me, me } from "./http.ts";
 import type { SyncProgress } from "./progress.ts";
@@ -93,17 +94,32 @@ class AppState {
   start(): void {
     if (this.#started) return;
     this.#started = true;
-    void me().then((m) => {
-      this.account = m;
-      if (m) {
-        this.#role = m.role;
-        remember(ROLE, m.role);
-      }
-      if (m?.must_enroll && location.pathname !== "/account/") location.assign("/account/");
-    });
+    connection.start();
+    void me()
+      .then((m) => {
+        this.account = m;
+        if (m) {
+          this.#role = m.role;
+          remember(ROLE, m.role);
+        }
+        if (m?.must_enroll && location.pathname !== "/account/") location.assign("/account/");
+      })
+      .catch(() => undefined);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") void this.refreshStatus();
       else clearTimeout(this.#timer);
+    });
+    connection.onReconnect(() => {
+      void me()
+        .then((m) => {
+          this.account = m;
+          if (m) {
+            this.#role = m.role;
+            remember(ROLE, m.role);
+          }
+        })
+        .catch(() => undefined);
+      void this.refreshStatus();
     });
     void this.refreshStatus();
   }
