@@ -70,7 +70,7 @@ class NotesStore {
     const idx = this.notes.findIndex((n) => n.id === id);
     const existing = this.notes[idx];
     if (idx >= 0 && existing) {
-      this.notes[idx] = { ...existing, ...patch, updated_at: Date.now() / 1000 };
+      this.notes[idx] = { ...existing, ...patch };
     }
     await db.updateNote(id, patch);
     if (connection.reachable) void this.sync();

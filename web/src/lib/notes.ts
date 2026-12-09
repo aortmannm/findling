@@ -1,8 +1,14 @@
 /**
  * IndexedDB storage and sync logic for notes (offline-first).
  *
- * Schema: "findling-notes" v1 with stores: notes, pending, meta.
- * Pending changes queue offline writes and sync them when the server is reachable.
+ * Sync model (local-first, last-writer-wins per note):
+ * - Every local change writes to IDB immediately and queues a pending change.
+ * - pushChanges sends each pending change to the server, then deletes it.
+ *   On create, it sends the CURRENT IDB note (not the original payload),
+ *   so items added between create and push are not lost.
+ * - pullChanges skips any note that has pending local changes, so the server
+ *   never overwrites unsynced local state.
+ * - The server uses upsert on create (idempotent), so retried creates are safe.
  */
 
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
@@ -26,7 +32,6 @@ interface PendingChange {
   key: string;
   kind: "create" | "update" | "delete";
   note_id: string;
-  payload?: { id?: string; title?: string; items?: CheckItem[]; pinned?: boolean };
   timestamp: number;
 }
 
@@ -67,7 +72,6 @@ export async function createNote(note: Note): Promise<void> {
     key: `create-${note.id}`,
     kind: "create",
     note_id: note.id,
-    payload: { id: note.id, title: note.title, items: note.items, pinned: note.pinned },
     timestamp: Date.now(),
   };
   await d.put("pending", change);
@@ -87,10 +91,9 @@ export async function updateNote(
   };
   await d.put("notes", updated);
   const change: PendingChange = {
-    key: `update-${id}-${Date.now()}`,
+    key: `update-${id}`,
     kind: "update",
     note_id: id,
-    payload: patch,
     timestamp: Date.now(),
   };
   await d.put("pending", change);
@@ -108,23 +111,38 @@ export async function deleteNote(id: string): Promise<void> {
   await d.put("pending", change);
 }
 
+/** Set of note IDs that have unsynced local changes. */
+async function pendingNoteIds(): Promise<Set<string>> {
+  const d = await db();
+  const pending = await d.getAll("pending");
+  return new Set(pending.map((c) => c.note_id));
+}
+
 export async function pushChanges(): Promise<void> {
   const d = await db();
   const pending = await d.getAll("pending");
   for (const change of pending) {
     try {
-      if (change.kind === "create") {
-        await apiFetch("/api/v1/notes", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(change.payload),
-        });
-      } else if (change.kind === "update") {
-        await apiFetch(`/api/v1/notes/${change.note_id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(change.payload),
-        });
+      if (change.kind === "create" || change.kind === "update") {
+        const note = await d.get("notes", change.note_id);
+        if (!note) {
+          await d.delete("pending", change.key);
+          continue;
+        }
+        const body = { id: note.id, title: note.title, items: note.items, pinned: note.pinned };
+        if (change.kind === "create") {
+          await apiFetch("/api/v1/notes", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+        } else {
+          await apiFetch(`/api/v1/notes/${change.note_id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+        }
       } else if (change.kind === "delete") {
         await apiFetch(`/api/v1/notes/${change.note_id}`, { method: "DELETE" });
       }
@@ -140,14 +158,19 @@ export async function pullChanges(): Promise<Note[]> {
   const meta = await d.get("meta", "last_sync");
   const since = meta?.value ?? "0";
   const res = await apiFetch(`/api/v1/notes/sync?since=${since}`);
-  if (!res.ok) return [];
+  if (!res.ok) return d.getAll("notes");
   const data: { notes: Note[]; deleted: string[] } = await res.json();
+  const dirty = await pendingNoteIds();
   const tx = d.transaction("notes", "readwrite");
   for (const note of data.notes) {
-    await tx.store.put(note);
+    if (!dirty.has(note.id)) {
+      await tx.store.put(note);
+    }
   }
   for (const id of data.deleted) {
-    await tx.store.delete(id);
+    if (!dirty.has(id)) {
+      await tx.store.delete(id);
+    }
   }
   await tx.done;
   await d.put("meta", { key: "last_sync", value: String(Date.now() / 1000) });
@@ -179,7 +202,6 @@ export function fuzzyMatch(query: string, candidate: string): number {
 function editDistance(a: string, b: string): number {
   const m = a.length;
   const n = b.length;
-  // Two rows of the DP matrix; indices are always in bounds.
   const prev = new Array<number>(n + 1);
   const curr = new Array<number>(n + 1);
   for (let j = 0; j <= n; j++) prev[j] = j;
