@@ -164,36 +164,46 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
             {/each}
           </ul>
           <div class="add-item">
-            <input
-              type="text"
-              class="add-item-input"
-              placeholder="Add item…"
-              value={query}
-              oninput={(e) => { addItemTexts[noteId] = (e.target as HTMLInputElement).value; }}
-              onfocus={() => { addItemFocus[noteId] = true; }}
-              onblur={() => { setTimeout(() => { addItemFocus[noteId] = false; }, 150); }}
-              onkeydown={(e) => {
-                const curSugs = addItemFocus[noteId] ? getSuggestions(addItemTexts[noteId] ?? "", noteId) : [];
-                const curSel = selectedSuggestion[noteId] ?? -1;
-                if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  selectedSuggestion[noteId] = Math.min(curSel + 1, curSugs.length - 1);
-                } else if (e.key === "ArrowUp") {
-                  e.preventDefault();
-                  selectedSuggestion[noteId] = Math.max(curSel - 1, -1);
-                } else if (e.key === "Enter") {
-                  e.preventDefault();
-                  const sel = curSugs[curSel];
-                  if (curSel >= 0 && sel) {
-                    useSuggestion(noteId, note.items, sel);
-                  } else {
-                    addItemToNote(noteId, note.items, addItemTexts[noteId] ?? "");
+            <div class="add-item-row">
+              <input
+                type="text"
+                class="add-item-input"
+                placeholder="Add item…"
+                value={query}
+                oninput={(e) => { addItemTexts[noteId] = (e.target as HTMLInputElement).value; }}
+                onfocus={() => { addItemFocus[noteId] = true; }}
+                onblur={() => { setTimeout(() => { addItemFocus[noteId] = false; }, 150); }}
+                onkeydown={(e) => {
+                  const curSugs = addItemFocus[noteId] ? getSuggestions(addItemTexts[noteId] ?? "", noteId) : [];
+                  const curSel = selectedSuggestion[noteId] ?? -1;
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    selectedSuggestion[noteId] = Math.min(curSel + 1, curSugs.length - 1);
+                  } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    selectedSuggestion[noteId] = Math.max(curSel - 1, -1);
+                  } else if (e.key === "Enter") {
+                    e.preventDefault();
+                    const sel = curSugs[curSel];
+                    if (curSel >= 0 && sel) {
+                      useSuggestion(noteId, note.items, sel);
+                    } else {
+                      addItemToNote(noteId, note.items, addItemTexts[noteId] ?? "");
+                    }
+                  } else if (e.key === "Escape") {
+                    addItemFocus[noteId] = false;
                   }
-                } else if (e.key === "Escape") {
-                  addItemFocus[noteId] = false;
-                }
-              }}
-            />
+                }}
+              />
+              <button
+                type="button"
+                class="add-item-btn"
+                disabled={!(addItemTexts[noteId] ?? "").trim()}
+                onclick={() => addItemToNote(noteId, note.items, addItemTexts[noteId] ?? "")}
+              >
+                <Icon name="plus" size={16} />
+              </button>
+            </div>
             {#if suggestions.length > 0}
               <ul class="suggestions" role="listbox">
                 {#each suggestions as sug, i}
@@ -325,8 +335,13 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
     position: relative;
     padding: var(--sp-2) var(--sp-4) var(--sp-3);
   }
+  .add-item-row {
+    display: flex;
+    gap: var(--sp-1);
+  }
   .add-item-input {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     padding: var(--sp-1) var(--sp-2);
     border: 1px solid var(--line);
     border-radius: var(--r-sm);
@@ -334,6 +349,25 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
     color: var(--fg);
     font: inherit;
     font-size: var(--t-sm);
+  }
+  .add-item-btn {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    color: var(--accent);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .add-item-btn:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+  .add-item-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
   }
   .suggestions {
     position: absolute;

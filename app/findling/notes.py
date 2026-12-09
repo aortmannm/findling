@@ -62,10 +62,16 @@ class NoteStore:
         self._lock = lock
 
     def create(
-        self, user_id: int, title: str, items: list[CheckItem], *, pinned: bool = False
+        self,
+        user_id: int,
+        title: str,
+        items: list[CheckItem],
+        *,
+        pinned: bool = False,
+        note_id: str | None = None,
     ) -> Note:
         now = time.time()
-        note_id = uuid.uuid4().hex[:16]
+        note_id = note_id or uuid.uuid4().hex[:16]
         items_json = _items_to_json(items)
         with self._lock, self._db:
             self._db.execute(
