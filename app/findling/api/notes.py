@@ -19,6 +19,7 @@ class CheckItemIn(BaseModel):
 
 
 class NoteIn(BaseModel):
+    id: str | None = Field(None, max_length=32)
     title: str = Field("", max_length=200)
     items: list[CheckItemIn] = Field(default_factory=list, max_length=200)
     pinned: bool = False
@@ -75,7 +76,9 @@ def list_notes(request: Request) -> list[NoteOut]:
 def create_note(request: Request, body: NoteIn) -> NoteOut:
     principal = principal_of(request)
     items = [CheckItem(text=i.text, checked=i.checked) for i in body.items]
-    note = _store(request).create(principal.user.id, body.title, items, pinned=body.pinned)
+    note = _store(request).create(
+        principal.user.id, body.title, items, pinned=body.pinned, note_id=body.id
+    )
     return _out(note)
 
 

@@ -26,7 +26,7 @@ interface PendingChange {
   key: string;
   kind: "create" | "update" | "delete";
   note_id: string;
-  payload?: { title?: string; items?: CheckItem[]; pinned?: boolean };
+  payload?: { id?: string; title?: string; items?: CheckItem[]; pinned?: boolean };
   timestamp: number;
 }
 
@@ -67,7 +67,7 @@ export async function createNote(note: Note): Promise<void> {
     key: `create-${note.id}`,
     kind: "create",
     note_id: note.id,
-    payload: { title: note.title, items: note.items, pinned: note.pinned },
+    payload: { id: note.id, title: note.title, items: note.items, pinned: note.pinned },
     timestamp: Date.now(),
   };
   await d.put("pending", change);
