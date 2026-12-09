@@ -64,12 +64,27 @@ sw.addEventListener("fetch", (event) => {
 const NETWORK_WAIT_MS = 1_500;
 
 async function networkFirst(event: FetchEvent): Promise<Response> {
-  const fresh = fetchAndKeep(event);
+  const navigate = event.request.mode === "navigate";
+  const fresh = navigate ? fetchOrReject(event) : fetchAndKeep(event);
   event.waitUntil(fresh.catch(() => undefined));
   const cached = async (): Promise<Response | undefined> =>
-    (await caches.match(event.request)) ??
-    (event.request.mode === "navigate" ? await caches.match("/") : undefined);
+    (await caches.match(event.request)) ?? (navigate ? await caches.match("/") : undefined);
   return networkOrCached(fresh, cached, NETWORK_WAIT_MS).catch(() => Response.error());
+}
+
+/**
+ * Fetch and cache a navigation request; reject on non-OK responses (403 from a
+ * reverse proxy, 502/504 from an overloaded server) so the cached shell is shown
+ * instead of an error page the user can't escape.
+ */
+async function fetchOrReject(event: FetchEvent): Promise<Response> {
+  const response = await fetch(event.request);
+  if (response.ok) {
+    const copy = response.clone();
+    void caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+    return response;
+  }
+  throw new Error(`${response.status}`);
 }
 
 /** Fetch from the network and keep a successful answer in the shell cache. */
