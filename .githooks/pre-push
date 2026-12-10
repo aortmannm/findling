@@ -1,8 +1,9 @@
 #!/bin/sh
-# Checks every commit that is about to leave this machine.
+# Checks every commit that is about to leave this machine, then runs the full suite.
 zero=0000000000000000000000000000000000000000
 while read -r _lref lsha _rref rsha; do
   [ "$lsha" = "$zero" ] && continue
   if [ "$rsha" = "$zero" ]; then range="$lsha"; else range="$rsha..$lsha"; fi
   tools/privacy-guard.sh range "$range" || exit 1
 done
+exec tools/check.sh
