@@ -8,7 +8,7 @@
 - [x] Embedder: built-in ONNX (default, CPU) plus Ollama and OpenAI-compatible clients
 - [x] `compose.yaml` with profiles `ollama` and `tika`; multi-arch image build in CI
 - [x] Privacy guard: `tools/privacy-guard.sh` as pre-commit and pre-push hook
-- [x] `tools/check.sh`: privacy guard, ruff, types, tests (pre-commit and CI)
+- [x] `tools/check.sh`: privacy guard, ruff, types, tests (pre-commit: privacy guard; pre-push and CI: everything)
 
 ## M1 – First two connectors, fast search
 - [x] `paperless` connector (full sync + webhook + poll fallback)
