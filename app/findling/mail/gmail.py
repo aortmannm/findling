@@ -88,16 +88,6 @@ def excluded(labels: Iterable[Label], exclude: Iterable[str]) -> bool:
     return any(lab.key.casefold() in unwanted or lab.shown.casefold() in unwanted for lab in labels)
 
 
-#: Gmail's Android app. It claims no mail.google.com links, so phones name it in an
-#: intent (``Connector.android_package``) to open a result there, not in the browser.
-GMAIL_APP = "com.google.android.gm"
-
-
-def gmail_app_url(url: str) -> str | None:
-    """What the Gmail app is handed for a result: its own web link; ``None`` for others."""
-    return url if url.startswith("https://mail.google.com/") else None
-
-
 def thread_link(account_index: int, thread_hex: str | None, message_id: str) -> str:
     """Opens the conversation in Gmail; without a thread id, a search for the message."""
     base = f"https://mail.google.com/mail/u/{account_index}/"

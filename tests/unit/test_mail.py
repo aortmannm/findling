@@ -55,14 +55,10 @@ def test_links_open_the_thread_or_fall_back_to_a_message_id_search() -> None:
 
 
 @pytest.mark.parametrize("connector", [GmailConnector, GmailImapConnector])
-def test_phones_open_gmail_links_in_the_gmail_app(connector: type[GmailConnector]) -> None:
-    # The Android app doesn't claim mail.google.com links, so a plain link stays in
-    # the browser; the web app names Gmail's package and keeps the link as fallback.
-    link = thread_link(0, "18e0abc", "x@y")
-    gmail = object.__new__(connector)  # app_url needs no sign-in
-    assert connector.android_package == "com.google.android.gm"
-    assert gmail.app_url(link) == link
-    assert gmail.app_url("https://elsewhere.example/x") is None
+def test_gmail_links_go_to_the_browser_not_the_gmail_app(connector: type[GmailConnector]) -> None:
+    # Gmail's Android app refuses mail.google.com links; naming it made Chrome show the
+    # web fallback inside Findling instead of the browser chosen on the phone.
+    assert connector.android_package is None
 
 
 def test_fetch_answers_with_literals_are_parsed() -> None:
