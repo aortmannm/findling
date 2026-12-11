@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **"Open links in" on Android** (minor). Account has a per-phone browser choice;
+  the installed app hands every result without its own app to that browser instead
+  of an in-app tab, and a tab of another browser does the same. Android doesn't
+  tell web pages its default browser, so the choice starts as the browser Findling
+  runs in.
+
+### Deprecated
+
+- **`web_app` connector setting** (minor). Ignored and hidden from setup; the chosen
+  browser hands links to installed web apps itself. Configs that set it still load.
+  Hits no longer carry an `app` with `android_package: null`.
+
 ### Fixed
 
 - **Gmail results on Android open in the Gmail app** (patch). Both Gmail connectors

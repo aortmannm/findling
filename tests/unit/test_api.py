@@ -233,7 +233,7 @@ def test_links_point_to_the_public_url_without_reindexing(
     assert hit["app"] is None  # no app for this source
 
 
-def test_hits_of_a_service_with_an_installed_web_app_say_so(
+def test_the_retired_web_app_setting_still_loads_but_adds_no_app_link(
     client: TestClient, runtime: Runtime
 ) -> None:
     from findling.sdk import HttpConnectorConfig
@@ -247,8 +247,9 @@ def test_hits_of_a_service_with_an_installed_web_app_say_so(
         url="http://list.example", public_url="https://list.example.com/", web_app=True
     )
     [hit] = client.get("/api/v1/search", params={"q": "federgabel"}).json()["hits"]
-    # The web app opens its own links: the plain link, no package to send it to.
-    assert hit["app"] == {"url": "https://list.example.com/a", "android_package": None}
+    # The phone's chosen browser hands links to installed web apps itself.
+    assert hit["url"] == "https://list.example.com/a"
+    assert hit["app"] is None
 
 
 def test_hits_carry_the_app_link_of_sources_with_an_app(
