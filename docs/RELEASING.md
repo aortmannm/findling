@@ -48,7 +48,7 @@ working and logs a warning for at least one MINOR release) and always a
    `[X.Y.Z] - YYYY-MM-DD` with a fresh empty `[Unreleased]` above it. Refresh the
    screenshots if the UI changed (`cd web && npm run screenshots`).
 3. After the merge, tag that commit and push the tag:
-   `git tag -s vX.Y.Z -m "Findling X.Y.Z" && git push origin vX.Y.Z`.
+   `git tag -a vX.Y.Z -m "Findling X.Y.Z" && git push origin vX.Y.Z`.
 4. The `release` workflow checks that the tag matches the version in
    `pyproject.toml`, builds the image for amd64 and arm64 and pushes it to
    `ghcr.io/<owner>/findling` as `X.Y.Z`, `X.Y`, `X` (from 1.0.0 on) and `latest`.
