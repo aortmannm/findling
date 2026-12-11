@@ -22,7 +22,8 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   try {
     response = await fetch(path, { ...init, headers, credentials: "same-origin" });
   } catch (error) {
-    _onUnreachable?.();
+    // An abort is the app's own doing (a newer search replaced this one), not the network.
+    if (!init.signal?.aborted) _onUnreachable?.();
     throw error;
   }
   _onReached?.();

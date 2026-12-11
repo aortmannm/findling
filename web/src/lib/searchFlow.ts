@@ -18,7 +18,7 @@ export interface Sources {
   /** An offline copy with items exists on this device. */
   hasLocal: () => boolean;
   online: () => boolean;
-  /** The last server call actually reached the server. */
+  /** The server isn't known to be down (a real network failure, not an abort). */
   reachable: () => boolean;
   /** Give the server this long; a phone in a dead spot must not wait forever. */
   timeoutMs: number;
