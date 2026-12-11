@@ -27,10 +27,9 @@ All notable changes to this project are documented here. The format follows
   unreachable, so the next searches ran on the phone's local copy (slow, "You're
   offline" banner). A search right after opening the app did the same before the
   first health check answered. Only real network failures count now.
-- **Gmail results on Android open in the Gmail app** (patch). Both Gmail connectors
-  set `android_package` to Gmail's app, so a tap hands the thread link to it
-  instead of Chrome; without the app, the web link opens as before. Gmail's app
-  claims no `mail.google.com` links, so a plain link never reached it.
+- **Gmail results follow the "Open links in" browser** (patch). They briefly named
+  Gmail's Android app, which refuses `mail.google.com` links, so Chrome showed the
+  web fallback inside Findling.
 
 ## [0.1.0] - 2026-12-04
 
