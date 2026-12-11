@@ -79,11 +79,8 @@ class Runtime:
             url = connector.link(item_id, url, extra)
         return self.public_link(source, url)
 
-    def app_link(self, source: str, url: str | None) -> tuple[str, str | None] | None:
-        """``(app address, Android package)`` that opens the item in its service's app.
-
-        The package is ``None`` for an installed web app: it opens its normal links.
-        """
+    def app_link(self, source: str, url: str | None) -> tuple[str, str] | None:
+        """``(app address, Android package)`` that opens the item in its service's app."""
         connector = self.connectors.get(source)
         if connector is None or url is None:
             return None
@@ -91,8 +88,6 @@ class Runtime:
             app_url = connector.app_url(url)
             if app_url is not None:
                 return app_url, connector.android_package
-        if getattr(connector.config, "web_app", False):
-            return self.public_link(source, url) or url, None
         return None
 
     def pinned_access(self) -> dict[str, Pinned]:

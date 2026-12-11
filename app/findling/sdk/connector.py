@@ -8,6 +8,7 @@ from typing import Any, ClassVar
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from findling.health import Health
 from findling.ingest.extract import Extractors
@@ -49,11 +50,10 @@ class HttpConnectorConfig(ConnectorConfig):
         description="Address people use to open the service, e.g. https://photos.example.com, "
         "if it differs from url. Links in results point there; changing it needs no re-index.",
     )
-    web_app: bool = Field(
+    web_app: SkipJsonSchema[bool] = Field(
         False,
-        title="Installed as an app on this phone",
-        description="The service's web app is installed on your phone and opens its links. "
-        "Results then open there instead of the browser.",
+        description="Deprecated and ignored: the browser chosen on the phone hands links "
+        "to installed web apps itself. Still accepted so older configs load.",
     )
 
     @field_validator("public_url")

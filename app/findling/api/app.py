@@ -142,8 +142,8 @@ class StatusOut(BaseModel):
 class AppLinkOut(BaseModel):
     url: str = Field(description="Opens the item in the service's own app.")
     android_package: str | None = Field(
-        description="The app's Android package name; null for an installed web app, "
-        "which opens the normal link itself."
+        description="The app's Android package name. Never null now; older servers sent "
+        "null for an installed web app."
     )
 
 
