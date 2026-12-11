@@ -136,6 +136,9 @@ asking. Results with their own app, such as Home Assistant, open in that app.
   apps → Browser app. Without one, Android asks each time.
 - The offline copy needs HTTPS, as in the browser (a service worker requires it).
   Files kept offline open in the phone's viewer.
+- **Gmail results:** Gmail's mobile web page ignores links to a single conversation
+  and shows the inbox. Turn on *Desktop site* for mail.google.com in your phone's
+  browser (the browser remembers it), and Gmail results open the right email.
 
 ## Development
 
