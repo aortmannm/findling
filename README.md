@@ -125,10 +125,16 @@ in a WebView, keeps Findling's own pages inside, and hands every other link to
 Android, which opens your default browser (or the app that claims the link) without
 asking. Results with their own app, such as Home Assistant, open in that app.
 
-- **Install:** there is no signed release yet. Each CI run on GitHub builds a debug
-  APK (artifact `findling-android-debug`) that you can sideload. Each debug build is
-  signed with a different key, so uninstall the previous one first; that signs you
-  out and removes the offline copy.
+- **Install:** download `findling-X.Y.Z.apk` from the
+  [GitHub releases](https://github.com/aortmannm/findling/releases) and open it on
+  the phone (allow installing from your browser or file manager when Android asks).
+  Releases are signed with the same key, so a newer APK installs over the old one.
+  The app is a thin shell around your server's web app, so most updates arrive with
+  the server and need no new APK.
+- **Debug builds:** every CI run also builds an unsigned debug APK (artifact
+  `findling-android-debug`). Each is signed with a throwaway key, so it can't
+  update a release install or an older debug build: uninstall first, which signs
+  you out and removes the offline copy.
 - **First run:** enter your server's address. Over plain `http` the app warns that
   passwords and results travel unencrypted. To change the address later,
   long-press the app icon → *Change server*.
@@ -148,6 +154,7 @@ git config core.hooksPath .githooks       # privacy guard and checks before each
 tools/check.sh                            # what CI runs: privacy guard, ruff, mypy, tests
 uv run findling connector new <name>       # start a connector (see docs/CONNECTORS.md)
 cd web && npm ci && npm run dev           # web app on :5173, talks to the API on :8080
+cd android && gradle testDebugUnitTest assembleDebug   # Android app: JDK 17, Android SDK, Gradle 8.11
 ```
 
 ## Contributing and security

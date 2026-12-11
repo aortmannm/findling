@@ -14,7 +14,8 @@ All notable changes to this project are documented here. The format follows
   without a picker, something an installed web app can't do. Results with their own
   app (Home Assistant) open in that app. It asks for the server address on first run
   (long-press the icon to change it) and warns before connecting over plain http.
-  Offline-copy files open in the phone's viewer. CI builds a debug APK.
+  Offline-copy files open in the phone's viewer. Each release attaches a signed
+  `findling-X.Y.Z.apk` (its version follows `pyproject.toml`); CI builds a debug APK.
 
 ### Deprecated
 
