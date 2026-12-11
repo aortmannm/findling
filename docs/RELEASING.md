@@ -12,6 +12,8 @@ The version lives in one place: `version` in `pyproject.toml`, always plain
 - the API: the OpenAPI `info.version` and `/api/v1/health`
 - the web app: `version` in `web/package.json` (kept equal; a test fails otherwise)
 - the image: the `org.opencontainers.image.version` label and the GHCR tags
+- the Android app: `versionName` (and `versionCode` = MAJOR·10000 + MINOR·100 +
+  PATCH), read from `pyproject.toml` by `android/app/build.gradle.kts`
 
 `tests/unit/test_version.py` checks that they agree and that the version is plain
 SemVer. On `main` the version is the **next** release; it becomes a release only
@@ -50,6 +52,33 @@ working and logs a warning for at least one MINOR release) and always a
 4. The `release` workflow checks that the tag matches the version in
    `pyproject.toml`, builds the image for amd64 and arm64 and pushes it to
    `ghcr.io/<owner>/findling` as `X.Y.Z`, `X.Y`, `X` (from 1.0.0 on) and `latest`.
-5. Write the GitHub release from the changelog entry.
+   It also builds the signed Android APK and attaches `findling-X.Y.Z.apk` and its
+   `.sha256` to the GitHub release (created as a draft if it doesn't exist yet).
+5. Write the GitHub release from the changelog entry and publish it.
+
+## Android signing key
+
+Every release APK is signed with the same key, or phones can't update the app
+without uninstalling it (which signs them out and drops the offline copy). The key
+belongs to the owner and never enters the repository. Create it once:
+
+```sh
+keytool -genkeypair -v -keystore findling-release.jks -alias findling \
+  -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Keep the `.jks` file and its passwords in a backup; a lost key means a new app
+identity, and every phone has to uninstall and reinstall. Then add four repository
+secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | `base64 -w0 findling-release.jks` |
+| `ANDROID_KEYSTORE_PASSWORD` | the keystore password |
+| `ANDROID_KEY_ALIAS` | `findling` |
+| `ANDROID_KEY_PASSWORD` | the key password |
+
+Without them the `android` job of the release workflow fails; the image is
+published anyway. CI on pull requests builds only unsigned debug APKs.
 
 Tags are never moved or reused. A broken release is fixed by the next PATCH.

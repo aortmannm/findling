@@ -35,6 +35,7 @@
 - [x] Service worker + IndexedDB bundle with delta sync
 - [x] Offline keyword search, then offline semantic search with an in-browser model
 - [x] Pin documents for offline viewing (Paperless, Nextcloud, Markdown)
+- [x] Android app (WebView wrapper): result links open in the default browser or the service's own app, signed APK on each release
 
 ## M4 – Ask
 - [x] `/api/ask`: top hits → local LLM via Ollama → answer with cited links
