@@ -8,6 +8,7 @@ import type { Hit, SearchResult } from "./api.ts";
 import { connection } from "./connection.svelte.ts";
 import * as embedder from "./embed.ts";
 import { loadModelNow, onConnectionChange, thisDevice } from "./modelPolicy.ts";
+import { openFile } from "./nativeApp.ts";
 import * as offline from "./offline.ts";
 import { withTimeout } from "./searchFlow.ts";
 
@@ -138,7 +139,7 @@ class OfflineCopy {
   }
 
   open(pin: offline.Pin): void {
-    window.open(URL.createObjectURL(pin.blob), "_blank", "noopener");
+    void openFile(pin.blob, pin.filename);
   }
 
   pinFor(hit: Hit): offline.Pin | undefined {

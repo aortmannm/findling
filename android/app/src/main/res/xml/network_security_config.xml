@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plain http is allowed for any host: the owner chooses the server, and the app warns
+  before it connects over http. Certificates: the system's, plus CAs the owner installed
+  on the phone (a home server with its own CA). A bad certificate never loads
+  (MainActivity cancels every TLS error).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

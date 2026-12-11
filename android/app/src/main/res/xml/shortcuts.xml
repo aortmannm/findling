@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: change the server address. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:shortcutId="change_server"
+        android:shortcutShortLabel="@string/change_server">
+        <intent
+            android:action="io.github.aortmannm.findling.CHANGE_SERVER"
+            android:targetClass="io.github.aortmannm.findling.MainActivity"
+            android:targetPackage="io.github.aortmannm.findling" />
+    </shortcut>
+</shortcuts>

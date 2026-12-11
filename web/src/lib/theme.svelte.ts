@@ -5,6 +5,8 @@
  * keep its inline script in step with `apply` below (key, values, colours).
  */
 
+import { tellTheme } from "./nativeApp.ts";
+
 export type ThemeChoice = "system" | "light" | "dark";
 
 export const THEMES: { value: ThemeChoice; label: string; icon: "monitor" | "sun" | "moon" }[] = [
@@ -37,6 +39,12 @@ function apply(choice: ThemeChoice): void {
     const scheme = meta.media.includes("dark") ? "dark" : "light";
     meta.content = BAR[choice === "system" ? scheme : choice];
   }
+  tellTheme(isDark(choice));
+}
+
+function isDark(choice: ThemeChoice): boolean {
+  if (choice !== "system") return choice === "dark";
+  return matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
 class Theme {
@@ -50,6 +58,8 @@ class Theme {
       this.choice = parse(event.newValue);
       apply(this.choice);
     });
+    // src/app.html applied the stored choice; the Android app still needs to hear it.
+    tellTheme(isDark(this.choice));
   }
 
   set(choice: ThemeChoice): void {

@@ -8,15 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **"Open links in" on Android** (minor). Account has a per-phone browser choice;
-  the installed app hands every result without its own app to that browser instead
-  of an in-app tab, and a tab of another browser does the same. Android doesn't
-  tell web pages its default browser, so the choice starts as the browser Findling
-  runs in.
+- **Android app** (minor). `android/` is a small native app that wraps Findling in a
+  WebView. Findling's own pages stay inside it; every other result link goes to
+  Android, which opens the system default browser (or the app that claims the link)
+  without a picker, something an installed web app can't do. Results with their own
+  app (Home Assistant) open in that app. It asks for the server address on first run
+  (long-press the icon to change it) and warns before connecting over plain http.
+  Offline-copy files open in the phone's viewer. CI builds a debug APK.
 
 ### Deprecated
 
-- **`web_app` connector setting** (minor). Ignored and hidden from setup; the chosen
+- **`web_app` connector setting** (minor). Ignored and hidden from setup; the
   browser hands links to installed web apps itself. Configs that set it still load.
   Hits no longer carry an `app` with `android_package: null`.
 
@@ -27,9 +29,9 @@ All notable changes to this project are documented here. The format follows
   unreachable, so the next searches ran on the phone's local copy (slow, "You're
   offline" banner). A search right after opening the app did the same before the
   first health check answered. Only real network failures count now.
-- **Gmail results follow the "Open links in" browser** (patch). They briefly named
-  Gmail's Android app, which refuses `mail.google.com` links, so Chrome showed the
-  web fallback inside Findling.
+- **Gmail results open in the browser** (patch). They briefly named Gmail's
+  Android app, which refuses `mail.google.com` links, so Chrome showed the web
+  fallback inside Findling.
 
 ## [0.1.0] - 2026-12-04
 

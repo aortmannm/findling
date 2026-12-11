@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- web/static/favicon.svg (64x64), centred in the 108dp adaptive-icon canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="22"
+        android:translateY="22">
+        <path
+            android:fillColor="#26313A"
+            android:pathData="M9,45C5,34 11,20 23,14C34,8 49,10 55,21C61,32 58,45 50,51C41,57 16,57 9,45Z" />
+        <path
+            android:fillAlpha="0.18"
+            android:fillColor="#FFFFFF"
+            android:pathData="M23,14C34,8 49,10 55,21C46,17 34,16 23,14Z" />
+        <path
+            android:pathData="M25,33a10,10 0,1 0,20 0a10,10 0,1 0,-20 0"
+            android:strokeWidth="5.5"
+            android:strokeColor="#FF5A36" />
+    </group>
+</vector>

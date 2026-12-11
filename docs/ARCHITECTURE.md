@@ -144,6 +144,31 @@ server can't be reached.
   certificate is not enough. Recommended: a Tailscale `*.ts.net` certificate,
   or a certificate from your own CA installed on the phone.
 
+## Android app
+
+`android/` is a thin Kotlin wrapper: one activity with a WebView, no business logic.
+The web app stays the product; the wrapper only does what a web page can't.
+
+- **Links:** navigations on the configured server's origin stay in the WebView.
+  Every other `http(s)` link, `target=_blank` and `window.open` goes to
+  `Intent(ACTION_VIEW)` with `CATEGORY_BROWSABLE` and no package, so Android picks
+  the default browser or the app that claims the link, without a picker. `intent:`
+  URLs (a connector's `android_package` + `app_url`) are parsed, stripped of
+  component, selector and flags, and started; without that app the
+  `browser_fallback_url` goes to the browser. `file:`, `content:`, `javascript:`,
+  `data:` and `blob:` navigations are refused. The routing is pure Kotlin
+  (`Links.kt`) with JVM unit tests.
+- **Page ↔ app:** the page talks to the app through a `WebMessageListener` named
+  `FindlingAndroid`, injected for the server's origin only
+  (`web/src/lib/nativeApp.ts`). It carries two messages: `theme` (status bar colours
+  follow the page's light/dark choice) and `open-file` (a file from the offline copy,
+  base64; the app writes it to its cache and opens it through a `FileProvider`).
+  There is no `addJavascriptInterface`.
+- **Security:** no file or content access, mixed content never, TLS errors cancel
+  the load, no backup of app data. Plain `http` is allowed for any host, with a
+  warning when the address is set. System and user-installed CAs are trusted.
+- **Identification:** the user agent carries `FindlingAndroid/<version>`.
+
 ## Privacy and security
 
 - Every connector uses a **dedicated read-only account or token** where the

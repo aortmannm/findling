@@ -116,6 +116,27 @@ inside Findling (downloaded once, about 280 MB). The web app listens on
 Images for amd64 and arm64 will be published with the first release; until then
 compose builds the image locally.
 
+## Android app
+
+On Android you can install Findling as a web app from the browser, but then result
+links open in a tab inside Findling, and a web page can't reach the phone's default
+browser. The small Android app in [`android/`](android/) fixes that: it shows Findling
+in a WebView, keeps Findling's own pages inside, and hands every other link to
+Android, which opens your default browser (or the app that claims the link) without
+asking. Results with their own app, such as Home Assistant, open in that app.
+
+- **Install:** there is no signed release yet. Each CI run on GitHub builds a debug
+  APK (artifact `findling-android-debug`) that you can sideload. Each debug build is
+  signed with a different key, so uninstall the previous one first; that signs you
+  out and removes the offline copy.
+- **First run:** enter your server's address. Over plain `http` the app warns that
+  passwords and results travel unencrypted. To change the address later,
+  long-press the app icon → *Change server*.
+- **Default browser:** links go to the browser set under Settings → Apps → Default
+  apps → Browser app. Without one, Android asks each time.
+- The offline copy needs HTTPS, as in the browser (a service worker requires it).
+  Files kept offline open in the phone's viewer.
+
 ## Development
 
 ```sh
