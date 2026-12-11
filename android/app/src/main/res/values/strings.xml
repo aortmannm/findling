@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Findling</string>
+    <string name="setup_title">Connect to Findling</string>
+    <string name="setup_hint">The address of your Findling server.</string>
+    <string name="setup_example">https://findling.example.com</string>
+    <string name="connect">Connect</string>
+    <string name="http_title">Unencrypted connection</string>
+    <string name="http_warning">This address uses http. Your password, sign-in codes and search results travel unencrypted, and anyone on the same network can read them. Use https as soon as the server is reachable from outside your home network.</string>
+    <string name="http_continue">Connect anyway</string>
+    <string name="tls_error">The server\'s certificate is not trusted, so Findling does not connect to it.</string>
+    <string name="load_error">Can\'t reach the server: %1$s</string>
+    <string name="retry">Retry</string>
+    <string name="change_server">Change server</string>
+    <string name="no_app">No app on this phone opens this link.</string>
+    <string name="no_viewer">No app on this phone opens this file type.</string>
+    <string name="downloading">Downloading…</string>
+</resources>

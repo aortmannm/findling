@@ -2,7 +2,6 @@
 import QRCode from "qrcode";
 import { onMount } from "svelte";
 import { formatDateTime } from "#lib/format.ts";
-import { BROWSERS, chooseBrowser, chosenBrowser, currentPlatform } from "#lib/openLink.ts";
 import { apiFetch, type Me, me, postJson, problem, signOut } from "#lib/http.ts";
 import Badge from "#lib/ui/Badge.svelte";
 import Button from "#lib/ui/Button.svelte";
@@ -40,8 +39,6 @@ interface User {
 const SCOPES = ["search", "ask", "offline", "sources", "admin"];
 
 let account = $state<Me | null>(null);
-const android = currentPlatform().android;
-let browser = $state(chosenBrowser());
 let sessions = $state<Session[]>([]);
 let tokens = $state<Token[]>([]);
 let users = $state<User[]>([]);
@@ -355,21 +352,6 @@ async function deleteUser(user: User): Promise<void> {
     <Card title="Appearance" description="Saved in this browser only.">
       <ThemePicker />
     </Card>
-
-    {#if android}
-      <Card
-        title="Open links in"
-        description="Results open in this browser, or in a service's own app. Android doesn't tell web pages its default browser, so pick it here. Saved on this phone only."
-      >
-        <Field label="Browser">
-          <Select bind:value={browser} onchange={() => chooseBrowser(browser)}>
-            {#each BROWSERS as option (option.pkg)}
-              <option value={option.pkg}>{option.label}</option>
-            {/each}
-          </Select>
-        </Field>
-      </Card>
-    {/if}
 
     <Card title="Sign out" description="Signing out also removes the offline copy from this device.">
       <div><Button variant="secondary" onclick={() => signOut()}>Sign out</Button></div>

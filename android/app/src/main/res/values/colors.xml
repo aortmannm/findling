@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Findling's page background (web/src/lib/styles/tokens.css, --bg). -->
+<resources>
+    <color name="background_light">#F5F6F7</color>
+    <color name="background_dark">#0F1316</color>
+    <color name="background">@color/background_light</color>
+    <color name="icon_background">#F5F6F7</color>
+</resources>
