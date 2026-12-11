@@ -21,7 +21,15 @@ import httpx
 from pydantic import Field, SecretStr
 
 from findling.health import Health
-from findling.mail.gmail import GmailSettings, Label, excluded, label, mail_item
+from findling.mail.gmail import (
+    GMAIL_APP,
+    GmailSettings,
+    Label,
+    excluded,
+    gmail_app_url,
+    label,
+    mail_item,
+)
 from findling.mail.message import parse
 from findling.sdk import (
     Bookmark,
@@ -90,6 +98,7 @@ class GmailConnector(Connector[GmailConfig]):
     admin_only_settings = frozenset({"api_url", "token_url"})
     sensitive = True
     full_sync_every = None  # the history feed reports deletions; no daily full pass
+    android_package = GMAIL_APP
     #: Bookmark the first sync this often (messages).
     bookmark_every = 200
 
@@ -116,6 +125,9 @@ class GmailConnector(Connector[GmailConfig]):
         )
 
     # -- contract ----------------------------------------------------------------------------
+
+    def app_url(self, url: str) -> str | None:
+        return gmail_app_url(url)
 
     def health(self) -> Health:
         if self.config.refresh_token is None:

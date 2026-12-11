@@ -5,6 +5,8 @@ from email.message import EmailMessage
 
 import pytest
 
+from findling.connectors.gmail import GmailConnector
+from findling.connectors.gmail_imap import GmailImapConnector
 from findling.mail.gmail import thread_link
 from findling.mail.imap import ImapError, ReadOnlyImap, decode_mutf7
 from findling.mail.message import html_to_text, parse
@@ -50,6 +52,17 @@ def test_links_open_the_thread_or_fall_back_to_a_message_id_search() -> None:
     assert thread_link(0, None, "abc@mail.example.com") == (  # privacy:allow - a made-up id
         "https://mail.google.com/mail/u/0/#search/rfc822msgid%3Aabc%40mail.example.com"
     )
+
+
+@pytest.mark.parametrize("connector", [GmailConnector, GmailImapConnector])
+def test_phones_open_gmail_links_in_the_gmail_app(connector: type[GmailConnector]) -> None:
+    # The Android app doesn't claim mail.google.com links, so a plain link stays in
+    # the browser; the web app names Gmail's package and keeps the link as fallback.
+    link = thread_link(0, "18e0abc", "x@y")
+    gmail = object.__new__(connector)  # app_url needs no sign-in
+    assert connector.android_package == "com.google.android.gm"
+    assert gmail.app_url(link) == link
+    assert gmail.app_url("https://elsewhere.example/x") is None
 
 
 def test_fetch_answers_with_literals_are_parsed() -> None:

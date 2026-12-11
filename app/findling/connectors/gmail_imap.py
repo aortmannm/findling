@@ -23,7 +23,15 @@ from typing import Any
 from pydantic import Field, SecretStr
 
 from findling.health import Health
-from findling.mail.gmail import GmailSettings, Label, excluded, imap_label, mail_item
+from findling.mail.gmail import (
+    GMAIL_APP,
+    GmailSettings,
+    Label,
+    excluded,
+    gmail_app_url,
+    imap_label,
+    mail_item,
+)
 from findling.mail.imap import (
     ImapError,
     ImapLike,
@@ -79,6 +87,7 @@ class GmailImapConnector(Connector[GmailImapConfig]):
     user_addable = True
     admin_only_settings = frozenset({"host", "port"})
     sensitive = True
+    android_package = GMAIL_APP
     full_sync_every = None  # changes() reconciles every few hours on its own
     bookmark_every = 200
 
@@ -105,6 +114,9 @@ class GmailImapConnector(Connector[GmailImapConfig]):
             imap.logout()
 
     # -- contract ----------------------------------------------------------------------------
+
+    def app_url(self, url: str) -> str | None:
+        return gmail_app_url(url)
 
     def health(self) -> Health:
         try:

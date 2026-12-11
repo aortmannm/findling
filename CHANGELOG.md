@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Gmail results on Android open in the Gmail app** (patch). Both Gmail connectors
+  set `android_package` to Gmail's app, so a tap hands the thread link to it
+  instead of Chrome; without the app, the web link opens as before. Gmail's app
+  claims no `mail.google.com` links, so a plain link never reached it.
+
 ## [0.1.0] - 2026-12-04
 
 ### Added
