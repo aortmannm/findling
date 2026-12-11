@@ -120,7 +120,7 @@ const searchSources: Sources = {
   local: (text) => offlineCopy.search(text, { bounds: searched.bounds, undated }),
   hasLocal: () => offlineCopy.stored > 0,
   online: () => navigator.onLine,
-  reachable: () => connection.reachable,
+  reachable: () => connection.maybeReachable,
   timeoutMs: SERVER_TIMEOUT_MS,
 };
 

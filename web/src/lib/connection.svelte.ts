@@ -37,6 +37,11 @@ class Connection {
     }
   }
 
+  /** Not known to be down: before the first probe answers, try the server. */
+  get maybeReachable(): boolean {
+    return this.reachable || !this.confirmed;
+  }
+
   /** Something reached the server successfully — no probe needed. */
   reachedServer(): void {
     this.confirmed = true;
