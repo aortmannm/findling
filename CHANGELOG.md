@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **The offline copy downloads once, not twice** (patch). On start, the first sync
+  and the first reconnect each began a sync, and both fetched every page of the
+  copy. A sync asked for while one runs now joins it. During a first sync, the
+  Offline page says the copy is being fetched instead of "connect a service first".
+
 ## [0.1.1] - 2026-12-11
 
 ### Added
