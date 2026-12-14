@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from findling.errors import FindlingError
 from findling.health import Health
 from findling.index.base import IndexChunk, SearchFilters, SearchHit, SearchQuery, SearchResults
+from findling.index.scoring import final_scores, lowest_score
 
 EMBEDDER = "default"
 DEFAULT_INDEX = "findling"
@@ -333,6 +334,8 @@ class MeilisearchIndex:
         if query.offset == 0:
             return SearchResults(hits=first, totals=totals, has_more=listed > end)
         hits = self._keyword_page(query, exclude=first, offset=query.offset - len(first))
+        # Scored by another query: none may show more than the first page's last hit.
+        hits = final_scores(hits, ranked=not query.newest_first, ceiling=lowest_score(first))
         # A short keyword page is the last one, even if the count (taken while a
         # sync writes) promised more.
         more = listed > end and len(hits) == query.limit
@@ -423,6 +426,7 @@ class MeilisearchIndex:
                     keyword_match=keyword,
                     extra=h.get("extra") or {},
                     date=datetime.fromtimestamp(h["date"], UTC) if h.get("date") else None,
+                    score_details=h.get("_rankingScoreDetails"),
                 )
             )
         return hits

@@ -16,6 +16,7 @@ The REST API lives under `/api/v1`; its OpenAPI schema is at
 | `source` | all | Repeat to search only these sources |
 | `from`, `to`, `undated` | – | Time range; see the OpenAPI schema |
 | `semantic_ratio` | 0.5 | 0 = keywords only, 1 = meaning only |
+| `explain` | false | Add each hit's `score_details`, for debugging |
 
 The answer, besides `query`, `took_ms` and `hits`:
 
@@ -27,6 +28,14 @@ The answer, besides `query`, `took_ms` and `hits`:
 | `total` | The sum of `totals` |
 | `total_is_lower_bound` | The totals are "at least": hits found only by meaning may follow further down |
 | `filters` | The filters that were applied |
+
+Each hit has a `score` from 0 to 1 (1 = best match). It never rises down the
+list, across pages too: a hit never scores higher than one ranked above it, so the
+score can be shown next to the hit as is. A date range listed without a query
+(newest first) is not ranked; its hits all score the same. Scores compare hits of
+one search, not hits of different searches. With `explain=true`, each hit also
+carries `score_details`, the index's own breakdown of its raw score (Meilisearch
+ranking rules); its shape may change between versions.
 
 The order is stable while the index doesn't change, so paging with the same query
 and filters returns each hit once. Stop when `has_more` is false or a page comes
