@@ -1,0 +1,382 @@
+{
+ "metrics": {
+  "queries": 28,
+  "mrr": 0.741468253968254,
+  "recall@1": 0.6428571428571429,
+  "recall@3": 0.8214285714285714,
+  "recall@5": 0.9285714285714286,
+  "recall@10": 0.9642857142857143
+ },
+ "queries": [
+  {
+   "query": "nordhaus",
+   "note": "retailer invoice, single word",
+   "rank": 5.0,
+   "seen": 1,
+   "p1": 13,
+   "top": [
+    "archive:a1",
+    "files:f20",
+    "mail:m1"
+   ],
+   "ms": 17.8
+  },
+  {
+   "query": "nordhaus rechnung",
+   "note": "retailer invoice, German",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 13,
+   "top": [
+    "archive:a1",
+    "files:f20",
+    "mail:m4"
+   ],
+   "ms": 16.3
+  },
+  {
+   "query": "nordhaus bill",
+   "note": "retailer invoice, English word not in the document",
+   "rank": 3.0,
+   "seen": 3,
+   "p1": 13,
+   "top": [
+    "mail:m7",
+    "mail:m3",
+    "archive:a1"
+   ],
+   "ms": 13.3
+  },
+  {
+   "query": "nordhaus invoice",
+   "note": "retailer invoice, English word not in the document",
+   "rank": 3.0,
+   "seen": 3,
+   "p1": 13,
+   "top": [
+    "mail:m3",
+    "mail:m4",
+    "archive:a1"
+   ],
+   "ms": 13.5
+  },
+  {
+   "query": "nordhaus receipt",
+   "note": "retailer invoice, English word not in the document",
+   "rank": 4.0,
+   "seen": 4,
+   "p1": 13,
+   "top": [
+    "mail:m3",
+    "mail:m4",
+    "mail:m6"
+   ],
+   "ms": 9.9
+  },
+  {
+   "query": "nordhaus quittung",
+   "note": "retailer invoice, German synonym not in the document",
+   "rank": 3.0,
+   "seen": 3,
+   "p1": 20,
+   "top": [
+    "mail:m2",
+    "mail:m4",
+    "archive:a1"
+   ],
+   "ms": 12.0
+  },
+  {
+   "query": "autohaus beispiel wartung",
+   "note": "correspondent only in metadata",
+   "rank": 5.0,
+   "seen": 5,
+   "p1": 7,
+   "top": [
+    "mail:m6",
+    "mail:m7",
+    "archive:a9"
+   ],
+   "ms": 9.9
+  },
+  {
+   "query": "kaufhaus muster beleg",
+   "note": "correspondent only in metadata",
+   "rank": 9.0,
+   "seen": 9,
+   "p1": 9,
+   "top": [
+    "archive:a1",
+    "files:f20",
+    "archive:a9"
+   ],
+   "ms": 9.3
+  },
+  {
+   "query": "zahnarzt rechnung",
+   "note": "correspondent only in metadata",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 6,
+   "top": [
+    "archive:a4",
+    "archive:a9",
+    "mail:m6"
+   ],
+   "ms": 9.5
+  },
+  {
+   "query": "dentist invoice",
+   "note": "cross-language",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 3,
+   "top": [
+    "archive:a4",
+    "mail:m26",
+    "mail:m27"
+   ],
+   "ms": 8.5
+  },
+  {
+   "query": "hausratversicherung",
+   "note": "",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 4,
+   "top": [
+    "archive:a5",
+    "mail:m30",
+    "mail:m27"
+   ],
+   "ms": 9.1
+  },
+  {
+   "query": "home contents insurance",
+   "note": "cross-language",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 3,
+   "top": [
+    "archive:a5",
+    "mail:m30",
+    "mail:m41"
+   ],
+   "ms": 8.8
+  },
+  {
+   "query": "fahrrad rechnung",
+   "note": "",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 8,
+   "top": [
+    "archive:a6",
+    "archive:a4",
+    "archive:a2"
+   ],
+   "ms": 9.5
+  },
+  {
+   "query": "bike purchase invoice",
+   "note": "cross-language",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 3,
+   "top": [
+    "archive:a6",
+    "archive:a5",
+    "mail:m27"
+   ],
+   "ms": 8.7
+  },
+  {
+   "query": "lohnsteuerbescheinigung 2021",
+   "note": "",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 4,
+   "top": [
+    "archive:a7",
+    "archive:a8",
+    "mail:m27"
+   ],
+   "ms": 9.9
+  },
+  {
+   "query": "income tax return 2019",
+   "note": "cross-language",
+   "rank": 2.0,
+   "seen": 2,
+   "p1": 4,
+   "top": [
+    "archive:a7",
+    "archive:a8",
+    "mail:m22"
+   ],
+   "ms": 8.5
+  },
+  {
+   "query": "smoke detector inspection",
+   "note": "cross-language",
+   "rank": 2.0,
+   "seen": 2,
+   "p1": 4,
+   "top": [
+    "archive:a2",
+    "archive:a9",
+    "smarthome:sensor.thermometer_wohnzimmer_temperature"
+   ],
+   "ms": 9.7
+  },
+  {
+   "query": "carrot soup",
+   "note": "",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 4,
+   "top": [
+    "recipes:r1",
+    "recipes:r4",
+    "recipes:r2"
+   ],
+   "ms": 8.1
+  },
+  {
+   "query": "karottensuppe",
+   "note": "cross-language",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 3,
+   "top": [
+    "recipes:r1",
+    "recipes:r4",
+    "recipes:r3"
+   ],
+   "ms": 8.8
+  },
+  {
+   "query": "chai",
+   "note": "",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 4,
+   "top": [
+    "recipes:r3",
+    "files:f5",
+    "files:f2"
+   ],
+   "ms": 8.0
+  },
+  {
+   "query": "lemon tart",
+   "note": "",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 4,
+   "top": [
+    "recipes:r2",
+    "recipes:r4",
+    "recipes:r3"
+   ],
+   "ms": 8.5
+  },
+  {
+   "query": "porto städtetrip",
+   "note": "",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 4,
+   "top": [
+    "photos:album:porto",
+    "mail:m6",
+    "mail:m3"
+   ],
+   "ms": 8.8
+  },
+  {
+   "query": "crete holiday",
+   "note": "cross-language",
+   "rank": null,
+   "seen": null,
+   "p1": 2,
+   "top": [
+    "mail:m2",
+    "archive:a4"
+   ],
+   "ms": 8.8
+  },
+  {
+   "query": "reverse proxy",
+   "note": "meaning only",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 4,
+   "top": [
+    "dashboard:service:Nginx Proxy Manager",
+    "dashboard:service:Backup Server",
+    "files:f1"
+   ],
+   "ms": 8.3
+  },
+  {
+   "query": "backup server",
+   "note": "",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 4,
+   "top": [
+    "dashboard:service:Backup Server",
+    "mail:m31",
+    "dashboard:service:Nginx Proxy Manager"
+   ],
+   "ms": 8.5
+  },
+  {
+   "query": "wohnzimmer temperatur",
+   "note": "",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 5,
+   "top": [
+    "smarthome:sensor.thermometer_wohnzimmer_temperature",
+    "smarthome:sensor.thermometer_bad_temperature",
+    "mail:m2"
+   ],
+   "ms": 9.4
+  },
+  {
+   "query": "living room temperature",
+   "note": "cross-language",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 5,
+   "top": [
+    "smarthome:sensor.thermometer_wohnzimmer_temperature",
+    "smarthome:sensor.thermometer_bad_temperature",
+    "mail:m1"
+   ],
+   "ms": 8.8
+  },
+  {
+   "query": "postgresql praktikumsbericht",
+   "note": "",
+   "rank": 1.0,
+   "seen": 1,
+   "p1": 4,
+   "top": [
+    "files:f30",
+    "archive:a9",
+    "archive:a8"
+   ],
+   "ms": 9.7
+  }
+ ],
+ "run": {
+  "at": "2026-12-14T11:38:14+00:00",
+  "mode": "corpus",
+  "limit": 20,
+  "depth": 50,
+  "ratio": null
+ }
+}
