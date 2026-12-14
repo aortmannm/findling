@@ -86,6 +86,16 @@ def test_metadata_change_reindexes_without_embedding(parts: Parts) -> None:
     assert index.items[("notes", "7")][0].tags == ("bike",)
 
 
+def test_keywords_go_with_every_chunk_and_a_change_needs_no_embedding(parts: Parts) -> None:
+    pipeline, index, embedder, _ = parts
+    pipeline.upsert("notes", note())
+    total = len(embedder.embedded)
+    assert pipeline.upsert("notes", note(keywords=["Muster GmbH", "Rechnung"]))
+    assert len(embedder.embedded) == total, "keywords are searched, not embedded"
+    chunks = index.items[("notes", "7")]
+    assert {c.keywords for c in chunks} == {("Muster GmbH", "Rechnung")}
+
+
 def test_an_item_without_text_is_found_by_its_title(parts: Parts) -> None:
     pipeline, index, _, _ = parts
     pipeline.upsert("notes", note(""))

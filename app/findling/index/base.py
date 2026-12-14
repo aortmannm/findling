@@ -13,6 +13,8 @@ Scalar = str | int | float | bool
 #: backends store them). Bump it when that changes: at the next start the index is
 #: emptied and every source syncs again in full, so no document lacks the new field.
 INDEX_SCHEMA = 2  # 2: ``date``
+# ``keywords`` needed no bump: a document without it just has none, and an item whose
+# connector starts to fill it is rewritten by the next full sync (its hash changes).
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +34,8 @@ class IndexChunk:
     extra: Mapping[str, Scalar] = field(default_factory=dict)
     #: When the thing happened (``Item.effective_date``); filterable and sortable.
     date: datetime | None = None
+    #: ``Item.keywords``: searched right after the title.
+    keywords: Sequence[str] = ()
 
 
 @dataclass(frozen=True, slots=True)

@@ -15,6 +15,9 @@ backend = "meilisearch"
 # api_key = "${MEILI_MASTER_KEY}"
 # batch_documents = 1000     # chunks per write request while syncing
 # max_queued_tasks = 4       # writes waiting in Meilisearch before syncing pauses
+# Words a keyword search treats as the same; replaces the default group below.
+# Applied at the next start, no re-index needed. [] turns synonyms off.
+# synonyms = [["rechnung", "invoice", "bill", "quittung", "receipt", "beleg", "kassenbon"]]
 
 [embedder]
 backend = "builtin"          # CPU, in-process; or "ollama", "openai"

@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 import pytest
 
 from findling.index.base import IndexChunk, SearchFilters, SearchQuery
-from findling.index.meilisearch import MeilisearchError, MeilisearchIndex
+from findling.index.meilisearch import MeilisearchError, MeilisearchIndex, synonym_map
 
 pytestmark = pytest.mark.meili
 
@@ -131,6 +131,27 @@ def test_sources_outside_visible_are_never_found(index: MeilisearchIndex) -> Non
     assert keyword.hits == []
     assert not keyword.totals
     assert index.search(SearchQuery("Zelt", visible=frozenset())).hits == []
+
+
+def test_synonyms_and_keywords_find_a_document_by_what_it_is(index: MeilisearchIndex) -> None:
+    invoice = replace(
+        chunk("1", 0, "Scan 0042", "Betrag 1.234 EUR", [1, 0, 0]),
+        keywords=("Muster Möbel GmbH", "Rechnung"),
+    )
+    index.replace_item("notes", "1", [invoice])
+    index.replace_item("notes", "2", [chunk("2", 0, "Packing list", "Tent", [0, 1, 0])])
+    index.wait_for_tasks()
+    for text in ("muster rechnung", "muster invoice", "muster quittung", "muster bill"):
+        hits = index.search(SearchQuery(text, visible=ALL)).hits
+        assert [h.item_id for h in hits] == ["1"], text
+
+
+def test_synonym_groups_map_every_word_to_the_others() -> None:
+    assert synonym_map([["Bill", "invoice"], ["invoice", "Rechnung"], ["solo"]]) == {
+        "bill": ["invoice"],
+        "invoice": ["bill", "rechnung"],
+        "rechnung": ["invoice"],
+    }
 
 
 def test_a_different_vector_size_needs_a_reindex(index: MeilisearchIndex) -> None:
