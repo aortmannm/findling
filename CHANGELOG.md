@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Better ranking for documents and bills** (minor). Keyword search now treats
+  Rechnung, invoice, bill, Quittung, receipt, Beleg and Kassenbon as the same word
+  (`[index] synonyms` changes the list). A Paperless document is found by its
+  correspondent and document type (new `Item.keywords` field for connectors). Hits
+  with equal scores list the sources with the fewest of them first, so one archived
+  document is no longer buried among a sender's mails. No re-index: synonyms apply at
+  start, and Paperless documents get their keywords with the next daily full sync
+  (now: `findling sync paperless --full`), without new embeddings.
+
 - **Progress bar for the offline language model** (minor). The 235 MB download
   shows how far it is, in percent.
 

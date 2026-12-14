@@ -141,6 +141,7 @@ class PaperlessConnector(Connector[PaperlessConfig]):
             tags=tags,
             extra=extra,
             date=_created(doc),
+            keywords=[str(extra[k]) for k in ("correspondent", "document_type") if extra.get(k)],
         )
 
 

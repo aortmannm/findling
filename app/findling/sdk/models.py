@@ -32,6 +32,10 @@ class Item:
     tags: list[str] = field(default_factory=list)
     extra: dict[str, Scalar] = field(default_factory=dict)
     date: datetime | None = None
+    #: Short words that say what the item is or who it is from, when the title may not:
+    #: a document's correspondent and type, say. Keyword search weighs them right after
+    #: the title. Not embedded: in the eval that blurred the text's meaning.
+    keywords: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if not self.id:

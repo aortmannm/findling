@@ -19,12 +19,18 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from findling.errors import FindlingError
 from findling.health import Health
 from findling.index.base import IndexChunk, SearchFilters, SearchHit, SearchQuery, SearchResults
+from findling.index.ties import spread_ties
 
 EMBEDDER = "default"
 DEFAULT_INDEX = "findling"
 LEGACY_INDEX = "recallo"  # the default before the rename; kept so no re-index is needed
 #: Meilisearch returns at most this many hits of one search (its ``maxTotalHits``).
 MAX_HITS = 1000
+#: Words a keyword search treats as the same, by default (German and English; the
+#: vector side bridges other languages and phrasings). Tuned with bench/eval_search.py.
+DEFAULT_SYNONYMS: tuple[tuple[str, ...], ...] = (
+    ("rechnung", "invoice", "bill", "quittung", "receipt", "beleg", "kassenbon"),
+)
 
 log = logging.getLogger("findling.index.meilisearch")
 
@@ -54,6 +60,18 @@ def filter_expression(sources: Sequence[str], filters: SearchFilters) -> str:
             in_range = f"({in_range}) OR date IS NULL OR date NOT EXISTS"
         parts.append(f"({in_range})")
     return " AND ".join(parts)
+
+
+def synonym_map(groups: Sequence[Sequence[str]]) -> dict[str, list[str]]:
+    """Meilisearch ``synonyms`` for groups of equivalent words: each word maps to every
+    other word of its groups (lowercased, deduplicated)."""
+    result: dict[str, list[str]] = {}
+    for group in groups:
+        words = list(dict.fromkeys(w.strip().lower() for w in group if w.strip()))
+        for word in words:
+            others = result.setdefault(word, [])
+            others += [w for w in words if w != word and w not in others]
+    return {word: others for word, others in result.items() if others}
 
 
 def item_key(source: str, item_id: str) -> str:
@@ -88,6 +106,11 @@ class MeilisearchIndex:
         )
         retries: int = Field(
             3, ge=0, description="Retries of a request that failed to connect or got a 5xx."
+        )
+        synonyms: list[list[str]] = Field(
+            default_factory=lambda: [list(g) for g in DEFAULT_SYNONYMS],
+            description="Groups of words a keyword search treats as the same (each finds "
+            "the others). Replaces the default groups; [] turns synonyms off.",
         )
 
     def __init__(self, config: Config, *, transport: httpx.BaseTransport | None = None) -> None:
@@ -143,7 +166,8 @@ class MeilisearchIndex:
                     f"embedder produces {dimensions}. Rebuild it with `findling sync --reindex`."
                 )
         settings = {
-            "searchableAttributes": ["title", "text", "tags"],
+            # In order of importance (Meilisearch's attributeRank rule).
+            "searchableAttributes": ["title", "keywords", "tags", "text"],
             "filterableAttributes": [
                 "source",
                 "kind",
@@ -156,6 +180,7 @@ class MeilisearchIndex:
             "sortableAttributes": ["updated", "date"],
             "distinctAttribute": "item_key",
             "embedders": {EMBEDDER: {"source": "userProvided", "dimensions": dimensions}},
+            "synonyms": synonym_map(self.config.synonyms),
         }
         self._wait(self._call("PATCH", f"/indexes/{self._uid}/settings", json=settings))
 
@@ -288,6 +313,7 @@ class MeilisearchIndex:
             "updated": int(c.updated.timestamp()),
             "date": int(c.date.timestamp()) if c.date else None,
             "tags": list(c.tags),
+            "keywords": list(c.keywords),
             "extra": dict(c.extra),
             "_vectors": {EMBEDDER: list(c.vector)},
         }
@@ -320,7 +346,7 @@ class MeilisearchIndex:
         first_raw, counted = self._call(
             "POST", "/multi-search", json={"queries": [{**body, "limit": query.limit}, count]}
         )["results"]
-        first = self._read_hits(first_raw["hits"], query)
+        first = self._ordered(self._read_hits(first_raw["hits"], query), query)
         if query.vector is not None and query.semantic_ratio >= 1:
             # Everything matches by meaning: no keyword list, no totals.
             return SearchResults(hits=first if query.offset == 0 else [])
@@ -332,11 +358,18 @@ class MeilisearchIndex:
         end = query.offset + query.limit
         if query.offset == 0:
             return SearchResults(hits=first, totals=totals, has_more=listed > end)
-        hits = self._keyword_page(query, exclude=first, offset=query.offset - len(first))
+        hits = self._ordered(
+            self._keyword_page(query, exclude=first, offset=query.offset - len(first)), query
+        )
         # A short keyword page is the last one, even if the count (taken while a
         # sync writes) promised more.
         more = listed > end and len(hits) == query.limit
         return SearchResults(hits=hits, totals=totals, has_more=more)
+
+    @staticmethod
+    def _ordered(hits: list[SearchHit], query: SearchQuery) -> list[SearchHit]:
+        """Hits of equal score in a deliberate order (see ``spread_ties``)."""
+        return hits if query.newest_first else spread_ties(hits)
 
     def _keyword_page(
         self, query: SearchQuery, *, exclude: Sequence[SearchHit], offset: int

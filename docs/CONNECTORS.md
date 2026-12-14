@@ -87,7 +87,9 @@ already extracted), `url` (deep link; `None` only for a connector that sets
 `links_optional = True` because its links come from a setting the owner may leave
 empty, like the IMAP webmail address), `updated` (timezone-aware; when the item
 last changed, used to notice changes), `tags`, `extra` (small filterable
-metadata), and optionally `date` (timezone-aware; when the thing itself happened:
+metadata), `keywords` (short words that say what the item is or who it is from when
+the title may not, like a document's correspondent and type; keyword search weighs
+them right after the title), and optionally `date` (timezone-aware; when the thing itself happened:
 a document's date, a mail's `Date` header, the first day of a photo album). Set
 `date` only when the service knows it; search falls back to `updated`, and a
 connector without any time puts the Unix epoch in `updated` and leaves `date`

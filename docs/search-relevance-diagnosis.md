@@ -41,6 +41,12 @@ FINDLING_URL=http://<host>:8080 FINDLING_TOKEN_FILE=<token file> \
     uv run python -m bench.eval_search --dataset data/eval/live.json --top
 ```
 
+- To measure a change on real data before it is deployed, load a copy of the real index
+  (its documents with `retrieveVectors`) into the eval Meilisearch and run
+  `FINDLING_TEST_MEILI_URL=http://127.0.0.1:7701 uv run python -m bench.eval_search --index
+  <copy> --dataset data/eval/live.json`. It applies this checkout's index settings to the
+  copy and searches it with this checkout's code and the built-in model, every source
+  visible.
 - `--json run.json` saves a run. `--compare baseline.json` adds a `was` column with each
   query's earlier rank. `--ratio` overrides the semantic ratio. `uv run python -m
   bench.eval_search --help` explains the dataset format.
@@ -292,5 +298,87 @@ rank, then the query:
 
 ## Results of fixes
 
-None yet. Fixes append their before/after table here; use `--compare` against the baselines
-above.
+Fixes append their before/after table here; use `--compare` against the baselines above.
+
+### Fix 1: synonyms, searchable metadata, ordered ties
+
+Recorded 2026-12-14. The live numbers come from a copy of the production index (all
+138,774 chunks with their vectors, read with `documents/fetch`) loaded into the local eval
+Meilisearch and searched with this checkout's code: `bench.eval_search --index <copy>`.
+On that copy, main's code reproduces the live baseline exactly (MRR 0.716, R@5 0.778, every
+query's rank), so the numbers compare.
+
+| Step | Corpus MRR | Corpus R@5 | Live MRR | Live R@1 | Live R@5 | Live R@10 |
+|---|---|---|---|---|---|---|
+| Baseline | 0.741 | 0.929 | 0.716 | 0.630 | 0.778 | 0.815 |
+| + synonyms | 0.838 | 0.929 | 0.780 | 0.630 | 0.926 | 0.963 |
+| + `keywords` (correspondent, document type) | 0.900 | 0.964 | 0.780 | 0.630 | 0.926 | 0.963 |
+| **+ ties ordered by source (all kept)** | **0.917** | **0.964** | **0.889** | **0.815** | **0.963** | **0.963** |
+
+The retailer-invoice queries, tie-aware rank before → after:
+
+| Query | Live | Corpus |
+|---|---|---|
+| `<retailer>` | 7.5 → 1.5 | 5 → 1.5 |
+| `<retailer> rechnung` | 2 → 1 | 1 → 1 |
+| `<retailer> bill` | 12.5 → 1 | 3 → 1 |
+| `<retailer> invoice` | 10.5 → 1 | 3 → 1 |
+| `<retailer> receipt` | 10.5 → 1 | 4 → 1 |
+| `<retailer> quittung` | miss → 1 | 3 → 1 |
+
+`<retailer>` stays at 1.5 because the invoice ties with the retailer's delivery note in the
+file store, which is the only other source with one hit in that tie. Metadata-only
+correspondents in the corpus: `autohaus beispiel wartung` 5 → 1, `kaufhaus muster beleg`
+9 → 1.
+
+**What changed** (all through code and config, see "Reindexing" below):
+
+1. **Synonyms** (root cause 3). `[index] synonyms`, default one group: rechnung, invoice,
+   bill, quittung, receipt, beleg, kassenbon. `MeilisearchIndex.setup` writes them on every
+   start. With synonyms, `<retailer> bill` matches both words of the invoice, so its keyword
+   score (about 0.99) is above every vector neighbour again. The hybrid merge (root cause 1)
+   stops mattering for these queries. `frequency` now drops the document-type word, which is
+   frequent, and keeps the brand. That fixes `quittung`.
+2. **`Item.keywords`** (root cause 5). A new SDK field for short words that say what an
+   item is or who it is from. The Paperless connector fills it with the correspondent and
+   the document type. It is searchable right after the title:
+   `searchableAttributes = [title, keywords, tags, text]`, so tags also move ahead of the
+   OCR text.
+3. **Ordered ties** (root cause 2). `findling.index.ties.spread_ties` orders each run of
+   hits with the same score by source: the sources with the fewest hits in the run come
+   first. One archived document then comes before a sender's twelve mails. Scores step
+   down by at most 1e-6 per group so they still agree with the order. Hits whose order is
+   still arbitrary (same source, or sources with as many hits) keep equal scores, so
+   `tie_rank` stays honest. This works per page.
+
+**Tried and dropped:**
+
+| Change | Effect | Why dropped |
+|---|---|---|
+| Keywords in the embedding input (`title + keywords + chunk`) | live: no change; corpus: `bike purchase invoice` 1 → 6 | The words "Rechnung" and a company name pulled every invoice's vector toward the query. The keyword field alone gives the gain. |
+| `min_similarity` 0.62 → 0.80 | live: no change; corpus MRR 0.917 → 0.863 | Cuts the right meaning-only hits for 2 cross-language queries. |
+| `semantic_ratio` 0.3 / 0.7 (default stays 0.5) | live 0.889 / 0.258; corpus 0.855 / 0.715 | 0.5 is best on both sets. |
+
+The rank-fusion merge (recommended fix 1) is not built. With synonyms the known merge
+failures are gone, and the copy has no query left that it would fix. Fixes 6 to 8 (vector
+noise, shorter chunks, prefix search) stay open.
+
+**Regressions:** a recipe query on the live set goes from 2.3 to 3 (below the 2-rank limit).
+Two recipes tie with one mail, after a better-scored mail. Mail has fewer hits in that tie,
+so its mail now comes first. This is the cost of a rule that doesn't know which source
+the reader wants. No other query in either set got worse. Still failing, unchanged: the German compound
+for `windshield replacement` (live, miss), `e-vignette quittung` (live, 3) and
+`crete holiday` (corpus, miss). These need a better vector side (root cause 4).
+
+**Latency:** the same number of Meilisearch queries as before. The median eval query
+(embedding plus every page) took 98 ms after and 122 ms before, on the same local copy.
+
+**Reindexing:** none needed, and no `INDEX_SCHEMA` bump. Synonyms and the new
+`searchableAttributes` are index settings. Findling writes them at start, and then
+Meilisearch rebuilds its keyword structures in the background (a few minutes for about
+140k chunks; search keeps working). Paperless documents get `keywords` on the next daily
+full sync, because their content hash changes. For it to happen at once, run
+`findling sync <paperless source> --full`. Vectors don't change, so nothing is embedded
+again.
+
+Corpus run: `bench/eval-fixes-corpus.json`.

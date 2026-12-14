@@ -194,6 +194,10 @@ def corpus_page(
                 updated=datetime(2026, 1, 1, tzinfo=UTC),
                 tags=list(doc.tags),
                 extra=dict(doc.extra),
+                # What the Paperless connector puts in keywords.
+                keywords=[
+                    doc.extra[k] for k in ("correspondent", "document_type") if doc.extra.get(k)
+                ],
             ),
         )
     pipeline.flush()
@@ -223,6 +227,54 @@ def corpus_page(
 
     cases = [Labelled(c.query, frozenset(c.expected), c.note) for c in CASES]
     return page, cases, lambda: index._call("DELETE", f"/indexes/{name}")
+
+
+def index_page(name: str, *, limit: int, ratio: float | None) -> Page:
+    """An existing Meilisearch index (e.g. a copy of a real one), searched with this
+    checkout's code and settings, which are applied to it first. Every source is visible."""
+    from findling.config import SearchSettings
+    from findling.embed.builtin import BuiltinEmbedder
+    from findling.index.base import SearchQuery
+    from findling.index.meilisearch import MeilisearchIndex
+
+    index = MeilisearchIndex(
+        MeilisearchIndex.Config(
+            url=os.environ.get("FINDLING_TEST_MEILI_URL", "http://127.0.0.1:7700"),
+            api_key=os.environ.get("FINDLING_TEST_MEILI_KEY"),
+            index_name=name,
+            task_timeout=3600,
+        )
+    )
+    embedder = BuiltinEmbedder(BuiltinEmbedder.Config())
+    index.setup(embedder.dimensions)
+    counted = index._call(
+        "POST", f"/indexes/{name}/search", json={"q": "", "limit": 0, "facets": ["source"]}
+    )
+    sources = frozenset(counted["facetDistribution"]["source"])
+    settings = SearchSettings()
+    semantic = 0.5 if ratio is None else ratio
+    vectors: dict[str, list[float]] = {}
+
+    def page(text: str, offset: int) -> tuple[list[Scored], bool]:
+        vector = None
+        if semantic > 0:
+            if text not in vectors:
+                vectors[text] = list(embedder.embed_query(text))
+            vector = vectors[text]
+        query = SearchQuery(
+            text=text,
+            vector=vector,
+            limit=limit,
+            offset=offset,
+            semantic_ratio=semantic,
+            min_similarity=settings.min_similarity,
+            max_semantic=settings.max_semantic,
+            visible=sources,
+        )
+        result = index.search(query)
+        return [((h.source, h.item_id), h.score) for h in result.hits], result.has_more
+
+    return page
 
 
 # -- report --------------------------------------------------------------------------------
@@ -291,6 +343,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--corpus", action="store_true", help="the invented corpus in a throwaway index"
     )
+    parser.add_argument(
+        "--index",
+        help="search this existing index at FINDLING_TEST_MEILI_URL with this checkout's "
+        "code (a copy of a real index); applies the current settings to it first",
+    )
     parser.add_argument("--dataset", type=Path, default=Path("data/eval/live.json"))
     parser.add_argument("--url", default=os.environ.get("FINDLING_URL", "http://127.0.0.1:8080"))
     parser.add_argument("--token-file", type=Path, default=os.environ.get("FINDLING_TOKEN_FILE"))
@@ -309,6 +366,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     cleanup: Callable[[], None] | None = None
     if args.corpus:
         page, cases, cleanup = corpus_page(limit=args.limit, ratio=args.ratio)
+    elif args.index:
+        if not args.dataset.exists():
+            parser.error(f"{args.dataset} does not exist (see the format in --help)")
+        page = index_page(args.index, limit=args.limit, ratio=args.ratio)
+        cases = load_dataset(args.dataset)
     else:
         token = os.environ.get("FINDLING_TOKEN")
         if args.token_file:

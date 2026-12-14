@@ -46,6 +46,7 @@ def test_maps_ocr_text_tags_and_metadata() -> None:
         "document_type": "Rechnung",
         "created": "2026-01-02",
     }
+    assert doc.keywords == ["Muster Versicherung AG", "Rechnung"], "searchable, not only shown"
     assert doc.url == "http://paperless.example:8000/documents/2/details"
     assert doc.date == datetime(2026, 1, 2, tzinfo=UTC), "the document date, not 'modified'"
 

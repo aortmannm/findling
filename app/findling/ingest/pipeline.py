@@ -120,6 +120,7 @@ class Pipeline:
                     tags=tuple(item.tags),
                     extra=dict(item.extra),
                     date=item.effective_date,
+                    keywords=tuple(item.keywords),
                 )
                 for c, v in zip(chunks, vectors, strict=True)
             ],
@@ -244,6 +245,7 @@ def _content_hash(item: Item, inputs: Sequence[str]) -> str:
             item.date.isoformat() if item.date else None,
             list(item.tags),
             dict(item.extra),
+            *([list(item.keywords)] if item.keywords else []),  # older hashes stay valid
         ],
         sort_keys=True,
         default=str,
