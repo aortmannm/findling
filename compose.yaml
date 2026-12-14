@@ -45,7 +45,7 @@ services:
   # cloned folder belongs to you, so this one-shot step hands data/ to that user
   # (only the files that aren't already its) and exits.
   data-permissions:
-    image: busybox:1.37.0
+    image: busybox:1.38.0
     container_name: findling-data-permissions
     restart: "no"
     volumes:
@@ -53,13 +53,17 @@ services:
     command: ["find", "/data", "!", "-user", "10001", "-exec", "chown", "10001:10001", "{}", "+"]
 
   meilisearch:
-    image: getmeili/meilisearch:v1.58.0
+    image: getmeili/meilisearch:v1.60.0
     container_name: findling-meilisearch
     restart: unless-stopped
     environment:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
       MEILI_ENV: production
       MEILI_NO_ANALYTICS: "true"
+      # A newer Meilisearch image won't open an index written by an older one. This
+      # upgrades ./meili in place on the first start after an image bump and does
+      # nothing otherwise (docs/DEPLOY.md, "Upgrading").
+      MEILI_UPGRADE_DB: "true"
       # Indexing would otherwise take two thirds of the RAM and every core, and
       # compete with Findling's embedding on a small box (.env.example).
       MEILI_MAX_INDEXING_MEMORY: ${MEILI_MAX_INDEXING_MEMORY:-1GiB}
@@ -74,7 +78,7 @@ services:
 
   ollama:
     profiles: [ollama]
-    image: ollama/ollama:0.40.19
+    image: ollama/ollama:0.40.21
     container_name: findling-ollama
     restart: unless-stopped
     volumes:
@@ -90,6 +94,6 @@ services:
 
   tika:
     profiles: [tika]
-    image: apache/tika:3.3.3.1-full
+    image: apache/tika:4.3.0-1-full
     container_name: findling-tika
     restart: unless-stopped
