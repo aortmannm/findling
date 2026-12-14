@@ -294,13 +294,15 @@ const STATUS_LABEL = { synced: "Synced", pending: "Saving…", offline: "Offline
 <style>
   .top-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
   }
   .add-bar-form {
     display: flex;
     gap: var(--sp-2);
-    flex: 1;
+    flex: 1 1 16rem;
+    min-width: 0;
   }
   .add-input {
     flex: 1;
@@ -335,10 +337,11 @@ const STATUS_LABEL = { synced: "Synced", pending: "Saving…", offline: "Offline
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
     gap: var(--sp-4);
   }
   .card {
+    min-width: 0;
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--r);
@@ -350,6 +353,7 @@ const STATUS_LABEL = { synced: "Synced", pending: "Saving…", offline: "Offline
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: var(--sp-2);
     padding: var(--sp-3) var(--sp-4) 0;
   }
   .note-title {
@@ -403,6 +407,10 @@ const STATUS_LABEL = { synced: "Synced", pending: "Saving…", offline: "Offline
     accent-color: var(--accent);
     cursor: pointer;
     flex-shrink: 0;
+  }
+  .item-row > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .item-text {
     cursor: text;
@@ -502,6 +510,7 @@ const STATUS_LABEL = { synced: "Synced", pending: "Saving…", offline: "Offline
     padding: var(--sp-2) var(--sp-3);
     cursor: pointer;
     font-size: var(--t-sm);
+    overflow-wrap: anywhere;
   }
   .suggestion:hover,
   .suggestion.selected {

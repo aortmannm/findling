@@ -13,6 +13,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Notes fit on narrow screens** (patch). On a phone, the Notes page was wider
+  than the screen and scrolled sideways. The note title bar wraps, cards shrink
+  to the screen, and long words or links in items break onto the next line.
+
 - **The offline copy downloads once, not twice** (patch). On start, the first sync
   and the first reconnect each began a sync, and both fetched every page of the
   copy. A sync asked for while one runs now joins it. During a first sync, the
