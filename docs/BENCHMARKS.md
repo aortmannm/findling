@@ -12,7 +12,13 @@ uv run python -m bench.quality --model <fastembed model>
 uv run python -m bench.quality --ollama http://127.0.0.1:11434 --model bge-m3
 uv run python -m bench.latency --items 3000                       # needs Meilisearch
 uv run python -m bench.relevance                                 # needs Meilisearch
+uv run python -m bench.eval_search --corpus                      # needs Meilisearch
 ```
+
+`bench.eval_search` scores hybrid ranking end to end (MRR, Recall@1/3/5/10, each query's
+rank). It runs on a multi-source invented corpus (`bench/eval_corpus.py`) or against a running
+server with a private labelled dataset. Its baseline and the ranking problems it tracks are
+in [search-relevance-diagnosis.md](search-relevance-diagnosis.md).
 
 ## EN↔DE retrieval (vector search only)
 
