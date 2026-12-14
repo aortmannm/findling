@@ -31,6 +31,10 @@ All notable changes to this project are documented here. The format follows
   past the edge.
 - **Python dependency updates** (patch). fastapi 0.166.0, pydantic-settings
   2.16.4, pypdf 7.3.1, cryptography 51.0.1, types-pyyaml 6.0.12.20261206.
+- **Web dependency updates** (patch). @sveltejs/kit 3.5.2, svelte 5.61.0,
+  vite 8.4.3, @sveltejs/vite-plugin-svelte 7.3.3, svelte-check 4.8.0,
+  @biomejs/biome 2.6.11, @fontsource-variable/inter 5.3.2, @types/node 22.20.8.
+
 - **The offline copy downloads once, not twice** (patch). On start, the first sync
   and the first reconnect each began a sync, and both fetched every page of the
   copy. A sync asked for while one runs now joins it. During a first sync, the
