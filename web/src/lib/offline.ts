@@ -309,7 +309,8 @@ export async function search(
     const newest = [...byKey.values()]
       .filter(passes)
       .sort((a, b) => (Date.parse(itemDate(b) ?? "") || 0) - (Date.parse(itemDate(a) ?? "") || 0));
-    for (const item of newest.slice(0, limit)) scores.set(item.key, 0);
+    // Not ranked: like the server, every hit of a date listing scores 1.
+    for (const item of newest.slice(0, limit)) scores.set(item.key, 1);
   }
   // Every word must match (prefix, small typos). Without a query vector, fall back to
   // any word; with one, meaning covers that case better than partial matches.

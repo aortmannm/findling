@@ -15,12 +15,20 @@ All notable changes to this project are documented here. The format follows
   number from 0 to 1 that never rises down the list, also from one page to the next
   (later pages come from a keyword-only query and used to score higher). The new
   `explain=true` parameter adds each hit's `score_details` for debugging.
+- **Match score on each search result** (minor). Each hit shows how well it fits
+  the search, as a percentage with a small bar (e.g. "92%"), from the server's
+  `score` or the offline copy's own ranking. Hits from older servers without a
+  score show none; date listings without a query show none. Account → Appearance
+  turns it off for this browser.
 
 ### Fixed
 
 - **Notes fit on narrow screens** (patch). On a phone, the Notes page was wider
   than the screen and scrolled sideways. The note title bar wraps, cards shrink
   to the screen, and long words or links in items break onto the next line.
+- **Cards no longer grow wider than a narrow screen** (patch). A control that
+  can't shrink, such as the theme picker at 320 px, pushed the rest of its card
+  past the edge.
 - **Python dependency updates** (patch). fastapi 0.166.0, pydantic-settings
   2.16.4, pypdf 7.3.1, cryptography 51.0.1, types-pyyaml 6.0.12.20261206.
 - **Web dependency updates** (patch). @sveltejs/kit 3.5.2, svelte 5.61.0,
