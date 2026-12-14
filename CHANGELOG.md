@@ -29,6 +29,8 @@ All notable changes to this project are documented here. The format follows
 - **Cards no longer grow wider than a narrow screen** (patch). A control that
   can't shrink, such as the theme picker at 320 px, pushed the rest of its card
   past the edge.
+- **Python dependency updates** (patch). fastapi 0.166.0, pydantic-settings
+  2.16.4, pypdf 7.3.1, cryptography 51.0.1, types-pyyaml 6.0.12.20261206.
 - **The offline copy downloads once, not twice** (patch). On start, the first sync
   and the first reconnect each began a sync, and both fetched every page of the
   copy. A sync asked for while one runs now joins it. During a first sync, the
