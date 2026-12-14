@@ -21,8 +21,9 @@ when its tag is pushed.
 
 ## What counts as breaking
 
-Before 1.0.0, a breaking change bumps MINOR and everything else bumps PATCH. From
-1.0.0 on, a breaking change bumps MAJOR, a new feature MINOR, a fix PATCH.
+A new feature bumps MINOR and a fix bumps PATCH. A breaking change bumps MAJOR;
+before 1.0.0 (where SemVer allows breaking changes in any release) it bumps MINOR
+and is marked **BREAKING** in the changelog.
 
 Breaking means an existing installation, client or connector stops working or
 behaves differently without a change on its side:
