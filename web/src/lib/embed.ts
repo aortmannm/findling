@@ -30,6 +30,29 @@ export function request(): void {
   }
 }
 
+export interface FileProgress {
+  loaded: number;
+  total: number;
+}
+
+/** How much of the model is downloaded, 0 to 1, over all its files by bytes. */
+export function downloadShare(files: Map<string, FileProgress>): number {
+  let loaded = 0;
+  let total = 0;
+  for (const file of files.values()) {
+    loaded += file.loaded;
+    total += file.total;
+  }
+  return total > 0 ? Math.round((loaded / total) * 1000) / 1000 : 0;
+}
+
+let progressListener: ((share: number) => void) | undefined;
+
+/** Called with the download share (0 to 1) while the model downloads. */
+export function onProgress(listener: (share: number) => void): void {
+  progressListener = listener;
+}
+
 async function loadFromServer(): Promise<Extractor> {
   const { env, pipeline } = await import("@huggingface/transformers");
   env.allowLocalModels = false;
@@ -37,7 +60,15 @@ async function loadFromServer(): Promise<Extractor> {
   env.remotePathTemplate = "model/";
   const wasm = env.backends.onnx.wasm;
   if (wasm) wasm.wasmPaths = `${location.origin}/ort/`;
-  const run = await pipeline("feature-extraction", "findling-offline", { dtype: "fp32" });
+  const files = new Map<string, FileProgress>();
+  const run = await pipeline("feature-extraction", "findling-offline", {
+    dtype: "fp32",
+    progress_callback: (info) => {
+      if (info.status !== "progress") return;
+      files.set(info.file, { loaded: info.loaded, total: info.total });
+      progressListener?.(downloadShare(files));
+    },
+  });
   return run as unknown as Extractor;
 }
 

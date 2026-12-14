@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Progress bar for the offline language model** (minor). The 235 MB download
+  shows how far it is, in percent.
+
 ### Fixed
 
 - **The offline copy downloads once, not twice** (patch). On start, the first sync

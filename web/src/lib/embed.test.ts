@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { model } from "./embed.ts";
+import { downloadShare, model } from "./embed.ts";
 
 test("after a failed model load, trying again loads it again", async () => {
   let calls = 0;
@@ -13,4 +13,16 @@ test("after a failed model load, trying again loads it again", async () => {
   await assert.rejects(model(load), /network error/);
   assert.equal(await model(load), extractor);
   assert.equal(calls, 2);
+});
+
+test("download progress counts the bytes of every model file together", () => {
+  assert.equal(downloadShare(new Map()), 0);
+  const files = new Map([
+    ["config.json", { loaded: 1_000, total: 1_000 }],
+    ["onnx/model.onnx", { loaded: 50_000, total: 199_000 }],
+  ]);
+  assert.equal(downloadShare(files), 0.255);
+  // A file whose size isn't known yet doesn't count as done.
+  files.set("tokenizer.json", { loaded: 0, total: 0 });
+  assert.equal(downloadShare(files), 0.255);
 });

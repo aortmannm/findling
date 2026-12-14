@@ -26,6 +26,8 @@ class OfflineCopy {
   modelState = $state<ModelState>("off");
   /** Why the model failed to load, if it did. */
   modelError = $state<string | null>(null);
+  /** How much of the model is downloaded, 0 to 1, while it loads. */
+  modelProgress = $state(0);
   kept = $state<offline.Pin[]>([]);
   /** "<source>:<id>" of the item being downloaded, if any. */
   pinning = $state<string | null>(null);
@@ -119,6 +121,10 @@ class OfflineCopy {
   async loadModel(): Promise<void> {
     this.modelState = "loading";
     this.modelError = null;
+    this.modelProgress = 0;
+    embedder.onProgress((share) => {
+      this.modelProgress = share;
+    });
     try {
       await embedder.model();
       this.modelState = "ready";
