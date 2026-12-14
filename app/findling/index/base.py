@@ -3,7 +3,7 @@
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from findling.health import Health
 
@@ -107,6 +107,8 @@ class SearchHit:
     keyword_match: bool = True  # False: found only by meaning
     extra: Mapping[str, Scalar] = field(default_factory=dict)
     date: datetime | None = None
+    #: How the backend arrived at ``score``, in its own terms (for debugging).
+    score_details: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)

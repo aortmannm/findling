@@ -10,6 +10,11 @@ All notable changes to this project are documented here. The format follows
 
 - **Progress bar for the offline language model** (minor). The 235 MB download
   shows how far it is, in percent.
+- **Every search hit has a score from 0 to 1** (minor). `score` in
+  `/api/v1/search` was Meilisearch's raw score and could be null; it is now always a
+  number from 0 to 1 that never rises down the list, also from one page to the next
+  (later pages come from a keyword-only query and used to score higher). The new
+  `explain=true` parameter adds each hit's `score_details` for debugging.
 
 ### Fixed
 
