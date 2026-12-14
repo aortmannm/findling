@@ -19,9 +19,10 @@ def final_scores(
 
     ``ranked``: the list is in relevance order, so a score is capped at the one
     before it (a hit never shows more than one ranked above it). Pass False for a
-    list in another order (newest first); its scores are only clamped to 0..1.
+    list in another order (newest first): relevance doesn't order it, so every hit
+    scores 1 and the scores still agree with the order.
     ``ceiling``: the cap for the first hit, e.g. the last score of the page before.
-    A hit without a score gets the cap (ranked) or 0 (not ranked).
+    A ranked hit without a score gets the cap.
     """
     cap = _clamp(ceiling)
     out: list[SearchHit] = []
@@ -30,7 +31,7 @@ def final_scores(
             score = cap if hit.score is None else min(_clamp(hit.score), cap)
             cap = score
         else:
-            score = 0.0 if hit.score is None else _clamp(hit.score)
+            score = 1.0
         out.append(hit if hit.score == score else replace(hit, score=score))
     return out
 

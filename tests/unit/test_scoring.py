@@ -25,8 +25,8 @@ def test_a_later_page_stays_below_the_page_before() -> None:
     assert scores(later) == [0.4, 0.3]
 
 
-def test_unranked_lists_keep_their_scores_only_clamped() -> None:
-    assert scores(final_scores([hit(0.2), hit(None), hit(3.0)], ranked=False)) == [0.2, 0.0, 1.0]
+def test_unranked_lists_score_every_hit_the_same() -> None:
+    assert scores(final_scores([hit(0.2), hit(None), hit(3.0)], ranked=False)) == [1.0, 1.0, 1.0]
 
 
 def test_hits_with_fitting_scores_are_left_alone() -> None:
