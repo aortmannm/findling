@@ -300,3 +300,38 @@ test("offline add then online sync survives reload", async ({ page, context }) =
   await expect(page.locator(".card", { hasText: "Offline Test" }).locator(".item")).toHaveCount(2, { timeout: 5000 });
   await page.screenshot({ path: join(SCREENSHOT_DIR, "05-offline-sync.png") });
 });
+
+for (const width of [320, 375, 414, 768, 1280]) {
+  test(`no horizontal overflow at ${width}px with long content`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const long = "https://example.com/" + "a".repeat(120);
+    const now = Date.now() / 1000;
+    serverNotes = [
+      {
+        id: "long1",
+        title: "Supercalifragilisticexpialidocious-" + "x".repeat(80),
+        items: [
+          { text: long, checked: false },
+          { text: "Pneumonoultramicroscopicsilicovolcanoconiosis".repeat(3), checked: false },
+          { text: long, checked: true },
+        ],
+        pinned: false,
+        created_at: now,
+        updated_at: now,
+      },
+    ];
+    await setupPage(page);
+    await expect(page.locator(".card")).toHaveCount(1, { timeout: 3000 });
+    await page.locator(".checked-toggle").click();
+    const overflow = await page.evaluate(() => {
+      const docWidth = document.documentElement.clientWidth;
+      const wide = [...document.querySelectorAll("main *")]
+        .filter((el) => el.getBoundingClientRect().right > docWidth + 0.5)
+        .map((el) => `${el.tagName}.${el.className}`);
+      return { scroll: document.documentElement.scrollWidth, client: docWidth, wide };
+    });
+    await page.screenshot({ path: join(SCREENSHOT_DIR, `overflow-${width}.png`) });
+    expect(overflow.wide).toEqual([]);
+    expect(overflow.scroll).toBeLessThanOrEqual(overflow.client);
+  });
+}

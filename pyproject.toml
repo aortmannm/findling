@@ -79,6 +79,7 @@ ignore = ["S101"]  # assert is fine in tests and in typing narrowing
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106"]
 "bench/corpus.py" = ["E501"]  # one invented note per line reads better than wrapped
+"bench/eval_corpus.py" = ["E501"]  # the same, for one invented document per line
 
 [tool.mypy]
 strict = true

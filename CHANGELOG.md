@@ -10,6 +10,11 @@ All notable changes to this project are documented here. The format follows
 
 - **Progress bar for the offline language model** (minor). The 235 MB download
   shows how far it is, in percent.
+- **Every search hit has a score from 0 to 1** (minor). `score` in
+  `/api/v1/search` was Meilisearch's raw score and could be null; it is now always a
+  number from 0 to 1 that never rises down the list, also from one page to the next
+  (later pages come from a keyword-only query and used to score higher). The new
+  `explain=true` parameter adds each hit's `score_details` for debugging.
 - **Match score on each search result** (minor). Each hit shows how well it fits
   the search, as a percentage with a small bar (e.g. "92%"), from the server's
   `score` or the offline copy's own ranking. Hits from older servers without a
@@ -18,6 +23,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Notes fit on narrow screens** (patch). On a phone, the Notes page was wider
+  than the screen and scrolled sideways. The note title bar wraps, cards shrink
+  to the screen, and long words or links in items break onto the next line.
 - **Cards no longer grow wider than a narrow screen** (patch). A control that
   can't shrink, such as the theme picker at 320 px, pushed the rest of its card
   past the edge.

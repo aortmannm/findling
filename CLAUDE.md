@@ -78,6 +78,9 @@ The repo is public; a pushed secret stays in caches and forks after a force-push
 
 - **Every change goes through a PR** (main is protected; no direct push). Merge
   it yourself when CI is green and the owner asked for the change.
+- **Cards on the owner's task board are pre-approved**, dependency updates
+  included: merge on green CI, then deploy (steps in the local notes). If
+  production isn't reachable, block the card as "merged, waiting for deploy".
 - Fix your own mistakes (failing CI, broken build) right away.
 - **Ask the owner only for:** releases, visibility or license changes; anything
   inside the homelab (accounts, tokens, settings, LXCs, fence windows);
