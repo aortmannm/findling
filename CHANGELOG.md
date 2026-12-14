@@ -38,6 +38,9 @@ All notable changes to this project are documented here. The format follows
   existing `./meili` index in place on the first start; copy in the new
   `compose.yaml` before updating, or Meilisearch refuses the old index. Back up
   `./meili` first (see "Upgrading" in docs/DEPLOY.md).
+- **Meilisearch v1.60.1, Ollama 0.40.22** (patch). Bug-fix releases. Meilisearch fixes
+  a ranking-rule threshold that dropped relevant hits. A v1.60.0 index opens without
+  migration; `MEILI_UPGRADE_DB=true` covers it as before.
 
 ### Fixed
 
