@@ -21,6 +21,8 @@ All notable changes to this project are documented here. The format follows
 - **Notes fit on narrow screens** (patch). On a phone, the Notes page was wider
   than the screen and scrolled sideways. The note title bar wraps, cards shrink
   to the screen, and long words or links in items break onto the next line.
+- **Python dependency updates** (patch). fastapi 0.166.0, pydantic-settings
+  2.16.4, pypdf 7.3.1, cryptography 51.0.1, types-pyyaml 6.0.12.20261206.
 
 - **The offline copy downloads once, not twice** (patch). On start, the first sync
   and the first reconnect each began a sync, and both fetched every page of the
