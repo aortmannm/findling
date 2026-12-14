@@ -21,8 +21,15 @@ onDestroy(() => notesStore.stop());
 async function addNote(): Promise<void> {
   const title = newTitle.trim();
   if (!title) return;
-  await notesStore.create(title, []);
+  // Clear before awaiting: the card shows at once, so the user may already be
+  // typing the next title when the IndexedDB write settles.
   newTitle = "";
+  try {
+    await notesStore.create(title, []);
+  } catch (err) {
+    if (!newTitle) newTitle = title;
+    throw err;
+  }
 }
 
 function sortedNotes(): Note[] {
