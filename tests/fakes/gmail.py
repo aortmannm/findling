@@ -356,6 +356,8 @@ class FakeImap(FakeService):
         return "OK", [str(len(visible)).encode()]
 
     def response(self, code: str) -> Answer:
+        if code == "FETCH":  # imaplib hands each untagged answer out once
+            return code, self._responses.pop(code, [None])
         return code, self._responses.get(code, [None])
 
     def uid(self, command: str, *args: str) -> Answer:
@@ -369,8 +371,18 @@ class FakeImap(FakeService):
             found = [u for u in uids if lo <= u <= hi] or ([top] if last == "*" and top else [])
             return "OK", [" ".join(map(str, sorted(found))).encode()]
         if command == "FETCH":
-            return "OK", self._fetch(args[0], args[1], args[2] if len(args) > 2 else "")
+            # Like imaplib since Python 3.13.x: exactly a set and the items.
+            spec, items = args
+            return "OK", self._fetch(spec, items, "")
         raise AssertionError(f"unexpected UID {command}")
+
+    def xatom(self, name: str, *args: str) -> Answer:
+        """imaplib's raw command: only ``UID FETCH`` with a modifier is expected."""
+        assert (name, args[0]) == ("UID", "FETCH"), f"unexpected {name} {args}"
+        _, spec, items, modifier = args
+        self.commands.append(f"UID FETCH {spec} {items} {modifier}")
+        self._responses["FETCH"] = self._fetch(spec, items, modifier)
+        return "OK", [b"FETCH completed"]
 
     def logout(self) -> Answer:
         self.commands.append("LOGOUT")

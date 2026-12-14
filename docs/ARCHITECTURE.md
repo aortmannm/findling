@@ -208,7 +208,7 @@ The web app stays the product; the wrapper only does what a web page can't.
 
 | Layer | Choice | Why |
 |---|---|---|
-| Server, connectors | Python 3.12, FastAPI, Pydantic, uv | Connectors are the community's entry point, and Python is what most self-hosters write API scripts in; most service clients exist for it; best text-extraction and in-process embedding libraries. Speed is not a reason against it: the index and the model do the heavy work |
+| Server, connectors | Python 3.13, FastAPI, Pydantic, uv | Connectors are the community's entry point, and Python is what most self-hosters write API scripts in; most service clients exist for it; best text-extraction and in-process embedding libraries. Speed is not a reason against it: the index and the model do the heavy work |
 | Web app / PWA | SvelteKit (static build), TypeScript | Small, fast bundles matter for an offline app on a phone; no Node server at runtime |
 | Index | Meilisearch | Hybrid keyword + vector search with typo tolerance in one engine, simple to run |
 | Models | Built-in ONNX by default, Ollama optional | Trying Findling must not require a GPU or a model server |

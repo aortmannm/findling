@@ -67,6 +67,7 @@ class FakeImapServer(FakeService):
         self.condstore = condstore
         self.commands: list[str] = []
         self.selected: Folder | None = None
+        self._untagged: dict[str, list[Any]] = {}
         self.modseq = 100
         self.clock = T0
         self.folders = {
@@ -146,6 +147,8 @@ class FakeImapServer(FakeService):
         return "OK", [str(len(self.selected.messages)).encode()]
 
     def response(self, code: str) -> Answer:
+        if code in self._untagged:  # imaplib hands each untagged answer out once
+            return code, self._untagged.pop(code)
         box = self.selected
         assert box is not None
         values = {
@@ -170,8 +173,19 @@ class FakeImapServer(FakeService):
                 found = [top]  # "n:*" always matches the highest UID
             return "OK", [" ".join(map(str, found)).encode()]
         if command == "FETCH":
-            return "OK", self._fetch(box, args[0], args[1], args[2] if len(args) > 2 else "")
+            # Like imaplib since Python 3.13.x: exactly a set and the items.
+            spec, items = args
+            return "OK", self._fetch(box, spec, items, "")
         raise AssertionError(f"unexpected UID {command}")
+
+    def xatom(self, name: str, *args: str) -> Answer:
+        """imaplib's raw command: only ``UID FETCH`` with a modifier is expected."""
+        assert (name, args[0]) == ("UID", "FETCH"), f"unexpected {name} {args}"
+        _, spec, items, modifier = args
+        self.commands.append(f"UID FETCH {spec} {items} {modifier}")
+        assert self.selected is not None
+        self._untagged["FETCH"] = self._fetch(self.selected, spec, items, modifier)
+        return "OK", [b"FETCH completed"]
 
     def logout(self) -> Answer:
         self.commands.append("LOGOUT")

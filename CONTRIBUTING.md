@@ -7,7 +7,7 @@ service you run yourself; the SDK is built so that one takes an afternoon.
 
 ```sh
 git clone <your fork> && cd findling
-uv sync                                  # Python 3.12 and every dev tool
+uv sync                                  # Python 3.13 and every dev tool
 git config core.hooksPath .githooks      # checks before each commit and push
 (cd web && npm ci)                       # only if you touch the web app
 tools/check.sh                           # what CI runs

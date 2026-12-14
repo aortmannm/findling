@@ -149,7 +149,7 @@ asking. Results with their own app, such as Home Assistant, open in that app.
 ## Development
 
 ```sh
-uv sync                                   # Python 3.12, dependencies, dev tools
+uv sync                                   # Python 3.13, dependencies, dev tools
 git config core.hooksPath .githooks       # privacy guard and checks before each commit
 tools/check.sh                            # what CI runs: privacy guard, ruff, mypy, tests
 uv run findling connector new <name>       # start a connector (see docs/CONNECTORS.md)

@@ -38,6 +38,7 @@ class ImapLike(Protocol):
     def select(self, mailbox: str = ..., readonly: bool = ...) -> _Answer: ...
     def response(self, code: str) -> _Answer: ...
     def uid(self, command: str, *args: str) -> _Answer: ...
+    def xatom(self, name: str, *args: str) -> _Answer: ...
     def enable(self, capability: str) -> _Answer: ...
     def logout(self) -> _Answer: ...
 
@@ -130,11 +131,18 @@ class ReadOnlyImap:
         spec = uids if isinstance(uids, str) else _sequence_set(uids)
         if not spec:
             return []
-        args = [spec, items]
-        if changed_since is not None:
-            args.append(f"(CHANGEDSINCE {changed_since})")
-        typ, data = self._conn.uid("FETCH", *args)
-        self._ok((typ, data), "UID FETCH")
+        if changed_since is None:
+            typ, data = self._conn.uid("FETCH", spec, items)
+            self._ok((typ, data), "UID FETCH")
+        else:
+            # imaplib's uid("FETCH") takes exactly a set and the items since the
+            # Python 3.13.x/3.14 hardening, so the CONDSTORE modifier goes through
+            # xatom; the untagged FETCH answers are then collected with response().
+            typ, data = self._conn.xatom(
+                "UID", "FETCH", spec, items, f"(CHANGEDSINCE {changed_since})"
+            )
+            self._ok((typ, data), "UID FETCH")
+            _, data = self._conn.response("FETCH")
         return [msg for msg in _fetch_responses(data) if "UID" in msg]
 
     def logout(self) -> None:

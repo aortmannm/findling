@@ -68,7 +68,7 @@ The repo is public; a pushed secret stays in caches and forks after a force-push
 
 ## Conventions
 
-- Python 3.12, uv, FastAPI, ruff, mypy strict, pytest. Web: SvelteKit static
+- Python 3.13, uv, FastAPI, ruff, mypy strict, pytest. Web: SvelteKit static
   build, TypeScript strict, Biome.
 - A new connector = one module in `app/findling/connectors/`, a fake in
   `tests/fakes/`, a row in `docs/CONNECTORS.md`.

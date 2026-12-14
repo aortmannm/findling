@@ -44,6 +44,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Mail sources sync again on Python 3.13** (patch). Since the image moved to
+  Python 3.13, every incremental sync of a Gmail (IMAP) or IMAP source failed with
+  "too many values to unpack": newer imaplib accepts only a message set and the items
+  in `UID FETCH`, so the CONDSTORE `CHANGEDSINCE` modifier now goes through
+  `xatom`. Development and CI use Python 3.13 as well (`.python-version`), and a
+  test runs the IMAP layer against the real imaplib.
 - **Quick note titles are no longer lost** (patch). After "New note", the title field
   emptied only once the note was saved on the device, so a next title typed in that
   moment was wiped. The field now clears at once. The notes e2e tests run in CI.
