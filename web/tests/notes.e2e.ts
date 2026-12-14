@@ -191,6 +191,35 @@ test("create two notes and add 5 items to first via Enter — focus stays", asyn
   await page.screenshot({ path: join(SCREENSHOT_DIR, "01-two-notes-with-items.png") });
 });
 
+test("next title typed while the previous note saves is kept", async ({ page }) => {
+  // Hold every IndexedDB commit for a while, as a busy sync transaction does.
+  await page.addInitScript(() => {
+    const add = IDBTransaction.prototype.addEventListener;
+    IDBTransaction.prototype.addEventListener = function (
+      this: IDBTransaction,
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      if (type === "complete" && typeof listener === "function") {
+        const late = function (this: IDBTransaction, ev: Event) {
+          setTimeout(() => listener.call(this, ev), 1000);
+        };
+        return add.call(this, type, late, options);
+      }
+      return add.call(this, type, listener, options);
+    };
+  });
+  await setupPage(page);
+  const titleInput = page.locator('input[placeholder="New note title…"]');
+  await titleInput.fill("First");
+  await page.locator("form button[type='submit']").first().click();
+  await expect(page.locator(".card", { hasText: "First" })).toBeVisible({ timeout: 3000 });
+  await titleInput.fill("Second");
+  await page.waitForTimeout(1500);
+  await expect(titleInput).toHaveValue("Second");
+});
+
 test("reload preserves all items", async ({ page }) => {
   await setupPage(page);
   await createNote(page, "Groceries");

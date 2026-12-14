@@ -69,6 +69,9 @@ jobs:
       - run: npm test
       - run: npm run test:idb
       - run: npm run build
+      # Playwright e2e against the static build (web/tests/*.e2e.ts).
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
 
   android:
     # Unit tests, lint and a debug APK of the Android app (android/), kept as an artifact.

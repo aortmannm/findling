@@ -41,6 +41,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Quick note titles are no longer lost** (patch). After "New note", the title field
+  emptied only once the note was saved on the device, so a next title typed in that
+  moment was wiped. The field now clears at once. The notes e2e tests run in CI.
 - **Plain text from Tika 4** (patch). Tika 4 returns Markdown from `/tika`, so the
   index got `#` headings and escaped numbers; Findling now reads `/tika/text` and falls
   back to `/tika` on Tika 3.
