@@ -232,6 +232,7 @@ def test_paging_reaches_every_keyword_match_and_ends(index: MeilisearchIndex) ->
         index.replace_item("notes", f"k{n}", [chunk(f"k{n}", 0, f"Zelt {n}", "Zelt", [0, 0, 1])])
     index.wait_for_tasks()
     seen: list[str] = []
+    scores: list[float] = []
     offset, pages = 0, 0
     while True:
         found = index.search(
@@ -241,6 +242,7 @@ def test_paging_reaches_every_keyword_match_and_ends(index: MeilisearchIndex) ->
         )
         pages += 1
         seen += [h.item_id for h in found.hits]
+        scores += [h.score for h in found.hits if h.score is not None]
         offset += len(found.hits)
         if not found.has_more:
             break
@@ -250,7 +252,36 @@ def test_paging_reaches_every_keyword_match_and_ends(index: MeilisearchIndex) ->
     assert keyword == {f"k{n}" for n in range(25)}
     assert len(seen) == len(set(seen))
     assert found.totals == {"notes": len(seen)}
+    # Later pages come from a keyword-only query; their scores still never rise.
+    assert len(scores) == len(seen)
+    assert all(0 <= s <= 1 for s in scores)
+    assert scores == sorted(scores, reverse=True)
     assert not found.totals_are_lower_bounds
+
+
+def test_scores_never_rise_from_one_page_to_the_next(index: MeilisearchIndex) -> None:
+    # Mostly by meaning, the hybrid first page scores its keyword hit low (0.5); the
+    # next pages are keyword-only, where the same kind of hit scores 1.
+    index.replace_item("notes", "near", [chunk("near", 0, "Tent", "camping", [1, 0.6, 0])])
+    for n in range(4):
+        index.replace_item("notes", f"k{n}", [chunk(f"k{n}", 0, "Zelt", "Zelt", [0, 0, 1])])
+    index.wait_for_tasks()
+    scores: list[float] = []
+    for offset in (0, 2, 4):
+        found = index.search(
+            SearchQuery(
+                "Zelt",
+                vector=[1, 0, 0],
+                semantic_ratio=0.9,
+                limit=2,
+                offset=offset,
+                min_similarity=0.5,
+                visible=ALL,
+            )
+        )
+        scores += [h.score for h in found.hits if h.score is not None]
+    assert len(scores) == 5
+    assert scores == sorted(scores, reverse=True), scores
 
 
 def test_the_date_comes_back_and_can_be_filtered_and_sorted(index: MeilisearchIndex) -> None:

@@ -59,10 +59,13 @@ class MemoryIndex:
                 c.text,
                 c.url,
                 c.updated,
-                None,
+                # Raw, unbounded and unsorted on purpose: the API must still answer
+                # scores in 0..1 that never rise down the list.
+                (c.title + " " + c.text).lower().count(q) * 0.6 if q else None,
                 c.text,
                 extra=c.extra,
                 date=c.date,
+                score_details={"matches": (c.title + " " + c.text).lower().count(q)},
             )
             for chunks in self.items.values()
             for c in chunks[:1]

@@ -39,6 +39,7 @@ from findling.display import display_type, source_label
 from findling.embed.builtin import BuiltinEmbedder
 from findling.errors import FindlingError
 from findling.index.base import SearchHit, SearchQuery
+from findling.index.scoring import final_scores
 from findling.offline import model_file
 from findling.runtime import Runtime
 from findling.scheduler import RELOAD_KEY, Scheduler
@@ -168,7 +169,18 @@ class HitOut(BaseModel):
         description="When the thing happened (document date, mail date), else `updated`; "
         "None if unknown."
     )
-    score: float | None
+    score: float = Field(
+        ge=0,
+        le=1,
+        description="How well the hit matches, 0..1 (1 = best). Never higher than the "
+        "score of a hit ranked above it, on this page or an earlier one. When listing a "
+        "date range without a query (newest first), every hit scores the same.",
+    )
+    score_details: dict[str, Any] | None = Field(
+        None,
+        description="With `explain=true`: the index's breakdown of the score, in its own "
+        "terms (Meilisearch ranking rules). For debugging; the shape may change.",
+    )
     app: AppLinkOut | None = Field(
         None,
         description="The item in the service's own app, if it has one; `url` stays the "
@@ -314,7 +326,13 @@ class HookOut(BaseModel):
     failed: int
 
 
-def _hit(h: SearchHit, url: str | None, app: tuple[str, str | None] | None = None) -> HitOut:
+def _hit(
+    h: SearchHit,
+    url: str | None,
+    app: tuple[str, str | None] | None = None,
+    *,
+    explain: bool = False,
+) -> HitOut:
     shown = display_type(h.kind, h.title, h.extra)
     return HitOut(
         source=h.source,
@@ -328,7 +346,8 @@ def _hit(h: SearchHit, url: str | None, app: tuple[str, str | None] | None = Non
         url=url,
         updated=h.updated,
         date=h.date,
-        score=h.score,
+        score=h.score if h.score is not None else 0.0,
+        score_details=dict(h.score_details) if explain and h.score_details else None,
         app=AppLinkOut(url=app[0], android_package=app[1]) if app else None,
     )
 
@@ -548,6 +567,9 @@ def create_app(
         date_from: Annotated[str | None, Query(alias="from", description=FROM_DESCRIPTION)] = None,
         date_to: Annotated[str | None, Query(alias="to", description=TO_DESCRIPTION)] = None,
         undated: Annotated[bool, Query(description=UNDATED_DESCRIPTION)] = False,
+        explain: Annotated[
+            bool, Query(description="Add each hit's `score_details`, for debugging.")
+        ] = False,
     ) -> SearchOut:
         """Hybrid search as you type: one query embedding plus one index query, no LLM.
 
@@ -599,8 +621,10 @@ def create_app(
                     h,
                     runtime.item_link(h.source, h.item_id, h.url, h.extra),
                     runtime.app_link(h.source, h.url),
+                    explain=explain,
                 )
-                for h in found.hits
+                # Last step before the answer: any re-ranking must happen above.
+                for h in final_scores(found.hits, ranked=not browsing)
             ],
             filters=applied,
             offset=offset,

@@ -45,6 +45,8 @@ import {
   scrollFade,
 } from "#lib/ui/scrollFade.ts";
 import { sourceColor } from "#lib/ui/sourceColor.ts";
+import { matchPercent, scoresApply } from "#lib/score.ts";
+import { scorePreference } from "#lib/scorePreference.svelte.ts";
 
 const DEBOUNCE_MS = 120;
 /** Faster answers keep the old results (dimmed); slower ones show placeholders. */
@@ -126,6 +128,7 @@ const searchSources: Sources = {
 
 const shown = $derived(result ? view(result, loaded, tally, only) : null);
 const hits = $derived(shown?.hits ?? []);
+const showScores = $derived(scorePreference.show && scoresApply(result?.query));
 /** Matches of the current filter, as far as known. */
 const matching = $derived(only === null ? tally.total : (tally.bySource.get(only) ?? 0));
 /** Known sources first, then any that only appear in results (e.g. offline). */
@@ -527,6 +530,7 @@ const askable = $derived(app.canAsk && !usingOffline);
           {@const pin = offlineCopy.pinFor(hit)}
           {@const key = `${hit.source}:${hit.id}`}
           {@const date = formatDate(hit.date ?? hit.updated)}
+          {@const percent = showScores ? matchPercent(hit.score) : null}
           <li class="hit">
             <div class="head">
               {#if hasLink(hit)}
@@ -559,6 +563,12 @@ const askable = $derived(app.canAsk && !usingOffline);
                     >no link</span
                   >{/if}</span
               >
+              {#if percent !== null}
+                <span class="score" title="Match: how well this result fits your search, compared with the others">
+                  <span class="score-bar" aria-hidden="true"><span style:width="{percent}%"></span></span>
+                  <span class="num">{percent}%</span><span class="visually-hidden"> match</span>
+                </span>
+              {/if}
             </p>
             <!-- highlight() escapes everything except <mark> -->
             <p class="snippet">{@html highlight(hit.snippet)}</p>
@@ -818,6 +828,33 @@ const askable = $derived(app.canAsk && !usingOffline);
   }
   .meta-text {
     min-width: 0;
+  }
+  .score {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+    padding-left: var(--sp-2);
+    font-size: var(--t-xs);
+    font-weight: 600;
+    cursor: help;
+  }
+  .score .num {
+    min-width: 4ch;
+    text-align: right;
+  }
+  .score-bar {
+    width: 28px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .score-bar > span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
   }
   .dot {
     flex: none;

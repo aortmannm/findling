@@ -58,6 +58,9 @@ let {
   }
   .stack {
     display: grid;
+    /* minmax(0, 1fr): an implicit `auto` track grows to its widest child's
+       min-content and pushes the page past the viewport. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-5);
   }
 </style>

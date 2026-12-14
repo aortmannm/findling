@@ -99,6 +99,26 @@ def test_search_pages_through_every_match_with_totals(client: TestClient, runtim
     assert too_deep.status_code == 422
 
 
+def test_every_hit_has_a_score_in_range_that_never_rises(
+    client: TestClient, runtime: Runtime
+) -> None:
+    connector = runtime.connectors["notes"]
+    assert isinstance(connector, ListConnector)
+    # The test index scores 0.6 per occurrence, unsorted and above 1.
+    for n, title in enumerate(["Zelt", "Zelt Zelt Zelt", "Zelt Zelt", "Zelt"]):
+        connector.put(f"z{n}", title)
+    runtime.engine.pipeline.prepare()
+    runtime.engine.sync("notes", connector)
+    hits = client.get("/api/v1/search", params={"q": "zelt"}).json()["hits"]
+    scores = [h["score"] for h in hits]
+    assert len(scores) == 4
+    assert all(isinstance(s, float) and 0 <= s <= 1 for s in scores)
+    assert scores == sorted(scores, reverse=True)
+    assert all(h["score_details"] is None for h in hits), "only with explain=true"
+    explained = client.get("/api/v1/search", params={"q": "zelt", "explain": True}).json()
+    assert all(h["score_details"] is not None for h in explained["hits"])
+
+
 def test_search_does_not_wait_for_a_running_ingest_embedding(
     client: TestClient, runtime: Runtime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
