@@ -55,6 +55,9 @@ const model = $derived.by(() => {
     </p>
     <!-- Reserved height, so nothing jumps when the line changes or wraps. -->
     <p class="state" aria-live="polite">{model}</p>
+    {#if offlineCopy.modelState === "failed" && offlineCopy.modelError}
+      <p class="state">Reason: {offlineCopy.modelError}</p>
+    {/if}
     {#if offlineCopy.modelState === "off" || offlineCopy.modelState === "failed"}
       <div>
         <Button variant="secondary" size="sm" onclick={() => offlineCopy.requestModel()}>

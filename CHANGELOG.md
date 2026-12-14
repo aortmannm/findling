@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows
   and the first reconnect each began a sync, and both fetched every page of the
   copy. A sync asked for while one runs now joins it. During a first sync, the
   Offline page says the copy is being fetched instead of "connect a service first".
+- **"Try again" for the offline language model really tries again** (patch). A
+  failed download was remembered until the app restarted, so the button did
+  nothing. The Offline page now also shows why the download failed.
 
 ## [0.1.1] - 2026-12-11
 

@@ -30,19 +30,26 @@ export function request(): void {
   }
 }
 
-/** Load the model (downloads it the first time). */
-export function model(): Promise<Extractor> {
-  extractor ??= (async () => {
-    const { env, pipeline } = await import("@huggingface/transformers");
-    env.allowLocalModels = false;
-    env.remoteHost = `${location.origin}/api/v1/offline/`;
-    env.remotePathTemplate = "model/";
-    const wasm = env.backends.onnx.wasm;
-    if (wasm) wasm.wasmPaths = `${location.origin}/ort/`;
-    const run = await pipeline("feature-extraction", "findling-offline", { dtype: "fp32" });
-    return run as unknown as Extractor;
-  })();
-  return extractor;
+async function loadFromServer(): Promise<Extractor> {
+  const { env, pipeline } = await import("@huggingface/transformers");
+  env.allowLocalModels = false;
+  env.remoteHost = `${location.origin}/api/v1/offline/`;
+  env.remotePathTemplate = "model/";
+  const wasm = env.backends.onnx.wasm;
+  if (wasm) wasm.wasmPaths = `${location.origin}/ort/`;
+  const run = await pipeline("feature-extraction", "findling-offline", { dtype: "fp32" });
+  return run as unknown as Extractor;
+}
+
+/** Load the model (downloads it the first time). A failed load is forgotten, so the
+ * next call tries again. */
+export function model(load: () => Promise<Extractor> = loadFromServer): Promise<Extractor> {
+  const loading = extractor ?? load();
+  extractor = loading;
+  loading.catch(() => {
+    if (extractor === loading) extractor = undefined;
+  });
+  return loading;
 }
 
 export async function embed(text: string): Promise<Float32Array> {
