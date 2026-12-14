@@ -151,8 +151,21 @@ export function nextStep(
   return full ? "replace" : "apply";
 }
 
-/** Fetch what changed since the last sync. Returns the number of items now stored. */
-export async function sync(): Promise<number> {
+let syncing: Promise<number> | undefined;
+
+/**
+ * Fetch what changed since the last sync. Returns the number of items now stored.
+ * A call while a sync runs joins it: the start, a reconnect and the timer may all ask
+ * at once, and two runs would fetch every page twice.
+ */
+export function sync(): Promise<number> {
+  syncing ??= runSync().finally(() => {
+    syncing = undefined;
+  });
+  return syncing;
+}
+
+async function runSync(): Promise<number> {
   const d = await database();
   const current = (await d.get("meta", "copy")) === COPY_VERSION;
   let epoch = current ? ((await d.get("meta", "epoch")) as string | undefined) : undefined;

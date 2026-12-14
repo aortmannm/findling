@@ -21,6 +21,8 @@ export type ModelState = "off" | "loading" | "ready" | "failed";
 class OfflineCopy {
   stored = $state(0);
   synced = $state<string | undefined>(undefined);
+  /** A sync is running (on a new device, the first one fetches the whole copy). */
+  syncing = $state(false);
   modelState = $state<ModelState>("off");
   kept = $state<offline.Pin[]>([]);
   /** "<source>:<id>" of the item being downloaded, if any. */
@@ -88,11 +90,14 @@ class OfflineCopy {
   }
 
   async refresh(): Promise<void> {
+    this.syncing = true;
     try {
       this.stored = await offline.sync();
       this.synced = await offline.lastSynced();
     } catch {
       // offline or the copy is disabled: keep what is stored
+    } finally {
+      this.syncing = false;
     }
   }
 

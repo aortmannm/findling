@@ -67,6 +67,7 @@ jobs:
       - run: npm run lint
       - run: npm run check
       - run: npm test
+      - run: npm run test:idb
       - run: npm run build
 
   android:

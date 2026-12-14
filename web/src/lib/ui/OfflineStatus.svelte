@@ -12,6 +12,8 @@ const tone = $derived(
 );
 const line = $derived.by(() => {
   if (!offlineCopy.secure) return compact ? "Offline copy needs HTTPS" : "Offline use needs HTTPS.";
+  if (offlineCopy.stored === 0 && offlineCopy.syncing)
+    return compact ? "Fetching offline copy…" : "Fetching the offline copy. On a new device this takes a minute or two.";
   if (offlineCopy.stored === 0)
     return compact ? "No offline copy yet" : "Nothing to keep offline yet: connect a service first.";
   const items = `${offlineCopy.stored.toLocaleString()} items`;
