@@ -30,8 +30,20 @@ All notable changes to this project are documented here. The format follows
   score show none; date listings without a query show none. Account → Appearance
   turns it off for this browser.
 
+### Changed
+
+- **Image and service updates** (patch). The image builds on Python 3.13 and Node 26;
+  `compose.yaml` moves to Meilisearch v1.60, Apache Tika 4.3, Ollama 0.40.21 and
+  busybox 1.38. Meilisearch now starts with `MEILI_UPGRADE_DB=true`, which upgrades an
+  existing `./meili` index in place on the first start; copy in the new
+  `compose.yaml` before updating, or Meilisearch refuses the old index. Back up
+  `./meili` first (see "Upgrading" in docs/DEPLOY.md).
+
 ### Fixed
 
+- **Plain text from Tika 4** (patch). Tika 4 returns Markdown from `/tika`, so the
+  index got `#` headings and escaped numbers; Findling now reads `/tika/text` and falls
+  back to `/tika` on Tika 3.
 - **Notes fit on narrow screens** (patch). On a phone, the Notes page was wider
   than the screen and scrolled sideways. The note title bar wraps, cards shrink
   to the screen, and long words or links in items break onto the next line.

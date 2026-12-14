@@ -2,8 +2,10 @@ import io
 from typing import ClassVar
 
 import docx
+import httpx
 
 from findling.ingest.extract import Extractors, guess_mime
+from findling.ingest.extractors import TikaExtractor
 
 
 def minimal_pdf(text: str) -> bytes:
@@ -95,3 +97,29 @@ def test_falls_through_to_the_next_extractor_when_one_finds_no_text() -> None:
     """A scanned PDF has no text layer; the lower-priority OCR extractor gets it next."""
     chain = Extractors([_Ocr(), _Empty(), _Broken()])
     assert chain.extract(b"%PDF", filename="scan.pdf") == "text from OCR"
+
+
+def _fake_tika(version: int, calls: list[str]) -> httpx.Client:
+    """Tika 3 serves plain text at /tika; Tika 4 sends Markdown there, plain text at /tika/text."""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.url.path == "/tika/text":
+            if version == 3:  # 3.x answers /tika/text with JSON only
+                return httpx.Response(406)
+            return httpx.Response(200, text="Invoice\nTotal 1.234")
+        text = "# Invoice\n\nTotal 1\\.234" if version == 4 else "Invoice\nTotal 1.234"
+        return httpx.Response(200, text=text)
+
+    return httpx.Client(base_url="http://tika.example", transport=httpx.MockTransport(handle))
+
+
+def test_tika_plain_text_from_tika_3_and_4() -> None:
+    for version in (3, 4):
+        calls: list[str] = []
+        tika = TikaExtractor(TikaExtractor.Config(url="http://tika.example"))
+        tika._client = _fake_tika(version, calls)
+        assert tika.extract(b"%PDF", mime="application/pdf") == "Invoice\nTotal 1.234"
+        assert tika.extract(b"%PDF", mime="application/pdf") == "Invoice\nTotal 1.234"
+        # The working endpoint is remembered: Tika 3 costs one extra request, once.
+        assert calls == (["/tika/text", "/tika", "/tika"] if version == 3 else ["/tika/text"] * 2)

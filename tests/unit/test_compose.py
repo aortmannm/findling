@@ -62,6 +62,11 @@ def test_meilisearch_keeps_its_resource_limits(compose: dict[str, Any]) -> None:
     assert _with_defaults(env["MEILI_MAX_INDEXING_THREADS"]) == "2"
 
 
+def test_meilisearch_upgrades_its_index_after_an_image_bump(compose: dict[str, Any]) -> None:
+    # Without it, a newer image refuses the old index and the whole stack stays down.
+    assert compose["services"]["meilisearch"]["environment"]["MEILI_UPGRADE_DB"] == "true"
+
+
 def test_app_waits_for_data_permissions(compose: dict[str, Any]) -> None:
     depends = compose["services"]["findling"]["depends_on"]
     assert depends["data-permissions"]["condition"] == "service_completed_successfully"

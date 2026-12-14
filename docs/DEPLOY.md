@@ -127,6 +127,19 @@ changes one. Your `.env`, `config/` and `data/` stay as they are, and the
 Meilisearch limits (`MEILI_MAX_INDEXING_MEMORY`, `MEILI_MAX_INDEXING_THREADS`)
 keep their values.
 
+**Meilisearch version bumps.** A Meilisearch image only opens an index written by
+its own version. `compose.yaml` sets `MEILI_UPGRADE_DB=true`, so the first start
+of a newer image upgrades `./meili` in place (an `upgradeDatabase` task; search
+keeps working meanwhile) and later starts skip it. The upgrade is not atomic, so
+stop the stack and copy `./meili` first (`docker compose down && cp -a meili
+meili.bak`). If Meilisearch still won't start, the index can be rebuilt from the
+sources: stop the stack, move `./meili` away, start it again and run
+`docker compose exec findling findling sync --reindex`, which forgets what
+`data/` remembers as indexed and syncs every source in full (accounts and settings
+stay). A `compose.yaml` older
+than this setting fails with "Your database version … is incompatible" until you
+copy in the new file (or add `MEILI_UPGRADE_DB: "true"` yourself).
+
 **From a Recallo install that used `./data`, `./meili` and `./config`:** nothing
 to do for the data; the new `compose.yaml` mounts the same folders. Only the
 container and project names changed (`recallo` → `findling`), so stop the old
@@ -150,8 +163,8 @@ the names, for example `recallo_recallo-data` and `recallo_meili-data`:
 
 ```sh
 docker compose -p recallo down     # or -p findling; keeps the volumes
-docker run --rm -v recallo_recallo-data:/from -v "$PWD/data:/to" busybox:1.37.0 cp -a /from/. /to/
-docker run --rm -v recallo_meili-data:/from -v "$PWD/meili:/to" busybox:1.37.0 cp -a /from/. /to/
+docker run --rm -v recallo_recallo-data:/from -v "$PWD/data:/to" busybox:1.38.0 cp -a /from/. /to/
+docker run --rm -v recallo_meili-data:/from -v "$PWD/meili:/to" busybox:1.38.0 cp -a /from/. /to/
 docker compose up -d --build
 ```
 

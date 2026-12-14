@@ -60,6 +60,10 @@ services:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
       MEILI_ENV: production
       MEILI_NO_ANALYTICS: "true"
+      # A newer Meilisearch image won't open an index written by an older one. This
+      # upgrades ./meili in place on the first start after an image bump and does
+      # nothing otherwise (docs/DEPLOY.md, "Upgrading").
+      MEILI_UPGRADE_DB: "true"
       # Indexing would otherwise take two thirds of the RAM and every core, and
       # compete with Findling's embedding on a small box (.env.example).
       MEILI_MAX_INDEXING_MEMORY: ${MEILI_MAX_INDEXING_MEMORY:-1GiB}

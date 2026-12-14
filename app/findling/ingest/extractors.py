@@ -91,15 +91,26 @@ class TikaExtractor:
         url: str
         timeout: float = 120.0
 
+    # Tika 4 answers /tika with Markdown even for "Accept: text/plain"; its plain-text
+    # endpoint is /tika/text. Tika 3 rejects that with 406 (JSON only) and serves plain
+    # text at /tika. The first one that works is remembered.
+    _ENDPOINTS: ClassVar[tuple[str, ...]] = ("/tika/text", "/tika")
+
     def __init__(self, config: Config) -> None:
         self._client = httpx.Client(base_url=config.url, timeout=config.timeout)
+        self._endpoint: str | None = None
 
     def handles(self, mime: str) -> bool:
         return True
 
     def extract(self, data: bytes, *, mime: str) -> str:
-        response = self._client.put(
-            "/tika", content=data, headers={"Accept": "text/plain", "Content-Type": mime}
-        )
-        response.raise_for_status()
-        return response.text
+        headers = {"Accept": "text/plain", "Content-Type": mime}
+        candidates = (self._endpoint,) if self._endpoint else self._ENDPOINTS
+        for endpoint in candidates:
+            response = self._client.put(endpoint, content=data, headers=headers)
+            if response.status_code in (404, 405, 406) and endpoint != candidates[-1]:
+                continue
+            response.raise_for_status()
+            self._endpoint = endpoint
+            return response.text
+        raise AssertionError("unreachable")  # pragma: no cover
