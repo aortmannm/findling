@@ -24,6 +24,10 @@ class OfflineCopy {
   /** A sync is running (on a new device, the first one fetches the whole copy). */
   syncing = $state(false);
   modelState = $state<ModelState>("off");
+  /** Why the model failed to load, if it did. */
+  modelError = $state<string | null>(null);
+  /** How much of the model is downloaded, 0 to 1, while it loads. */
+  modelProgress = $state(0);
   kept = $state<offline.Pin[]>([]);
   /** "<source>:<id>" of the item being downloaded, if any. */
   pinning = $state<string | null>(null);
@@ -116,10 +120,17 @@ class OfflineCopy {
 
   async loadModel(): Promise<void> {
     this.modelState = "loading";
+    this.modelError = null;
+    this.modelProgress = 0;
+    embedder.onProgress((share) => {
+      this.modelProgress = share;
+    });
     try {
       await embedder.model();
       this.modelState = "ready";
-    } catch {
+    } catch (error) {
+      // Shown on the page: on a phone there is no console to read it from.
+      this.modelError = error instanceof Error ? error.message : String(error);
       this.modelState = "failed";
     }
   }

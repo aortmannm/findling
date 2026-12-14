@@ -2,6 +2,7 @@
 import { formatDateTime } from "../format.ts";
 import { offlineCopy } from "../offlineCopy.svelte.ts";
 import Button from "./Button.svelte";
+import ProgressBar from "./ProgressBar.svelte";
 import StatusDot from "./StatusDot.svelte";
 
 /** `compact` is the sidebar version: shorter texts, same state. */
@@ -55,6 +56,20 @@ const model = $derived.by(() => {
     </p>
     <!-- Reserved height, so nothing jumps when the line changes or wraps. -->
     <p class="state" aria-live="polite">{model}</p>
+    {#if offlineCopy.modelState === "loading"}
+      <!-- Until the first bytes arrive, the bar shimmers; then it shows the share. -->
+      <ProgressBar
+        value={offlineCopy.modelProgress}
+        max={offlineCopy.modelProgress > 0 ? 1 : null}
+        label="Language model download"
+      />
+      {#if offlineCopy.modelProgress > 0}
+        <p class="muted num percent">{Math.floor(offlineCopy.modelProgress * 100)} %</p>
+      {/if}
+    {/if}
+    {#if offlineCopy.modelState === "failed" && offlineCopy.modelError}
+      <p class="state">Reason: {offlineCopy.modelError}</p>
+    {/if}
     {#if offlineCopy.modelState === "off" || offlineCopy.modelState === "failed"}
       <div>
         <Button variant="secondary" size="sm" onclick={() => offlineCopy.requestModel()}>
@@ -85,6 +100,10 @@ const model = $derived.by(() => {
   .storage,
   .explain {
     margin: var(--sp-2) 0 0;
+    font-size: var(--t-sm);
+  }
+  .percent {
+    margin: 0;
     font-size: var(--t-sm);
   }
   .state {
