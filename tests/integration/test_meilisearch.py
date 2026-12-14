@@ -1,7 +1,7 @@
 """The Meilisearch backend against a real server: `-m meili`, with FINDLING_TEST_MEILI_URL set.
 
     docker run -d -p 127.0.0.1:7701:7700 -e MEILI_MASTER_KEY=test-master-key-0123456789 \\
-        getmeili/meilisearch:v1.60.0
+        getmeili/meilisearch:v1.60.1
     export FINDLING_TEST_MEILI_URL=http://127.0.0.1:7701
     export FINDLING_TEST_MEILI_KEY=test-master-key-0123456789
     uv run pytest -m meili
