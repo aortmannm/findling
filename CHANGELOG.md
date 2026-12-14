@@ -10,9 +10,17 @@ All notable changes to this project are documented here. The format follows
 
 - **Progress bar for the offline language model** (minor). The 235 MB download
   shows how far it is, in percent.
+- **Match score on each search result** (minor). Each hit shows how well it fits
+  the search, as a percentage with a small bar (e.g. "92%"), from the server's
+  `score` or the offline copy's own ranking. Hits from older servers without a
+  score show none; date listings without a query show none. Account → Appearance
+  turns it off for this browser.
 
 ### Fixed
 
+- **Cards no longer grow wider than a narrow screen** (patch). A control that
+  can't shrink, such as the theme picker at 320 px, pushed the rest of its card
+  past the edge.
 - **The offline copy downloads once, not twice** (patch). On start, the first sync
   and the first reconnect each began a sync, and both fetched every page of the
   copy. A sync asked for while one runs now joins it. During a first sync, the

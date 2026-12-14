@@ -14,6 +14,7 @@ import Page from "#lib/ui/Page.svelte";
 import Select from "#lib/ui/Select.svelte";
 import Switch from "#lib/ui/Switch.svelte";
 import ThemePicker from "#lib/ui/ThemePicker.svelte";
+import { scorePreference } from "#lib/scorePreference.svelte.ts";
 
 interface Session {
   id: string;
@@ -351,6 +352,14 @@ async function deleteUser(user: User): Promise<void> {
 
     <Card title="Appearance" description="Saved in this browser only.">
       <ThemePicker />
+      <div class="switch-row">
+        <span>Show a match score (e.g. 92%) on each search result</span>
+        <Switch
+          checked={scorePreference.show}
+          label="Show match scores"
+          onchange={(show) => scorePreference.set(show)}
+        />
+      </div>
     </Card>
 
     <Card title="Sign out" description="Signing out also removes the offline copy from this device.">

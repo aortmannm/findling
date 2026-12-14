@@ -58,6 +58,8 @@ let {
   }
   .body {
     display: grid;
+    /* One column no wider than the card, even when a child can't shrink. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-4);
     padding: var(--sp-4) var(--sp-5) var(--sp-5);
   }
