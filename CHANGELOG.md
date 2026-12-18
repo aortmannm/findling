@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Less memory for the built-in embedder** (patch). `batch_size` now defaults to 1
+  instead of 16: a batch is padded to its longest chunk, so on a CPU smaller batches
+  index faster and ONNX no longer keeps the memory of the largest batch (peak about
+  0.5 GB lower). The phone's offline model is unloaded once every item has its
+  vector and loads again when new items arrive (about 0.6 GB less while idle). Set
+  `[embedder] batch_size` to keep the old value.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

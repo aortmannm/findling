@@ -33,6 +33,16 @@ def test_an_english_query_finds_the_german_note(embedder: BuiltinEmbedder) -> No
     assert cosine(query, match) > cosine(query, other)
 
 
+def test_a_released_model_loads_again_on_the_next_use(embedder: BuiltinEmbedder) -> None:
+    before = embedder.embed_query("Stromrechnung")
+    model_dir = embedder.model_dir
+    embedder.release()
+    assert embedder._session is None
+    assert embedder.model_dir == model_dir  # serving the model's files needs no session
+    assert embedder._session is None
+    assert embedder.embed_query("Stromrechnung") == before
+
+
 def test_the_session_sleeps_instead_of_spinning_when_idle(embedder: BuiltinEmbedder) -> None:
     embedder.embed_query("load the model")
     options = embedder._model.model.model.get_session_options()

@@ -4,9 +4,11 @@ No GPU and no model server needed. The model is downloaded once into
 ``cache_dir`` on first use.
 """
 
+import ctypes
+import gc
 import threading
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -51,7 +53,9 @@ class BuiltinEmbedder:
             ge=1,
             description="CPU threads; default: about half the CPUs this process may use.",
         )
-        batch_size: int = Field(16, ge=1)
+        # One chunk at a time: a batch is padded to its longest chunk, so on a CPU larger
+        # batches were slower and ONNX kept their peak memory (docs/BENCHMARKS.md).
+        batch_size: int = Field(1, ge=1)
         query_prefix: str | None = None
         document_prefix: str | None = None
 
@@ -60,13 +64,32 @@ class BuiltinEmbedder:
         query, document = _default_prefixes(config.model)
         self._query_prefix = query if config.query_prefix is None else config.query_prefix
         self._doc_prefix = document if config.document_prefix is None else config.document_prefix
+        self._session: Any = None
+        self._model_dir: Path | None = None
+        self._load_lock = threading.Lock()
 
     @property
     def id(self) -> str:
         return f"builtin:{self.config.model}:{self._query_prefix}|{self._doc_prefix}"
 
-    @cached_property
+    @property
     def _model(self) -> Any:
+        """The loaded model; loads it (again, after ``release``) on first use."""
+        with self._load_lock:
+            if self._session is None:
+                self._session = self._load()
+                self._model_dir = Path(self._session.model._model_dir)
+            return self._session
+
+    def release(self) -> None:
+        """Free the model's memory (about 0.6 GB); the next use loads it again."""
+        with self._load_lock:
+            if self._session is None:
+                return
+            self._session = None
+        _return_memory_to_os()
+
+    def _load(self) -> Any:
         from fastembed import TextEmbedding
         from fastembed.common.model_description import ModelSource, PoolingType
 
@@ -91,7 +114,10 @@ class BuiltinEmbedder:
     @property
     def model_dir(self) -> Path:
         """Where the model's files are on disk (downloads the model if needed)."""
-        return Path(self._model.model._model_dir)
+        if self._model_dir is None:
+            _ = self._model  # loading sets the directory
+        assert self._model_dir is not None
+        return self._model_dir
 
     @cached_property
     def dimensions(self) -> int:
@@ -107,6 +133,13 @@ class BuiltinEmbedder:
 
 
 _session_options_lock = threading.Lock()
+
+
+def _return_memory_to_os() -> None:
+    """Hand freed memory back to the OS; glibc would otherwise keep most of a model."""
+    gc.collect()
+    with suppress(OSError, AttributeError):  # not glibc (macOS, musl): nothing to do
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
 
 
 @contextmanager
