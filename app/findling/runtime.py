@@ -1,7 +1,7 @@
 """Builds the running system from settings: index, embedder, extractors, connectors."""
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -220,6 +220,7 @@ def _offline(settings: Settings, state: StateStore, embedder: Embedder) -> Offli
     if not options.enabled:
         return None
     small: Embedder
+    on_idle: Callable[[], None] | None = None
     if isinstance(embedder, BuiltinEmbedder) and embedder.config.model == options.model:
         small = embedder
     else:
@@ -230,6 +231,12 @@ def _offline(settings: Settings, state: StateStore, embedder: Embedder) -> Offli
                 model=options.model, cache_dir=settings.data_dir / "models", threads=1
             )
         )
+        # Most of the time every item has its vector: don't keep the model loaded.
+        on_idle = small.release
     return OfflineStore(
-        state, small, max_text_chars=options.max_text_chars, max_age_days=options.max_age_days
+        state,
+        small,
+        max_text_chars=options.max_text_chars,
+        max_age_days=options.max_age_days,
+        on_idle=on_idle,
     )

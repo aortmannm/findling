@@ -58,6 +58,28 @@ chunks (8k tokens versus 512). `MiniLM-L12` is the candidate for the phone's
 offline model. The set is small; extend it with more invented cases before the
 next decision.
 
+## Memory of the built-in embedder
+
+The server process holds the main model and, with the offline copy on, the phone's
+small model. Each takes about 0.6 GB once loaded. Measured with both models, 2 ONNX
+threads, 12 rounds of 48 invented chunks (mixed lengths, up to about 1,000
+characters), the offline model embedding the same chunks at the same time:
+
+| Variant | Peak RSS | Indexing time |
+|---|---|---|
+| `batch_size` 16 (old default) | 1.82 GB | 122 s |
+| `batch_size` 4 | 1.42 GB | 109 s |
+| **`batch_size` 1** | **1.33 GB** | **75 s** |
+| ONNX memory arena off, batch 16 | 1.62 GB (1.26 GB after) | 174 s |
+| `MALLOC_ARENA_MAX=2`, batch 16 | 1.79 GB | 125 s |
+
+With chunks of equal length, batch 1 still took 95 s against 114 s for batch 16.
+**Decision:** `batch_size` defaults to 1. A batch is padded to its longest chunk, and
+ONNX keeps the memory of the largest batch it ever ran. Turning the arena off costs
+too much speed, and capping glibc arenas made no difference. The offline model is
+released when its queue is empty; `malloc_trim` then gives its 0.6 GB back to the OS
+(without it, glibc kept about 0.4 GB).
+
 ## Search latency
 
 `/api/v1/search` through the real FastAPI app, built-in default model, Meilisearch

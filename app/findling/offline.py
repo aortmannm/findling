@@ -85,8 +85,12 @@ class OfflineStore:
         max_text_chars: int = 20_000,
         max_age_days: int | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        on_idle: Callable[[], None] | None = None,
     ) -> None:
         self.state = state
+        #: Called once the queue is empty after work, e.g. to free the small model.
+        self._on_idle = on_idle
+        self._worked = False
         self.embedder = embedder
         self.max_text_chars = max_text_chars
         self.max_age = timedelta(days=max_age_days) if max_age_days else None
@@ -119,7 +123,11 @@ class OfflineStore:
         """Embed up to ``batch`` queued items in one go; returns how many were waiting."""
         waiting = self.state.offline_waiting(batch)
         if not waiting:
+            if self._worked and self._on_idle is not None:
+                self._on_idle()
+            self._worked = False
             return 0
+        self._worked = True
         texts = [_embedded_text(doc) for _, _, doc in waiting]
         vectors = self._vectors(texts)
         self.state.set_offline_vectors(

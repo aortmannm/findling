@@ -112,6 +112,21 @@ def test_vectors_are_computed_in_batches_after_indexing() -> None:
     assert len(offline.bundle(epoch=None, since=0, sources=["notes"], user="1").items) == 5
 
 
+def test_the_small_model_is_let_go_once_every_item_has_its_vector() -> None:
+    state = StateStore(":memory:")
+    idle: list[int] = []
+    offline = OfflineStore(state, CountingEmbedder("small"), on_idle=lambda: idle.append(1))
+    pipeline = Pipeline(MemoryIndex(), CountingEmbedder(), state, offline=offline)
+    pipeline.prepare()
+    for n in range(3):
+        pipeline.upsert("notes", item(str(n), f"Note {n}"))
+    offline.catch_up(batch=2)
+    assert idle == []  # more waiting: keep the model
+    offline.catch_up(batch=2)
+    offline.catch_up(batch=2)
+    assert idle == [1]
+
+
 def test_an_item_changed_while_waiting_gets_the_vector_of_its_new_text() -> None:
     pipeline, offline, _ = setup()
     pipeline.upsert("notes", item("1", "Draft"))
