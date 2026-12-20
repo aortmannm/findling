@@ -8,11 +8,19 @@ type Props = Omit<HTMLInputAttributes, "type"> & {
   children: Snippet;
 };
 let { checked = $bindable(), group = $bindable(), value, children, ...rest }: Props = $props();
+
+// `bind:group` links only the inputs of one component instance, so each
+// Checkbox would replace the selection with its own value. Add/remove by hand.
+function toggle(event: Event & { currentTarget: HTMLInputElement }): void {
+  const v = String(value);
+  const others = (group ?? []).filter((g: string) => g !== v);
+  group = event.currentTarget.checked ? [...others, v] : others;
+}
 </script>
 
 <label class="checkbox">
   {#if group !== undefined}
-    <input {...rest} type="checkbox" {value} bind:group />
+    <input {...rest} type="checkbox" {value} checked={group.includes(String(value))} onchange={toggle} />
   {:else}
     <input {...rest} type="checkbox" {value} bind:checked />
   {/if}
