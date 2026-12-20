@@ -15,6 +15,12 @@ All notable changes to this project are documented here. The format follows
   vector and loads again when new items arrive (about 0.6 GB less while idle). Set
   `[embedder] batch_size` to keep the old value.
 
+### Fixed
+
+- **Multi-select checkboxes keep every ticked value** (patch). Ticking a second
+  scope for a new API token (or a second user in a source's sharing panel)
+  replaced the first instead of adding to it.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added
