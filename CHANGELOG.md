@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-21
+
 ### Changed
 
 - **Less memory for the built-in embedder** (patch). `batch_size` now defaults to 1
@@ -579,7 +581,8 @@ All notable changes to this project are documented here. The format follows
   `connector new`, `connector list`.
 - `compose.yaml` with `ollama` and `tika` profiles, Dockerfile, CI.
 
-[Unreleased]: https://github.com/aortmannm/findling/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/aortmannm/findling/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/aortmannm/findling/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/aortmannm/findling/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/aortmannm/findling/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/aortmannm/findling/releases/tag/v0.1.0
