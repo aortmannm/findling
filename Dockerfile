@@ -2,7 +2,9 @@
 # Findling: API, web app, connectors and the built-in embedder in one image.
 
 # Base images pinned by digest; Dependabot proposes updates (.github/dependabot.yml).
-FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS web
+# The web build is static files, the same for every platform: build it natively
+# (Node under QEMU arm64 emulation dies with SIGILL).
+FROM --platform=$BUILDPLATFORM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund

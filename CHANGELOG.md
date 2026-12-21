@@ -6,7 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-21
+
+### Fixed
+
+- **The arm64 container image builds again** (patch). The web app is now built
+  natively on the build machine instead of under arm64 emulation, where Node
+  crashed with "illegal instruction". The output is the same static files.
+
 ## [0.2.1] - 2026-12-21
+
+Tagged but never published: its arm64 image failed to build. Use 0.2.2, which
+contains these changes.
 
 ### Changed
 
@@ -581,7 +592,8 @@ All notable changes to this project are documented here. The format follows
   `connector new`, `connector list`.
 - `compose.yaml` with `ollama` and `tika` profiles, Dockerfile, CI.
 
-[Unreleased]: https://github.com/aortmannm/findling/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/aortmannm/findling/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/aortmannm/findling/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/aortmannm/findling/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/aortmannm/findling/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/aortmannm/findling/compare/v0.1.0...v0.1.1
