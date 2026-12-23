@@ -1,4 +1,4 @@
-from findling.ingest.chunk import chunk_text, normalize, text_hash
+from seekloft.ingest.chunk import chunk_text, normalize, text_hash
 
 SENTENCE = "Der Luftdruck der Federgabel liegt bei achtzig psi."  # 51 chars
 

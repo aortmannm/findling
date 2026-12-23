@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-from findling.testing import FakeService, route
+from seekloft.testing import FakeService, route
 
 TOKEN = "ha-test-long-lived-token"
 WHEN = "2026-01-05T09:00:00+00:00"
@@ -71,7 +71,7 @@ class FakeHomeAssistant(FakeService):
         self.states[entity_id]["attributes"]["friendly_name"] = name
 
     def flip(self, entity_id: str) -> None:
-        """A state change: must not count as a change of what Findling indexes."""
+        """A state change: must not count as a change of what Seekloft indexes."""
         entity = self.states[entity_id]
         entity["state"] = "off" if entity["state"] == "on" else "on"
         entity["last_changed"] = entity["last_updated"] = "2026-01-05T10:00:00+00:00"

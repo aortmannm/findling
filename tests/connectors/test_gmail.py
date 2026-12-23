@@ -5,9 +5,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from findling.connectors.gmail import GmailConfig, GmailConnector
-from findling.sdk import Bookmark, Checkpoint, CursorExpiredError, Delete, Item
-from findling.testing import ConnectorConformance
+from seekloft.connectors.gmail import GmailConfig, GmailConnector
+from seekloft.sdk import Bookmark, Checkpoint, CursorExpiredError, Delete, Item
+from seekloft.testing import ConnectorConformance
 from tests.fakes.gmail import (
     ADDRESS,
     CLIENT_ID,

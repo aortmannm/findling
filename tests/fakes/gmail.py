@@ -17,7 +17,7 @@ from urllib.parse import parse_qs
 
 import httpx
 
-from findling.testing import FakeService, route
+from seekloft.testing import FakeService, route
 
 type Answer = tuple[str, list[Any]]
 

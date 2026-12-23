@@ -2,14 +2,14 @@
 
 A connector for a service only you run doesn't need a pull request or a package.
 Put it in your `connectors/` folder (next to `compose.yaml`; inside the container
-it is `/connectors`), and Findling loads it.
+it is `/connectors`), and Seekloft loads it.
 
 ## 1. Scaffold it (1 minute)
 
 ```sh
 mkdir -p connectors
-docker compose exec --user "$(id -u):$(id -g)" findling \
-    findling connector new bookshelf --local
+docker compose exec --user "$(id -u):$(id -g)" seekloft \
+    seekloft connector new bookshelf --local
 ```
 
 This writes three files you own:
@@ -20,8 +20,8 @@ This writes three files you own:
 | `connectors/tests/fake_bookshelf.py` | A fake of the service, for tests (invented data) |
 | `connectors/tests/test_bookshelf.py` | The conformance suite plus your own tests |
 
-Without Docker, run `findling connector new bookshelf --local` in the folder that
-holds `findling.toml`; `connectors_dir` (default `connectors`) says where it goes.
+Without Docker, run `seekloft connector new bookshelf --local` in the folder that
+holds `seekloft.toml`; `connectors_dir` (default `connectors`) says where it goes.
 
 ## 2. Point it at your service (5 minutes)
 
@@ -36,7 +36,7 @@ Change the fake the same way, so the tests describe your service.
 ## 3. Test it (1 minute)
 
 ```sh
-docker compose exec findling findling connector test bookshelf
+docker compose exec seekloft seekloft connector test bookshelf
 ```
 
 The conformance suite checks stable ids, working deep links, that nothing writes,
@@ -45,7 +45,7 @@ setup on your machine.
 
 ## 4. Switch it on (2 minutes)
 
-Add a source to `config/findling.toml`:
+Add a source to `config/seekloft.toml`:
 
 ```toml
 [connectors.books]
@@ -57,13 +57,13 @@ token = "${BOOKSHELF_TOKEN}"
 Then load it without restarting:
 
 ```sh
-docker compose exec findling findling connector reload
+docker compose exec seekloft seekloft connector reload
 ```
 
 or use **Reload connectors** on the Sources page. A connector that fails to load
-shows its file, line and error there and in `findling connector list`; Findling
+shows its file, line and error there and in `seekloft connector list`; Seekloft
 and the other sources keep running. (A new `[connectors.*]` section in
-`findling.toml` needs a restart: `docker compose restart findling`.)
+`seekloft.toml` needs a restart: `docker compose restart seekloft`.)
 
 ## Switching sources on and off
 
@@ -71,24 +71,24 @@ Every source, built-in or yours, has a switch on the Sources page (admins only w
 login is on), or:
 
 ```sh
-docker compose exec findling findling source disable books
-docker compose exec findling findling source enable books
+docker compose exec seekloft seekloft source disable books
+docker compose exec seekloft seekloft source enable books
 ```
 
 A switched-off source isn't synced; what it already indexed stays findable.
-`enabled = false` in `findling.toml` removes a source completely.
+`enabled = false` in `seekloft.toml` removes a source completely.
 
 ## What a local connector may do
 
-A local connector is Python code that Findling imports: **it runs with Findling's
-full rights** and can read everything Findling can, including the index and the
-tokens of other sources. Findling never accepts code through the web app; only
+A local connector is Python code that Seekloft imports: **it runs with Seekloft's
+full rights** and can read everything Seekloft can, including the index and the
+tokens of other sources. Seekloft never accepts code through the web app; only
 someone who can write to the server's `connectors/` folder can add one. Read a
 connector you didn't write before you put it there, as you would any script.
 Once you are done writing connectors, mount the folder read-only (`:ro`).
 
 ## Sharing it
 
-When it works, consider a pull request (it moves to `app/findling/connectors/`) or
-your own package with a `findling.connectors` entry point
+When it works, consider a pull request (it moves to `app/seekloft/connectors/`) or
+your own package with a `seekloft.connectors` entry point
 ([CONTRIBUTING.md](../CONTRIBUTING.md)).

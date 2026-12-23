@@ -45,12 +45,12 @@ const model = $derived.by(() => {
     <p class="storage muted">
       {offlineCopy.persistent
         ? "Kept on this device even when space runs low."
-        : "The browser may clear it when space runs low; installing Findling usually prevents that."}
+        : "The browser may clear it when space runs low; installing Seekloft usually prevents that."}
     </p>
   {/if}
   {#if !compact && offlineCopy.secure && offlineCopy.stored > 0}
     <p class="muted explain">
-      Online, Findling always searches by keyword and by meaning. Without a connection, this
+      Online, Seekloft always searches by keyword and by meaning. Without a connection, this
       device searches its copy; to search it by meaning as well, it needs a language model
       (about 235 MB, downloaded once). The installed app fetches it by itself on Wi-Fi.
     </p>

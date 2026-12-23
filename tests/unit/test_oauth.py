@@ -7,15 +7,15 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fastapi.testclient import TestClient
 
-from findling import setup
-from findling.connectors.registry import discover
-from findling.crypto import SecretBox
-from findling.oauth import OAuthFlows
-from findling.runtime import Runtime
-from findling.sources import SavedSources
+from seekloft import setup
+from seekloft.connectors.registry import discover
+from seekloft.crypto import SecretBox
+from seekloft.oauth import OAuthFlows
+from seekloft.runtime import Runtime
+from seekloft.sources import SavedSources
 from tests.fakes.gmail import CLIENT_ID, CLIENT_SECRET, REFRESH, FakeGmail
 
-CALLBACK = "https://findling.example/api/v1/oauth/callback"
+CALLBACK = "https://seekloft.example/api/v1/oauth/callback"
 
 
 @pytest.fixture
@@ -119,7 +119,7 @@ def test_a_user_signs_in_their_own_mailbox_which_stays_private(
     client: TestClient, anonymous: TestClient, runtime: Runtime, fake: FakeGmail
 ) -> None:
     client.post("/api/v1/admin/users", json={"username": "kim", "password": "kim's long password"})
-    with TestClient(client.app, headers={"X-Findling-CSRF": "1"}) as kim:
+    with TestClient(client.app, headers={"X-Seekloft-CSRF": "1"}) as kim:
         kim.post("/api/v1/auth/login", json={"username": "kim", "password": "kim's long password"})
         response = kim.post(
             "/api/v1/oauth/start",

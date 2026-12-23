@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from findling.auth.store import AuthStore
-from findling.errors import FindlingError
-from findling.migrations import Migration, migrate
-from findling.state import StateStore
+from seekloft.auth.store import AuthStore
+from seekloft.errors import SeekloftError
+from seekloft.migrations import Migration, migrate
+from seekloft.state import StateStore
 
 TWO: list[Migration] = [
     ["CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)"],
@@ -49,10 +49,10 @@ def test_a_failed_migration_leaves_the_database_as_it_was() -> None:
     assert db.execute("SELECT name FROM sqlite_master WHERE name = 'extra'").fetchone() is None
 
 
-def test_a_database_from_a_newer_findling_is_refused() -> None:
+def test_a_database_from_a_newer_seekloft_is_refused() -> None:
     db = sqlite3.connect(":memory:")
     db.execute("PRAGMA user_version = 9")
-    with pytest.raises(FindlingError, match="newer Findling"):
+    with pytest.raises(SeekloftError, match="newer Seekloft"):
         migrate(db, TWO, name="test")
 
 
@@ -62,7 +62,7 @@ def test_state_files_from_before_versioning_keep_their_data(tmp_path: Path) -> N
     store.set_cursor("notes", "2026-03-01")
     store.close()
     with sqlite3.connect(path) as db:
-        db.execute("PRAGMA user_version = 0")  # as written by a Findling without versions
+        db.execute("PRAGMA user_version = 0")  # as written by a Seekloft without versions
     store = StateStore(path)
     assert store.cursor("notes") == "2026-03-01"
     store.close()

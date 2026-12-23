@@ -1,4 +1,6 @@
-# Findling
+# Seekloft
+
+(Called Findling until 0.2.3, Recallo before that; old names remain only as fallbacks.)
 
 Open-source, local-only search across a person's self-hosted services: connectors
 read each service, text is embedded with a multilingual model (built in, or Ollama),
@@ -70,7 +72,7 @@ The repo is public; a pushed secret stays in caches and forks after a force-push
 
 - Python 3.13, uv, FastAPI, ruff, mypy strict, pytest. Web: SvelteKit static
   build, TypeScript strict, Biome.
-- A new connector = one module in `app/findling/connectors/`, a fake in
+- A new connector = one module in `app/seekloft/connectors/`, a fake in
   `tests/fakes/`, a row in `docs/CONNECTORS.md`.
 - Docs describe the current state, not a log. Fix them in the same PR.
 

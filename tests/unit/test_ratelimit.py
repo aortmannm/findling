@@ -1,9 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from findling.api.ratelimit import RateLimiter
-from findling.runtime import Runtime
-from findling.sdk import ConnectorConfig
+from seekloft.api.ratelimit import RateLimiter
+from seekloft.runtime import Runtime
+from seekloft.sdk import ConnectorConfig
 
 
 class Clock:
@@ -44,7 +44,7 @@ def test_search_over_the_limit_gets_429_with_retry_after(
 def test_webhooks_are_limited_per_address(client: TestClient, runtime: Runtime) -> None:
     runtime.settings.limits.webhook_per_minute = 1
     runtime.connectors["notes"].config = ConnectorConfig(webhook_secret="hook-secret")
-    headers = {"X-Findling-Secret": "wrong"}
+    headers = {"X-Seekloft-Secret": "wrong"}
     assert client.post("/api/v1/hooks/notes", json={}, headers=headers).status_code == 403
     assert client.post("/api/v1/hooks/notes", json={}, headers=headers).status_code == 429
 

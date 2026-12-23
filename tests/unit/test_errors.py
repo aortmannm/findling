@@ -3,8 +3,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from findling import setup
-from findling.api.errors import Code
+from seekloft import setup
+from seekloft.api.errors import Code
 
 
 def error(response: object) -> tuple[int, str]:

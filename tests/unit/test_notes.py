@@ -6,8 +6,8 @@ import time
 
 from fastapi.testclient import TestClient
 
-from findling.auth.store import AuthStore
-from findling.notes import CheckItem, NoteStore
+from seekloft.auth.store import AuthStore
+from seekloft.notes import CheckItem, NoteStore
 
 
 def _store() -> tuple[NoteStore, AuthStore]:

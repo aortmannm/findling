@@ -54,15 +54,15 @@ async function submit(event: SubmitEvent): Promise<void> {
 }
 </script>
 
-<svelte:head><title>Sign in · Findling</title></svelte:head>
+<svelte:head><title>Sign in · Seekloft</title></svelte:head>
 
 <div class="auth-card">
   <div class="brand"><Logo size={32} /></div>
   <h1>Sign in</h1>
   {#if needsHttps}
     <Notice tone="warn" title="Not encrypted">
-      Findling refuses to sign in over this connection. Open it through HTTPS, or, on a network you
-      trust, set <code>FINDLING_AUTH__ALLOW_INSECURE_HTTP=true</code>.
+      Seekloft refuses to sign in over this connection. Open it through HTTPS, or, on a network you
+      trust, set <code>SEEKLOFT_AUTH__ALLOW_INSECURE_HTTP=true</code>.
     </Notice>
   {/if}
   <form onsubmit={submit}>

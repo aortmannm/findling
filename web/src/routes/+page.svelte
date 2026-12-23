@@ -365,7 +365,7 @@ onMount(() => {
 const askable = $derived(app.canAsk && !usingOffline);
 </script>
 
-<svelte:head><title>Findling</title></svelte:head>
+<svelte:head><title>Seekloft</title></svelte:head>
 
 <div class="search-page" class:with-answer={app.canAsk}>
   <div class="top">

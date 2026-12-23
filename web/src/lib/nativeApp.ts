@@ -1,7 +1,7 @@
 /**
- * The Android app (android/) wraps Findling in a WebView. It sends outside links to
+ * The Android app (android/) wraps Seekloft in a WebView. It sends outside links to
  * the default browser by itself, and it injects a message channel named
- * `FindlingAndroid`, for Findling's own origin only, for what a WebView can't do on its
+ * `FindlingAndroid`, for Seekloft's own origin only, for what a WebView can't do on its
  * own: open a file from the offline copy (a `blob:` URL can't be handed to another app),
  * and match the status bar to the page's theme.
  */

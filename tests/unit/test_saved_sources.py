@@ -6,11 +6,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from findling.config import ConnectorSection
-from findling.connectors.registry import discover
-from findling.crypto import SecretBox
-from findling.runtime import Runtime
-from findling.sources import SavedSources
+from seekloft.config import ConnectorSection
+from seekloft.connectors.registry import discover
+from seekloft.crypto import SecretBox
+from seekloft.runtime import Runtime
+from seekloft.sources import SavedSources
 
 SECRET = "hook-secret-never-shown"
 
@@ -63,7 +63,7 @@ def test_a_failing_test_saves_nothing(
     assert runtime.saved.load() == {}
 
 
-def test_names_from_findling_toml_cannot_be_overwritten(
+def test_names_from_seekloft_toml_cannot_be_overwritten(
     client: TestClient, runtime: Runtime, notes_dir: Path
 ) -> None:
     runtime.settings.connectors = {"runbooks": ConnectorSection(type="markdown")}
@@ -84,7 +84,7 @@ def test_removing_a_saved_source_also_removes_its_items(
 
 def test_users_cant_save_sources_that_point_anywhere(client: TestClient, notes_dir: Path) -> None:
     client.post("/api/v1/admin/users", json={"username": "kim", "password": "kim's long password"})
-    with TestClient(client.app, headers={"X-Findling-CSRF": "1"}) as kim:
+    with TestClient(client.app, headers={"X-Seekloft-CSRF": "1"}) as kim:
         kim.post("/api/v1/auth/login", json={"username": "kim", "password": "kim's long password"})
         # markdown reads any path on the server: not for users (answered like a missing type)
         assert kim.post("/api/v1/sources", json=body(notes_dir)).status_code == 404

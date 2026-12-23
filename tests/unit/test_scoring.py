@@ -2,8 +2,8 @@
 
 from datetime import UTC, datetime
 
-from findling.index.base import SearchHit
-from findling.index.scoring import final_scores, lowest_score
+from seekloft.index.base import SearchHit
+from seekloft.index.scoring import final_scores, lowest_score
 
 
 def hit(score: float | None) -> SearchHit:
