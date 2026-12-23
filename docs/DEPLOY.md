@@ -47,9 +47,24 @@ Caddy gets and renews the certificate and sets `X-Forwarded-For` and
 `X-Forwarded-Proto`. Tell Findling to trust it, in `.env`:
 
 ```sh
-FINDLING_AUTH__TRUSTED_PROXIES=["127.0.0.1"]
+FINDLING_AUTH__TRUSTED_PROXIES=["<gateway address>"]   # see below
 FINDLING_AUTH__REQUIRE_2FA_FOR_ADMINS=true
 ```
+
+### Trusting a proxy on the same host
+
+Findling runs in a container, so requests from a proxy on the same host reach it from
+the Docker network's gateway, not from `127.0.0.1`. Once the stack is running, look
+the address up, put it in `.env` and run `docker compose up -d` again:
+
+```sh
+docker network inspect findling_default --format '{{(index .IPAM.Config 0).Gateway}}'
+```
+
+If sign-in is refused with "Passwords are only sent over HTTPS" although you use
+HTTPS, this address is wrong; it can change when the Docker network is recreated
+(`docker compose down`). Keep `PUBLISH_ADDRESS=127.0.0.1`, so only this machine can
+reach the port the proxy uses.
 
 If Caddy runs in Docker on the same compose network, use its container network
 instead (its subnet in CIDR form, e.g. `["192.0.2.0/24"]` with your own range) and publish Findling only on that network.
@@ -60,8 +75,9 @@ Traefik, nginx and others work the same way: terminate TLS, forward
 
 - **Tailscale:** `tailscale serve --bg https / http://127.0.0.1:8080` gives the
   instance a `https://<machine>.<tailnet>.ts.net` address with a trusted
-  certificate, reachable only from your tailnet. Add
-  `FINDLING_AUTH__TRUSTED_PROXIES=["127.0.0.1"]`.
+  certificate, reachable only from your tailnet. Add the Docker gateway to
+  `FINDLING_AUTH__TRUSTED_PROXIES`
+  ([Trusting a proxy on the same host](#trusting-a-proxy-on-the-same-host)).
 - **WireGuard or another VPN without HTTPS:** set `PUBLISH_ADDRESS` to the VPN
   interface's address and `FINDLING_AUTH__ALLOW_INSECURE_HTTP=true`, because the
   VPN already encrypts the traffic. The offline PWA needs HTTPS, though; browsers
@@ -97,7 +113,7 @@ arm64), by default `latest`, the newest release. To stay on one release, set it 
 `.env`:
 
 ```sh
-FINDLING_VERSION=0.2.2
+FINDLING_VERSION=0.2.3
 ```
 
 To build the image from your checkout instead (to run `main` or your own changes),

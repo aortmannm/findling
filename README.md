@@ -103,7 +103,12 @@ docker compose --profile tika up -d       # plus Apache Tika for more formats an
 Then open `http://127.0.0.1:8080`: the first visitor chooses how Findling is
 protected (password and two-factor codes, password only, or no login for a private
 network or VPN) and becomes its admin. From outside your private networks the
-wizard asks for a one-time setup code from the log (`docker compose logs findling`). To reach Findling from your phone, put it behind HTTPS
+wizard asks for a one-time setup code from the log (`docker compose logs findling`).
+
+**Passwords need HTTPS.** To set one over plain `http://127.0.0.1:8080`, first
+uncomment `FINDLING_AUTH__ALLOW_INSECURE_HTTP=true` in `.env` and run
+`docker compose up -d` again (inside Docker, Findling can't tell your own machine
+from others). To reach Findling from your phone, put it behind HTTPS
 (a reverse proxy with Let's Encrypt, or Tailscale): [docs/DEPLOY.md](docs/DEPLOY.md).
 Turn on two-factor codes on the account page if it faces the internet; see
 [SECURITY.md](SECURITY.md).
@@ -122,7 +127,8 @@ the Sources page: chosen people or everyone). Other accounts can add their own
 mailbox there, which nobody else finds unless they share it.
 
 No GPU and no model server needed: a small multilingual embedding model runs
-inside Findling (downloaded once, about 280 MB). The web app listens on
+inside Findling. It is downloaded once at the first start, together with a smaller
+one for the phone's offline copy (about 500 MB in total). The web app listens on
 `127.0.0.1:8080` by default; `/api/v1/status` shows the index and every source.
 
 `docker compose pull && docker compose up -d` updates Findling. To pin a release or
