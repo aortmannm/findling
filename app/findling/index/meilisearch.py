@@ -45,7 +45,7 @@ _JSON = {"Content-Type": "application/json"}
 
 def filter_expression(sources: Sequence[str], filters: SearchFilters) -> str:
     """The Meilisearch ``filter``: only ``sources`` (the ones the caller may see and
-    asked for), and ``filters``' time range.
+    asked for), and ``filters``' time range and items.
 
     ``date`` is stored as Unix seconds, or null for an item without a date.
     """
@@ -60,6 +60,9 @@ def filter_expression(sources: Sequence[str], filters: SearchFilters) -> str:
         if filters.include_undated:
             in_range = f"({in_range}) OR date IS NULL OR date NOT EXISTS"
         parts.append(f"({in_range})")
+    if filters.items is not None:
+        keys = sorted(item_key(source, item_id) for source, item_id in filters.items)
+        parts.append(f"item_key IN {json.dumps(keys)}")
     return " AND ".join(parts)
 
 
@@ -332,7 +335,8 @@ class MeilisearchIndex:
         page doesn't hold. Every page must use the same ``limit``.
         """
         allowed = query.allowed_sources()
-        if not allowed:
+        nothing_chosen = query.filters.items is not None and not query.filters.items
+        if not allowed or nothing_chosen:
             return SearchResults(hits=[], totals={})
         body = self._search_body(query)
         count = {
@@ -438,7 +442,8 @@ class MeilisearchIndex:
         hits: list[SearchHit] = []
         semantic = 0
         for h in raw:
-            keyword = bool(h.get("_matchesPosition"))
+            # Without a query nothing matches a word, but every hit was asked for.
+            keyword = not query.text.strip() or bool(h.get("_matchesPosition"))
             if not keyword:
                 vector = h.get("_rankingScoreDetails", {}).get("vectorSort", {})
                 similarity = vector.get("similarity", h.get("_rankingScore", 0.0))

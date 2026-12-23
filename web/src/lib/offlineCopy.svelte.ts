@@ -162,7 +162,11 @@ class OfflineCopy {
     return this.kept.find((p) => p.key === `${hit.source}:${hit.id}`);
   }
 
-  async search(text: string, filter?: offline.OfflineFilter): Promise<SearchResult> {
+  async search(
+    text: string,
+    filter?: offline.OfflineFilter,
+    limit?: number,
+  ): Promise<SearchResult> {
     const started = performance.now();
     // Meaning needs the model; if it stalls, the keyword search still answers.
     const vector =
@@ -172,7 +176,7 @@ class OfflineCopy {
             EMBED_TIMEOUT_MS,
           )
         : undefined;
-    const hits = await offline.search(text, vector, undefined, filter);
+    const hits = await offline.search(text, vector, limit, filter);
     return { query: text, took_ms: performance.now() - started, hits };
   }
 }

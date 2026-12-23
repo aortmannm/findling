@@ -1,6 +1,6 @@
 """The index interface. The core talks only to this; backends are plugins."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
@@ -53,6 +53,9 @@ class SearchFilters:
     #: Latest date, inclusive; None leaves the range open.
     date_to: datetime | None = None
     include_undated: bool = False
+    #: Only these items, as ``(source, item_id)`` (a workspace's); None: any item. An
+    #: empty set finds nothing.
+    items: Set[tuple[str, str]] | None = None
 
     def __post_init__(self) -> None:
         for bound in (self.date_from, self.date_to):

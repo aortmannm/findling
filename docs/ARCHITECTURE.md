@@ -46,6 +46,24 @@ answerer plugin (Ollama by default) and streams the answer, which cites them as
 `[n]`. It takes the same `sources`, `from`, `to` and `undated` as the search, and
 the web app sends the filters that are active. The web app turns each `[n]` into a link to the item.
 
+## Workspaces
+
+A workspace collects what belongs to one application: references to indexed items,
+the job ad, company notes and saved searches. It lives in `auth.sqlite`, as it can't
+be rebuilt from the sources, and is private to one user.
+
+- **Items are references** (`source`, `item_id`, a role). Limiting a search to a
+  workspace adds them to the index filter (`SearchFilters.items`, on top of
+  `visible`), so ranking, totals and paging work as for any filter, and nothing is
+  re-indexed. The title is stored only to name an item that left the index.
+- **Its own texts are not indexed.** A limited search looks through the job ad and the
+  notes for all query words and returns them beside the hits (`workspace_matches`).
+  Ask always gets the best-matching part of each.
+- **Saved searches** keep the search page's URL parameters, so "last 30 days" stays
+  relative.
+- **Offline**, the phone keeps the list with the offline copy and applies the same
+  filter to a local search. Changes need the server.
+
 ## Freshness
 
 | Mechanism | Used when | Delay |

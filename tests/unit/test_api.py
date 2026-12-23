@@ -381,6 +381,7 @@ def test_search_filters_by_date_range_and_lists_a_range_newest_first(
         "from": None,
         "to": "2025-12-31T23:59:59.999999Z",
         "undated": False,
+        "workspace": None,
     }
     inverted = {"q": "zelt", "from": "2026-02-01", "to": "2026-01-01"}
     refused = client.get("/api/v1/search", params=inverted)

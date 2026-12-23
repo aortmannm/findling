@@ -90,7 +90,9 @@ class MemoryIndex:
 
 
 def _passes(c: IndexChunk, filters: SearchFilters) -> bool:
-    """The time range (sources are checked through ``allowed_sources``)."""
+    """The items and time range (sources are checked through ``allowed_sources``)."""
+    if filters.items is not None and (c.source, c.item_id) not in filters.items:
+        return False
     if not filters.has_date_range:
         return True
     if c.date is None:
