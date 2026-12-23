@@ -1,7 +1,7 @@
 /**
  * The Android app (android/) wraps Seekloft in a WebView. It sends outside links to
  * the default browser by itself, and it injects a message channel named
- * `FindlingAndroid`, for Seekloft's own origin only, for what a WebView can't do on its
+ * `SeekloftAndroid`, for Seekloft's own origin only, for what a WebView can't do on its
  * own: open a file from the offline copy (a `blob:` URL can't be handed to another app),
  * and match the status bar to the page's theme.
  */
@@ -12,7 +12,7 @@ export interface Bridge {
 
 /** The Android app's channel, when running inside it. */
 export function nativeBridge(): Bridge | null {
-  const bridge = (globalThis as { FindlingAndroid?: Partial<Bridge> }).FindlingAndroid;
+  const bridge = (globalThis as { SeekloftAndroid?: Partial<Bridge> }).SeekloftAndroid;
   return typeof bridge?.postMessage === "function" ? (bridge as Bridge) : null;
 }
 

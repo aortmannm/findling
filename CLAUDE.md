@@ -1,7 +1,5 @@
 # Seekloft
 
-(Called Findling until 0.2.3, Recallo before that; old names remain only as fallbacks.)
-
 Open-source, local-only search across a person's self-hosted services: connectors
 read each service, text is embedded with a multilingual model (built in, or Ollama),
 and Meilisearch serves hybrid (keyword + vector) search as you type. Every hit

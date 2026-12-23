@@ -1,4 +1,4 @@
-package io.github.aortmannm.findling
+package io.github.aortmannm.seekloft
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

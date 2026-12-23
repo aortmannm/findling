@@ -6,8 +6,6 @@ import sys
 from datetime import UTC, datetime
 from typing import Literal
 
-from seekloft import legacy
-
 LogFormat = Literal["json", "text"]
 
 # Attributes every LogRecord has; anything else was passed via ``extra=`` and is logged as a field.
@@ -55,4 +53,3 @@ def configure_logging(level: str = "INFO", fmt: LogFormat = "json") -> None:
     root.setLevel(level.upper())
     # One line per HTTP request drowns everything else; failures are logged by callers.
     logging.getLogger("httpx").setLevel(max(root.level, logging.WARNING))
-    legacy.report()

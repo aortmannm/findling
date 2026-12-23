@@ -92,7 +92,7 @@ export async function signOut(everywhere = false): Promise<void> {
   await apiFetch(`/api/v1/auth/${everywhere ? "logout-everywhere" : "logout"}`, { method: "POST" });
   // The server also sends Clear-Site-Data; this covers browsers that ignore it.
   try {
-    indexedDB.deleteDatabase("recallo"); // the offline copy (lib/offline.ts)
+    indexedDB.deleteDatabase("seekloft"); // the offline copy (lib/offline.ts)
     for (const key of await caches.keys()) await caches.delete(key);
     for (const registration of await navigator.serviceWorker.getRegistrations()) {
       await registration.unregister();

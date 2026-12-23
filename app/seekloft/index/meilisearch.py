@@ -1,10 +1,8 @@
 """Meilisearch backend: hybrid keyword + vector search with vectors supplied by Seekloft."""
 
 import contextlib
-import functools
 import hashlib
 import json
-import logging
 import threading
 import time
 from collections import deque
@@ -24,8 +22,6 @@ from seekloft.index.ties import spread_ties
 
 EMBEDDER = "default"
 DEFAULT_INDEX = "seekloft"
-#: The defaults before the renames, newest first; kept so no re-index is needed.
-LEGACY_INDEXES = ("findling", "recallo")
 #: Meilisearch returns at most this many hits of one search (its ``maxTotalHits``).
 MAX_HITS = 1000
 #: Words a keyword search treats as the same, by default (German and English; the
@@ -33,8 +29,6 @@ MAX_HITS = 1000
 DEFAULT_SYNONYMS: tuple[tuple[str, ...], ...] = (
     ("rechnung", "invoice", "bill", "quittung", "receipt", "beleg", "kassenbon"),
 )
-
-log = logging.getLogger("seekloft.index.meilisearch")
 
 
 class MeilisearchError(SeekloftError):
@@ -87,11 +81,7 @@ class MeilisearchIndex:
 
         url: str = "http://localhost:7700"
         api_key: SecretStr | None = None
-        index_name: str | None = Field(
-            None,
-            description='The Meilisearch index to use. Default: "seekloft", or an existing '
-            '"findling" or "recallo" (an installation from before the rename).',
-        )
+        index_name: str = Field(DEFAULT_INDEX, description="The Meilisearch index to use.")
         timeout: float = 30.0
         task_timeout: float = 600.0
         batch_documents: int = Field(
@@ -134,22 +124,9 @@ class MeilisearchIndex:
         self._queued: deque[int] = deque()
         self._queued_lock = threading.Lock()
 
-    @functools.cached_property
+    @property
     def _uid(self) -> str:
-        if self.config.index_name:
-            return self.config.index_name
-        if self._exists(DEFAULT_INDEX):
-            return DEFAULT_INDEX
-        for old in LEGACY_INDEXES:
-            if self._exists(old):
-                log.warning(
-                    "Using the index %r from before the rename. To move to a new one, set "
-                    "[index] index_name = %r and run `seekloft sync --reindex`.",
-                    old,
-                    DEFAULT_INDEX,
-                )
-                return old
-        return DEFAULT_INDEX
+        return self.config.index_name
 
     def _exists(self, uid: str) -> bool:
         return self._http.get(f"/indexes/{uid}").status_code == 200

@@ -15,15 +15,6 @@
          the server allows this script by its hash (see api/auth.py). -->
     <script>
       try {
-        // Settings stored before a rename (Findling, Recallo) move to their new keys once.
-        ["findling.", "recallo."].forEach(function (prefix) {
-          Object.keys(localStorage).forEach(function (old) {
-            if (old.indexOf(prefix) !== 0) return;
-            var key = "seekloft." + old.slice(prefix.length);
-            if (localStorage.getItem(key) === null) localStorage.setItem(key, localStorage.getItem(old));
-            localStorage.removeItem(old);
-          });
-        });
         var theme = localStorage.getItem("seekloft.theme");
         if (theme === "light" || theme === "dark") {
           document.documentElement.dataset.theme = theme;

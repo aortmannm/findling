@@ -648,21 +648,14 @@ def create_app(
             ),
         ] = None,
         x_seekloft_secret: Annotated[str | None, Header()] = None,
-        x_findling_secret: Annotated[
-            str | None, Header(deprecated=True, description="The pre-rename X-Seekloft-Secret.")
-        ] = None,
-        x_recallo_secret: Annotated[
-            str | None, Header(deprecated=True, description="The pre-rename X-Seekloft-Secret.")
-        ] = None,
     ) -> HookOut:
         """Webhook for a source: the service reports a change, Seekloft indexes it right away."""
         runtime = runtime_of(request)
         enforce(limiter, "hook", request, runtime.settings.limits.webhook_per_minute)
         connector = runtime.connectors.get(source)
         expected = connector.config.webhook_secret if connector else None
-        header = x_seekloft_secret or x_findling_secret or x_recallo_secret
-        given = header or secret or ""
-        if secret and not header:
+        given = x_seekloft_secret or secret or ""
+        if secret and not x_seekloft_secret:
             log.warning(
                 "webhook secret sent in the URL (?secret=) is deprecated and will stop "
                 "working in a later minor release; send the X-Seekloft-Secret header",

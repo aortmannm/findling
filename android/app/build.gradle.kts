@@ -17,11 +17,11 @@ val (major, minor, patch) = seekloftVersion.split(".").map(String::toInt)
 val keystore: String? = System.getenv("SEEKLOFT_KEYSTORE")
 
 android {
-    namespace = "io.github.aortmannm.findling"
+    namespace = "io.github.aortmannm.seekloft"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "io.github.aortmannm.findling"
+        applicationId = "io.github.aortmannm.seekloft"
         minSdk = 29
         targetSdk = 35
         versionCode = major * 10_000 + minor * 100 + patch

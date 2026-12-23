@@ -180,11 +180,6 @@ cd android && gradle testDebugUnitTest assembleDebug   # Android app: JDK 17, An
 Connectors are the best way to help; see [CONTRIBUTING.md](CONTRIBUTING.md).
 Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
-## The name
-
-Seekloft was called Findling until version 0.2.3. Existing installations keep working:
-[Upgrading from Findling or Recallo](docs/DEPLOY.md#upgrading-from-findling-or-recallo).
-
 ## License
 
 MIT. See [LICENSE](LICENSE).

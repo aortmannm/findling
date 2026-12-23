@@ -31,7 +31,7 @@ services:
       SEEKLOFT_INDEX__URL: http://meilisearch:7700
       SEEKLOFT_INDEX__API_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
     volumes:
-      - ${SEEKLOFT_DATA_PATH:-${FINDLING_DATA_PATH:-./data}}:/data
+      - ${SEEKLOFT_DATA_PATH:-./data}:/data
       - ./config:/config:ro
       # Your own connectors (docs/LOCAL_CONNECTORS.md). Code here runs with Seekloft's
       # rights; add ":ro" once you are done writing connectors.
@@ -50,7 +50,7 @@ services:
     container_name: seekloft-data-permissions
     restart: "no"
     volumes:
-      - ${SEEKLOFT_DATA_PATH:-${FINDLING_DATA_PATH:-./data}}:/data
+      - ${SEEKLOFT_DATA_PATH:-./data}:/data
     command: ["find", "/data", "!", "-user", "10001", "-exec", "chown", "10001:10001", "{}", "+"]
 
   meilisearch:

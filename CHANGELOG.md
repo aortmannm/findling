@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
+### Removed
+
+- **The names from before the rename** (minor, **BREAKING** for installs from before
+  0.3.0). `FINDLING_*` and `RECALLO_*` variables, `findling.toml` and `recallo.toml`,
+  the old commands, imports, entry-point groups, webhook headers, session cookies and
+  CSRF headers no longer work, and an index called `findling` or `recallo` is no longer
+  picked up. **Migration:** rename them to their `seekloft` twins first; for the index,
+  set `[index] index_name` to the old name or run `seekloft sync --reindex`.
+
+### Changed
+
+- **The Android app has a new app id**, `io.github.aortmannm.seekloft` (minor,
+  **BREAKING**). Android treats it as a different app: install it, sign in, then
+  uninstall the old one.
+- **Browsers and phones store their data under new names** (minor). They download the
+  offline copy and the language model once more. Notes changed offline and not synced
+  yet are left behind, so open the old version online once before updating.
+
 ## [0.3.1] - 2026-12-23
 
 ### Changed
@@ -632,7 +652,8 @@ contains these changes.
   `connector new`, `connector list`.
 - `compose.yaml` with `ollama` and `tika` profiles, Dockerfile, CI.
 
-[Unreleased]: https://github.com/aortmannm/seekloft/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/aortmannm/seekloft/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/aortmannm/seekloft/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/aortmannm/seekloft/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/aortmannm/seekloft/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/aortmannm/seekloft/compare/v0.2.2...v0.2.3

@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Body, Request, Response
 from pydantic import BaseModel, Field
 
-from seekloft.api.auth import COOKIE, LEGACY_COOKIES, SECURE_COOKIE, Client, session_cookie
+from seekloft.api.auth import COOKIE, SECURE_COOKIE, Client, session_cookie
 from seekloft.api.errors import ApiError, Code
 from seekloft.auth import passwords, totp
 from seekloft.auth.service import DAY, Auth, Outcome, Principal
@@ -156,7 +156,7 @@ def _start_session(request: Request, response: Response, user: User) -> None:
 
 
 def _end_session(response: Response) -> None:
-    for name in (COOKIE, SECURE_COOKIE, *LEGACY_COOKIES):
+    for name in (COOKIE, SECURE_COOKIE):
         response.delete_cookie(name, path="/", secure=name.startswith("__Host-"), httponly=True)
     # Wipes this site's IndexedDB, caches and service worker: the phone copy goes too.
     response.headers["Clear-Site-Data"] = '"cache", "storage"'

@@ -348,13 +348,5 @@ def main(argv: Sequence[str] | None = None) -> int:
     return code
 
 
-def legacy_main() -> int:
-    """The ``findling`` and ``recallo`` commands from before the renames: same as
-    ``seekloft``, with a warning."""
-    old = Path(sys.argv[0]).name
-    print(f"{old}: this command is now called seekloft; the old name will go.", file=sys.stderr)
-    return main()
-
-
 if __name__ == "__main__":
     sys.exit(main())

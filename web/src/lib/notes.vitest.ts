@@ -33,7 +33,7 @@ function makeNote(id: string, items: Array<{ text: string; checked: boolean }> =
 
 beforeEach(() => {
   _resetDB();
-  indexedDB.deleteDatabase("findling-notes");
+  indexedDB.deleteDatabase("seekloft-notes");
   mockFetch = undefined;
 });
 afterEach(() => {
@@ -81,7 +81,7 @@ describe("IDB CRUD", () => {
       ],
     });
     const { openDB } = await import("idb");
-    const d = await openDB("findling-notes", 1);
+    const d = await openDB("seekloft-notes", 1);
     const pending = await d.getAll("pending");
     d.close();
     const updateKeys = pending.filter((p) => p.kind === "update");
@@ -126,7 +126,7 @@ describe("pushChanges", () => {
     await pushChanges();
 
     const { openDB } = await import("idb");
-    const d = await openDB("findling-notes", 1);
+    const d = await openDB("seekloft-notes", 1);
     const pending = await d.getAll("pending");
     d.close();
     expect(pending).toHaveLength(0);

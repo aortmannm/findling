@@ -62,7 +62,7 @@ async function loadFromServer(): Promise<Extractor> {
   if (wasm) wasm.wasmPaths = `${location.origin}/ort/`;
   const files = new Map<string, FileProgress>();
   // The name is part of the cached files' address: changing it downloads the model again.
-  const run = await pipeline("feature-extraction", "findling-offline", {
+  const run = await pipeline("feature-extraction", "seekloft-offline", {
     dtype: "fp32",
     progress_callback: (info) => {
       if (info.status !== "progress") return;

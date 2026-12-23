@@ -15,7 +15,6 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, ValidationError
 
 from seekloft.errors import ConfigError
-from seekloft.legacy import OLD_NAMES
 
 Group = Literal[
     "seekloft.connectors",
@@ -33,15 +32,7 @@ class Plugin(Protocol):
 
 
 def _entry_points(group: Group, name: str | None = None) -> list[EntryPoint]:
-    """The group's entry points, plus those of its twins from before a rename
-    (``findling.*``, ``recallo.*``).
-
-    Plugin packages written before the rename register under an old group name;
-    they keep loading for a deprecation period.
-    """
-    kind = group.removeprefix("seekloft.")
-    groups = (group, *(f"{old}.{kind}" for old in OLD_NAMES))
-    return [ep for g in groups for ep in entry_points(group=g) if name in (None, ep.name)]
+    return [ep for ep in entry_points(group=group) if name in (None, ep.name)]
 
 
 def available(group: Group) -> dict[str, Any]:

@@ -1,4 +1,4 @@
-package io.github.aortmannm.findling
+package io.github.aortmannm.seekloft
 
 import android.annotation.SuppressLint
 import android.app.AlertDialog
@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
     private var web: WebView? = null
     private var server: String? = null
-    private val prefs by lazy { getSharedPreferences("findling", MODE_PRIVATE) }
+    private val prefs by lazy { getSharedPreferences("seekloft", MODE_PRIVATE) }
     private val io = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -192,7 +192,7 @@ class MainActivity : ComponentActivity() {
             // window.open and target=_blank arrive in onCreateWindow, which sends them on.
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
-            userAgentString = "$userAgentString FindlingAndroid/${BuildConfig.VERSION_NAME}"
+            userAgentString = "$userAgentString SeekloftAndroid/${BuildConfig.VERSION_NAME}"
         }
         ServiceWorkerController.getInstance().serviceWorkerWebSettings.apply {
             allowFileAccess = false
@@ -414,8 +414,8 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val KEY_SERVER = "server"
-        const val ACTION_CHANGE_SERVER = "io.github.aortmannm.findling.CHANGE_SERVER"
-        const val BRIDGE = "FindlingAndroid"
+        const val ACTION_CHANGE_SERVER = "io.github.aortmannm.seekloft.CHANGE_SERVER"
+        const val BRIDGE = "SeekloftAndroid"
         const val OPEN_DIR = "open"
         const val STALE_MS = 60 * 60 * 1000L
 

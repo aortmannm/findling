@@ -159,7 +159,7 @@ The web app stays the product; the wrapper only does what a web page can't.
   `data:` and `blob:` navigations are refused. The routing is pure Kotlin
   (`Links.kt`) with JVM unit tests.
 - **Page ↔ app:** the page talks to the app through a `WebMessageListener` named
-  `FindlingAndroid`, injected for the server's origin only
+  `SeekloftAndroid`, injected for the server's origin only
   (`web/src/lib/nativeApp.ts`). It carries two messages: `theme` (status bar colours
   follow the page's light/dark choice) and `open-file` (a file from the offline copy,
   base64; the app writes it to its cache and opens it through a `FileProvider`).
@@ -167,7 +167,7 @@ The web app stays the product; the wrapper only does what a web page can't.
 - **Security:** no file or content access, mixed content never, TLS errors cancel
   the load, no backup of app data. Plain `http` is allowed for any host, with a
   warning when the address is set. System and user-installed CAs are trusted.
-- **Identification:** the user agent carries `FindlingAndroid/<version>`.
+- **Identification:** the user agent carries `SeekloftAndroid/<version>`.
 
 ## Privacy and security
 
