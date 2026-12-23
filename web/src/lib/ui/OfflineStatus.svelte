@@ -15,9 +15,19 @@ const line = $derived.by(() => {
   if (!offlineCopy.secure) return compact ? "Offline copy needs HTTPS" : "Offline use needs HTTPS.";
   if (offlineCopy.stored === 0 && offlineCopy.syncing)
     return compact ? "Fetching offline copy…" : "Fetching the offline copy. On a new device this takes a minute or two.";
+  if (offlineCopy.stored === 0 && offlineCopy.interrupted)
+    return compact ? "Offline copy: retrying…" : "The offline copy could not be fetched yet. Seekloft keeps trying.";
+  if (offlineCopy.stored === 0 && !offlineCopy.synced)
+    return compact ? "No offline copy yet" : "No offline copy on this device yet.";
   if (offlineCopy.stored === 0)
     return compact ? "No offline copy yet" : "Nothing to keep offline yet: connect a service first.";
   const items = `${offlineCopy.stored.toLocaleString()} items`;
+  if (offlineCopy.remaining > 0) {
+    const left = offlineCopy.remaining.toLocaleString();
+    return compact
+      ? `Offline copy · ${items}, ${left} to go`
+      : `Fetching the offline copy: ${items} stored, ${left} to go.`;
+  }
   const when = formatDateTime(offlineCopy.synced);
   if (compact) return `Offline copy · ${items}`;
   return `Offline copy on this device: ${items}${when ? `, updated ${when}` : ""}.`;
@@ -41,6 +51,13 @@ const model = $derived.by(() => {
     <StatusDot {tone} />
     <span class="num">{line}</span>
   </p>
+  {#if !compact && offlineCopy.secure && offlineCopy.syncing && (offlineCopy.stored === 0 || offlineCopy.remaining > 0)}
+    <ProgressBar
+      value={offlineCopy.stored}
+      max={offlineCopy.remaining > 0 ? offlineCopy.stored + offlineCopy.remaining : null}
+      label="Offline copy download"
+    />
+  {/if}
   {#if !compact && offlineCopy.secure && offlineCopy.persistent !== null}
     <p class="storage muted">
       {offlineCopy.persistent

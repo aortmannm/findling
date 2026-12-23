@@ -282,6 +282,20 @@ class StateStore:
             ).fetchall()
         return [(int(r[0]), str(r[1]), str(r[2]), r[3], r[4]) for r in rows]
 
+    def offline_count_since(self, seq: int, sources: Sequence[str]) -> int:
+        """How many published rows of ``sources`` come after ``seq``."""
+        if not sources:
+            return 0
+        marks = ",".join("?" * len(sources))
+        with self._lock:
+            row = self._db.execute(
+                "SELECT COUNT(*) FROM offline WHERE seq > ?"  # noqa: S608 - only placeholders
+                f" AND source IN ({marks})"
+                " AND (doc IS NULL OR vector IS NOT NULL)",
+                (seq, *sources),
+            ).fetchone()
+        return int(row[0])
+
     def offline_epoch(self) -> str:
         """Identifies the current offline copy; new after every reset."""
         epoch = self.meta("offline_epoch")

@@ -35,8 +35,12 @@ export interface FileProgress {
   total: number;
 }
 
-/** How much of the model is downloaded, 0 to 1, over all its files by bytes. */
+/**
+ * How much of the model is downloaded, 0 to 1, over all its files by bytes. 0 until the
+ * size of the model itself is known: the small files before it would show 100 %.
+ */
 export function downloadShare(files: Map<string, FileProgress>): number {
+  if (![...files.keys()].some((name) => name.endsWith(".onnx"))) return 0;
   let loaded = 0;
   let total = 0;
   for (const file of files.values()) {

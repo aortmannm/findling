@@ -125,7 +125,10 @@ server can't be reached.
   deletions after a sequence number, in pages. The epoch changes when the server
   rebuilds its index or the bundle's item shape changes (`offline.FORMAT`, sent
   as `format`); a phone that sees a new epoch starts over. The app syncs once
-  the page is idle after start, and every ten minutes. The in-memory search index
+  the page is idle after start, every ten minutes, and on return from the
+  background when a sync is due. A page that brings no data for 20 seconds is given
+  up and tried again from the last stored page; `remaining` in each answer drives the
+  progress shown on the Offline page. The in-memory search index
   over the copy is built only when it is needed (the first local search, or the
   device going offline), in small chunks, so a large copy never blocks start-up.
 - **Fast start:** the service worker serves hashed build files

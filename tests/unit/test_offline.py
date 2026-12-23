@@ -73,9 +73,11 @@ def test_pages_and_a_new_epoch_start_over() -> None:
     page = offline.bundle(epoch=None, since=0, limit=2, sources=["notes"], user="1")
     assert len(page.items) == 2
     assert page.more
+    assert page.remaining == 3
     rest = offline.bundle(epoch=page.epoch, since=page.seq, limit=10, sources=["notes"], user="1")
     assert len(rest.items) == 3
     assert not rest.more
+    assert rest.remaining == 0
 
     state.reset_index_state()  # e.g. a new embedder: the server rebuilds everything
     pipeline.upsert("notes", item("9", "After reset"))

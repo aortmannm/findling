@@ -41,6 +41,8 @@ interface Bundle {
   items: BundleItem[];
   deleted: { source: string; id: string }[];
   more: boolean;
+  /** Changes still to fetch after this page; missing from older servers. */
+  remaining?: number;
 }
 
 export interface Pin {
@@ -152,19 +154,74 @@ export function nextStep(
 
 let syncing: Promise<number> | undefined;
 
+/** Where a sync stands after a page: items stored, and changes still to fetch. */
+export interface SyncProgress {
+  stored: number;
+  remaining: number;
+}
+
+/** The server answered a sync with an error status. */
+export class SyncRefused extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`offline sync failed: ${status}`);
+    this.status = status;
+  }
+}
+
+/** A page that brings no data for this long is given up. */
+const STALL_MS = 20_000;
+
+/**
+ * Fetch one page. After a network change or a pause in the background, a phone's
+ * request can hang for good, and every later sync would join it; so it is aborted when
+ * no data arrives for `stallMs`. A slow page that keeps arriving is left alone.
+ */
+async function fetchPage(params: URLSearchParams, stallMs: number): Promise<Bundle> {
+  const controller = new AbortController();
+  const stalled = (): void => controller.abort(new Error("offline sync stalled"));
+  let timer = setTimeout(stalled, stallMs);
+  try {
+    const response = await apiFetch(`/api/v1/offline/bundle?${params}`, {
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new SyncRefused(response.status);
+    if (!response.body) return (await response.json()) as Bundle;
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      clearTimeout(timer);
+      timer = setTimeout(stalled, stallMs);
+      text += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode()) as Bundle;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Fetch what changed since the last sync. Returns the number of items now stored.
  * A call while a sync runs joins it: the start, a reconnect and the timer may all ask
- * at once, and two runs would fetch every page twice.
+ * at once, and two runs would fetch every page twice. `onPage` hears of every stored page.
  */
-export function sync(): Promise<number> {
-  syncing ??= runSync().finally(() => {
+export function sync(
+  onPage?: (progress: SyncProgress) => void,
+  stallMs = STALL_MS,
+): Promise<number> {
+  syncing ??= runSync(onPage, stallMs).finally(() => {
     syncing = undefined;
   });
   return syncing;
 }
 
-async function runSync(): Promise<number> {
+async function runSync(
+  onPage: ((progress: SyncProgress) => void) | undefined,
+  stallMs: number,
+): Promise<number> {
   const d = await database();
   const current = (await d.get("meta", "copy")) === COPY_VERSION;
   let epoch = current ? ((await d.get("meta", "epoch")) as string | undefined) : undefined;
@@ -172,9 +229,7 @@ async function runSync(): Promise<number> {
   for (;;) {
     const params = new URLSearchParams({ since: String(seq) });
     if (epoch) params.set("epoch", epoch);
-    const response = await apiFetch(`/api/v1/offline/bundle?${params}`);
-    if (!response.ok) throw new Error(`offline sync failed: ${response.status}`);
-    const bundle = (await response.json()) as Bundle;
+    const bundle = await fetchPage(params, stallMs);
     const step = nextStep(epoch, (await d.get("meta", "user")) as string | undefined, bundle);
     if (step === "refetch") {
       // Another account's copy: ask for this one's from the start before dropping it.
@@ -223,7 +278,9 @@ async function runSync(): Promise<number> {
     await tx.objectStore("meta").put(COPY_VERSION, "copy");
     await tx.objectStore("meta").put(new Date().toISOString(), "synced");
     await tx.done;
-    if (!bundle.more) return d.count("items");
+    const stored = await d.count("items");
+    onPage?.({ stored, remaining: bundle.remaining ?? 0 });
+    if (!bundle.more) return stored;
     await nextIdle(); // a long catch-up must not hold the page
   }
 }
