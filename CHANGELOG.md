@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-23
+
 ### Fixed
 
 - **A time range without a query lists every item in it** (patch). Each page showed
@@ -598,7 +600,8 @@ contains these changes.
   `connector new`, `connector list`.
 - `compose.yaml` with `ollama` and `tika` profiles, Dockerfile, CI.
 
-[Unreleased]: https://github.com/aortmannm/findling/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/aortmannm/findling/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/aortmannm/findling/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/aortmannm/findling/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/aortmannm/findling/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/aortmannm/findling/compare/v0.1.1...v0.2.0
