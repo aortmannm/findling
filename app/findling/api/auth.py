@@ -59,8 +59,6 @@ _SCOPES: list[tuple[str, Scope | None]] = [
     ("/api/v1/ask", "ask"),
     ("/api/v1/offline/", "offline"),
     ("/api/v1/items/", "offline"),
-    # Reading only: a token can't change workspaces (see api/workspaces.py).
-    ("/api/v1/workspaces", "search"),
     ("/api/v1/users", "search"),  # user names, to share a source with
     # Own sources (each route checks who manages which source); the rest is admin.
     ("/api/v1/connectors/reload", "admin"),

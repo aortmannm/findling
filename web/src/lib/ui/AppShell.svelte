@@ -23,7 +23,6 @@ interface NavItem {
 
 const items = $derived<NavItem[]>([
   { href: "/", label: "Search", short: "Search", icon: "search", kbd: "/" },
-  { href: "/workspaces/", label: "Workspaces", short: "Spaces", icon: "briefcase" },
   { href: "/notes/", label: "Notes", short: "Notes", icon: "note" },
   {
     href: "/offline/",

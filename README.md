@@ -106,9 +106,6 @@ As admin, open **Sources** (`/setup/`) to find services on your network, test a 
 server (`data/sources.json`, mode 600, encrypted), never shown again. Prefer files? The
 page also shows the section for `config/findling.toml`.
 
-**Workspaces** collect what belongs to one application: the job ad, the CV you sent,
-emails, company notes and saved searches. Search and Ask can be limited to one.
-
 Each source is private to whoever added it until they share it ("Sharing" on
 the Sources page: chosen people or everyone). Other accounts can add their own
 mailbox there, which nobody else finds unless they share it.

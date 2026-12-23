@@ -10,12 +10,11 @@ The REST API lives under `/api/v1`; its OpenAPI schema is at
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `q` | `""` | The query, up to 500 characters. Empty with a date range or workspace: the items in it, newest first. Empty without either: no hits |
+| `q` | `""` | The query, up to 500 characters. Empty with a date range: the items in that range, newest first. Empty without one: no hits |
 | `limit` | 20 | Hits per page, 1–100 |
 | `offset` | 0 | Where the page starts in the ranked list, 0–900 |
 | `source` | all | Repeat to search only these sources |
 | `from`, `to`, `undated` | – | Time range; see the OpenAPI schema |
-| `workspace` | – | A workspace's id: only its items. With an empty `q`, they are listed newest first. 404 if the caller has no such workspace |
 | `semantic_ratio` | 0.5 | 0 = keywords only, 1 = meaning only |
 | `explain` | false | Add each hit's `score_details`, for debugging |
 
@@ -29,7 +28,6 @@ The answer, besides `query`, `took_ms` and `hits`:
 | `total` | The sum of `totals` |
 | `total_is_lower_bound` | The totals are "at least": hits found only by meaning may follow further down |
 | `filters` | The filters that were applied |
-| `workspace_matches` | With `workspace`, on the first page: its own texts (`part`: `job_ad` or `notes`) that contain every word of `q`, each with a `snippet`. Not counted in `totals`; empty while a source or date filter is active |
 
 Each hit has a `score` from 0 to 1 (1 = best match). It never rises down the
 list, across pages too: a hit never scores higher than one ranked above it, so the
@@ -43,30 +41,6 @@ The order is stable while the index doesn't change, so paging with the same quer
 and filters returns each hit once. Stop when `has_more` is false or a page comes
 back empty. To page through one source, send the same `source` filter with every
 page; `totals` stays the same across pages.
-
-## Workspaces
-
-A workspace belongs to one user and holds references to indexed items, its own texts
-(`job_url`, `job_ad`, `notes`) and saved searches. For anyone else it doesn't exist
-(404). API tokens with the `search` scope can read workspaces; changing them needs a
-signed-in session (`token_not_allowed` otherwise). Every change except deleting the
-workspace answers the whole workspace.
-
-| Call | Does |
-|---|---|
-| `GET /api/v1/workspaces`, `GET …/{id}` | List them, newest first, or read one |
-| `POST /api/v1/workspaces` | Create one: `name`, optionally the texts |
-| `PUT …/{id}` | Change the fields that are sent |
-| `DELETE …/{id}` | Delete it. Its items stay in their services and in the index |
-| `PUT …/{id}/items` | Add a hit by `source` and `id`, with a `role` (`job_ad`, `cv`, `email`, `notes`, `other`), or change its role |
-| `DELETE …/{id}/items?source=&id=` | Take an item out |
-| `POST …/{id}/searches`, `DELETE …/{id}/searches/{search}` | Save a search (`name`, and `params`: the search page's URL parameters) or delete it |
-
-Limits: 200 workspaces per user, 500 items and 50 saved searches in each (`conflict`
-beyond that). Items of a source the user may no longer see are left out.
-
-`POST /api/v1/ask` takes `workspace` too. The answer may then also cite the job ad and
-the notes, with `source` `workspace` and a link relative to the server.
 
 ## Errors
 
@@ -102,7 +76,7 @@ The codes live in `findling.api.errors.Code`.
 | `no_accounts` | 404 | Account endpoints in no-login mode |
 | `totp_enrollment_required` | 403 | Admins must set up two-factor codes first |
 | `missing_permission` | 403 | The session or token lacks the scope |
-| `token_not_allowed` | 403 | API tokens can't manage accounts or change workspaces |
+| `token_not_allowed` | 403 | API tokens can't manage accounts |
 | `https_required` | 403 | Passwords are only accepted over HTTPS |
 | `setup_code_required` | 403 | Changing the access mode needs an admin's password or the setup code |
 | `wrong_credentials` | 401 | Wrong user name, password or two-factor code |

@@ -1,14 +1,7 @@
 <script lang="ts">
 import { onMount, untrack } from "svelte";
 import { goto } from "$app/navigation";
-import {
-  type DateFilter,
-  type Hit,
-  highlight,
-  type SearchResult,
-  search,
-  ServerError,
-} from "#lib/api.ts";
+import { type DateFilter, type Hit, highlight, type SearchResult, search } from "#lib/api.ts";
 import { app } from "#lib/app.svelte.ts";
 import { type Cited, ask, parts } from "#lib/ask.ts";
 import { connection } from "#lib/connection.svelte.ts";
@@ -27,11 +20,9 @@ import {
   view,
 } from "#lib/paging.ts";
 import { SERVER_TIMEOUT_MS, type Sources, searchAnywhere } from "#lib/searchFlow.ts";
-import AddToWorkspace from "#lib/AddToWorkspace.svelte";
 import BackToTop from "#lib/BackToTop.svelte";
 import ResultsFooter from "#lib/ResultsFooter.svelte";
 import TimeRangeFilter from "#lib/TimeRangeFilter.svelte";
-import WorkspaceBar from "#lib/WorkspaceBar.svelte";
 import {
   apiBounds,
   type Bounds,
@@ -56,8 +47,6 @@ import {
 import { sourceColor } from "#lib/ui/sourceColor.ts";
 import { matchPercent, scoresApply } from "#lib/score.ts";
 import { scorePreference } from "#lib/scorePreference.svelte.ts";
-import { workspaceStore } from "#lib/workspaceStore.svelte.ts";
-import { holds, keyOf } from "#lib/workspaces.ts";
 
 const DEBOUNCE_MS = 120;
 /** Faster answers keep the old results (dimmed); slower ones show placeholders. */
@@ -72,10 +61,6 @@ let only = $state<string | null>(null);
 let range = $state<TimeRange | null>(null);
 /** With a range: also show items that have no date. */
 let undated = $state(false);
-/** The workspace the search is limited to. */
-let workspace = $state<string | null>(null);
-/** "<source>:<id>" of the hit being added to a workspace, if any. */
-let adding = $state<string | null>(null);
 /** The time filter of the results shown, resolved when they were searched. */
 let searched: { bounds: Bounds | null; dates: DateFilter } = { bounds: null, dates: {} };
 let usingOffline = $state(false);
@@ -106,7 +91,7 @@ async function askQuestion(): Promise<void> {
         answer = { text, sources, busy: true };
       },
       asking.signal,
-      { sources: only === null ? [] : [only], dates, workspace },
+      { sources: only === null ? [] : [only], dates },
     );
   } catch (e) {
     if (!(e instanceof DOMException && e.name === "AbortError")) {
@@ -133,24 +118,14 @@ function currentFilter(): { bounds: Bounds | null; dates: DateFilter } {
 }
 
 const searchSources: Sources = {
-  server: (text, signal) => search(text, { signal, dates: searched.dates, workspace }),
-  local: async (text) =>
-    offlineCopy.search(text, { bounds: searched.bounds, undated, keys: await workspaceKeys() }),
+  server: (text, signal) => search(text, { signal, dates: searched.dates }),
+  local: (text) => offlineCopy.search(text, { bounds: searched.bounds, undated }),
   hasLocal: () => offlineCopy.stored > 0,
   online: () => navigator.onLine,
   reachable: () => connection.maybeReachable,
   timeoutMs: SERVER_TIMEOUT_MS,
 };
 
-/** For an offline search: the workspace's items. An unknown workspace has none, so the
- * search never widens to everything. */
-async function workspaceKeys(): Promise<Set<string> | undefined> {
-  if (workspace === null) return undefined;
-  await workspaceStore.start();
-  return new Set(workspaceStore.get(workspace)?.items.map(keyOf));
-}
-
-const ownMatches = $derived(only === null ? (result?.workspace_matches ?? []) : []);
 const shown = $derived(result ? view(result, loaded, tally, only) : null);
 const hits = $derived(shown?.hits ?? []);
 const showScores = $derived(scorePreference.show && scoresApply(result?.query));
@@ -188,7 +163,6 @@ async function loadMore(): Promise<void> {
       sources: source === null ? [] : [source],
       offset: list.next,
       dates: searched.dates,
-      workspace,
       signal: request.signal,
     });
     if (request.signal.aborted) {
@@ -250,7 +224,7 @@ function run(text: string): void {
   clearTimeout(timer);
   inflight?.abort();
   cancelMore();
-  if (!text.trim() && range === null && workspace === null) {
+  if (!text.trim() && range === null) {
     result = null;
     error = "";
     settle();
@@ -276,9 +250,7 @@ function run(text: string): void {
       error = "";
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return;
-      const gone = workspace !== null && e instanceof ServerError && e.status === 404;
-      if (gone) result = null;
-      error = gone ? "This workspace no longer exists." : "Search is not available right now.";
+      error = "Search is not available right now.";
     } finally {
       if (!signal.aborted) settle();
     }
@@ -292,23 +264,14 @@ function clear(): void {
   input?.focus();
 }
 
-// The search lives in the URL (q, source, range or from/to, undated, workspace), so the back
+// The search lives in the URL (q, source, range or from/to, undated), so the back
 // button and bookmarks work. Typing replaces the entry; a new filter adds one.
 let urlTimer: ReturnType<typeof setTimeout> | undefined;
 const URL_DEBOUNCE_MS = 400;
 
-/** What is searched for now, as the URL and a saved search hold it. */
-const current = $derived({
-  q: query.trim() ? query : "",
-  source: only,
-  range,
-  undated,
-  workspace,
-});
-
 function saveState(newEntry: boolean): void {
   clearTimeout(urlTimer);
-  const params = writeState(current);
+  const params = writeState({ q: query.trim() ? query : "", source: only, range, undated });
   const search = params.size > 0 ? `?${params}` : "";
   if (search === location.search) return;
   void goto(`${location.pathname}${search}`, { shallow: true, replace: !newEntry });
@@ -332,25 +295,17 @@ function chooseRange(next: TimeRange | null, showUndated: boolean): void {
   run(query);
 }
 
-function chooseWorkspace(id: string | null): void {
-  workspace = id;
-  saveState(true);
-  run(query);
-}
-
 /** Take the search from the URL: on opening the page, and on back and forward. */
 function restore(): void {
-  const from = readState(new URLSearchParams(location.search));
-  query = from.q;
-  only = from.source;
-  range = from.range;
-  undated = from.undated;
-  workspace = from.workspace;
+  const state = readState(new URLSearchParams(location.search));
+  query = state.q;
+  only = state.source;
+  range = state.range;
+  undated = state.undated;
   run(query);
 }
 
 onMount(() => {
-  void workspaceStore.start();
   if (location.search) restore();
   window.addEventListener("popstate", restore);
   return () => {
@@ -505,18 +460,14 @@ const askable = $derived(app.canAsk && !usingOffline);
       </div>
     </div>
 
-    {#if workspaceStore.list.length > 0 || workspace !== null}
-      <WorkspaceBar search={current} onchoose={chooseWorkspace} />
-    {/if}
-
     <p class="status num" aria-live="polite">
       {#if usingOffline}<Badge tone="warn">Results from your offline copy</Badge>{/if}
       {#if error}
         <span class="bad">{error}</span>
       {:else if loading}
         Searching…
-      {:else if result && hits.length === 0 && ownMatches.length === 0}
-        {#if result.query.trim()}Nothing found for “{result.query}”{:else if range === null}Nothing in this workspace yet{:else}Nothing in this time range{/if}
+      {:else if result && hits.length === 0}
+        {#if result.query.trim()}Nothing found for “{result.query}”{:else}Nothing in this time range{/if}
       {:else if result}
         {#if hits.length < matching}{hits.length}{" of "}{/if}{countLabel(
           Math.max(matching, hits.length),
@@ -574,20 +525,6 @@ const askable = $derived(app.canAsk && !usingOffline);
         {/each}
       </ul>
     {:else}
-      {#if ownMatches.length > 0}
-        <ul class="list" class:stale={loading}>
-          {#each ownMatches as match (match.part)}
-            <li class="hit">
-              <a class="title" href="/workspaces/?id={workspace}">
-                {match.part === "job_ad" ? "Job ad" : "Company notes"}
-              </a>
-              <p class="meta">In this workspace</p>
-              <!-- highlight() escapes everything except <mark> -->
-              <p class="snippet">{@html highlight(match.snippet)}</p>
-            </li>
-          {/each}
-        </ul>
-      {/if}
       <ul class="list" class:stale={loading}>
         {#each hits as hit (`${hit.source}:${hit.id}`)}
           {@const pin = offlineCopy.pinFor(hit)}
@@ -616,16 +553,6 @@ const askable = $derived(app.canAsk && !usingOffline);
                   <Icon name="download" size={14} /> Keep offline
                 </Button>
               {/if}
-              {#if !usingOffline && workspaceStore.list.length > 0}
-                <span class="to-workspace" class:held={workspaceStore.list.some((w) => holds(w, hit))}>
-                  <IconButton
-                    icon="briefcase"
-                    label="Add to workspace"
-                    aria-expanded={adding === key}
-                    onclick={() => (adding = adding === key ? null : key)}
-                  />
-                </span>
-              {/if}
             </div>
             <p class="meta">
               <span class="dot" style:background={sourceColor(hit.source, app.sources)}></span>
@@ -645,9 +572,6 @@ const askable = $derived(app.canAsk && !usingOffline);
             </p>
             <!-- highlight() escapes everything except <mark> -->
             <p class="snippet">{@html highlight(hit.snippet)}</p>
-            {#if adding === key}
-              <AddToWorkspace {hit} scope={workspace} onclose={() => (adding = null)} />
-            {/if}
           </li>
         {/each}
       </ul>
@@ -881,13 +805,6 @@ const askable = $derived(app.canAsk && !usingOffline);
   .head :global(.btn) {
     flex: none;
     margin: -4px -8px 0 0;
-  }
-  .to-workspace {
-    flex: none;
-    margin: -6px -8px 0 auto;
-  }
-  .to-workspace.held :global(.icon-btn) {
-    color: var(--accent);
   }
   .title {
     font-size: var(--t-base);
