@@ -6,8 +6,8 @@
         android:shortcutId="change_server"
         android:shortcutShortLabel="@string/change_server">
         <intent
-            android:action="io.github.aortmannm.findling.CHANGE_SERVER"
-            android:targetClass="io.github.aortmannm.findling.MainActivity"
-            android:targetPackage="io.github.aortmannm.findling" />
+            android:action="io.github.aortmannm.seekloft.CHANGE_SERVER"
+            android:targetClass="io.github.aortmannm.seekloft.MainActivity"
+            android:targetPackage="io.github.aortmannm.seekloft" />
     </shortcut>
 </shortcuts>

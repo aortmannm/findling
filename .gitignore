@@ -15,8 +15,6 @@ node_modules/
 dist/
 *.egg-info/
 seekloft.toml
-findling.toml
-recallo.toml
 
 # Local configuration (mounted into the container)
 config/*

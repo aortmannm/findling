@@ -113,7 +113,7 @@ arm64), by default `latest`, the newest release. To stay on one release, set it 
 `.env`:
 
 ```sh
-SEEKLOFT_VERSION=0.3.1
+SEEKLOFT_VERSION=0.4.0
 ```
 
 To build the image from your checkout instead (to run `main` or your own changes),
@@ -177,63 +177,3 @@ sources: stop the stack, move `./meili` away, start it again and run
 stay). A `compose.yaml` older
 than this setting fails with "Your database version … is incompatible" until you
 copy in the new file (or add `MEILI_UPGRADE_DB: "true"` yourself).
-
-**From a Findling or Recallo install that used `./data`, `./meili` and
-`./config`:** the data stays where it is; the new `compose.yaml` mounts the same
-folders. The image, container and project names changed to `seekloft`, so stop the
-old containers first, or both stacks would use the same folders and port:
-
-```sh
-docker compose down        # with the old compose.yaml still in place
-# copy in the new compose.yaml (or: git pull), then:
-docker compose up -d
-```
-
-If you already replaced the file, stop the old stack by its name instead:
-`docker compose -p findling down` (or `-p recallo`). This doesn't remove any data.
-A reverse proxy or script that uses the old container name or
-`ghcr.io/aortmannm/findling` needs the new one; new releases are published only as
-`ghcr.io/aortmannm/seekloft`.
-
-**From an install that used named Docker volumes** (a `compose.yaml` from before
-this layout, with `recallo-data`/`findling-data` and `meili-data` volumes, or
-`FINDLING_DATA_VOLUME`/`MEILI_DATA_VOLUME` in `.env`): copy the volumes into the
-folders once, then remove those variables from `.env`. `docker volume ls` shows
-the names, for example `recallo_recallo-data` and `recallo_meili-data`:
-
-```sh
-docker compose -p recallo down     # or -p findling; keeps the volumes
-docker run --rm -v recallo_recallo-data:/from -v "$PWD/data:/to" busybox:1.38.0 cp -a /from/. /to/
-docker run --rm -v recallo_meili-data:/from -v "$PWD/meili:/to" busybox:1.38.0 cp -a /from/. /to/
-docker compose up -d
-```
-
-Delete the old volumes (`docker volume rm …`) once search and sign-in work.
-
-## Upgrading from Findling or Recallo
-
-Seekloft was called Findling until 0.2.3, and Recallo before that. An instance set up
-under an old name keeps working after an update; most fallbacks below log a
-deprecation warning, and they go away in a later release.
-
-| Before | Now | Until you rename it |
-|---|---|---|
-| `FINDLING_*`, `RECALLO_*` environment variables | `SEEKLOFT_*` | the old variable is used if the new one is unset |
-| `findling.toml`, `recallo.toml` | `seekloft.toml` | the old file is read if there is no `seekloft.toml` |
-| Meilisearch index `findling` or `recallo` | `seekloft` | an existing old index is used, so no re-index is needed |
-| `findling`, `recallo` commands | `seekloft` | the old commands still run, with a warning |
-| `import findling…`, `import recallo…` in your connectors | `import seekloft…` | old imports give the same modules |
-| `findling.connectors`, `recallo.connectors` entry points | `seekloft.connectors` | old groups are still loaded |
-| `X-Findling-Secret`, `X-Recallo-Secret` webhook headers | `X-Seekloft-Secret` | all are accepted |
-| Session cookie and CSRF header | renamed | old ones are accepted, so nobody is signed out |
-
-The data folder (`data/`, `/data` in the container) and its files keep their
-names. Phones keep their offline copy, notes and language model. The Android app
-keeps its app id (`io.github.aortmannm.findling`), so the new APK installs over the
-old one. An authenticator app keeps showing the old name; its codes still work.
-
-One exception: the image sets `SEEKLOFT_HOST`, `SEEKLOFT_DATA_DIR`,
-`SEEKLOFT_WEB_DIR` and `SEEKLOFT_CONNECTORS_DIR`, which beat an old `FINDLING_` or
-`RECALLO_` override of the same setting. The log says so; rename such overrides.
-
-For the containers and data folders, see [Upgrading](#upgrading) above.

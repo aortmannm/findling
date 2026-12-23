@@ -182,11 +182,6 @@ link shown for an indexed item, so a changed setting applies without a re-index.
 Code that reads items or the API (`hits[].url`, `/api/v1/ask` sources, offline
 bundle items) must handle `null`: show the result without a link.
 
-**Migration note (rename):** the package was called `findling`, and `recallo` before
-that. Connectors that import `findling.sdk` or `recallo.sdk`, or register an old
-`….connectors` entry point, keep working for a deprecation period, with a warning on
-import; change them to `seekloft`.
-
 ## Built-in and planned connectors
 
 ✅ marks a built-in connector; the others are planned.

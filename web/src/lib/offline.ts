@@ -64,8 +64,7 @@ let index: MiniSearch<OfflineItem> | undefined;
 let byKey = new Map<string, OfflineItem>();
 
 function database(): Promise<IDBPDatabase<Schema>> {
-  // Named before the renames (Recallo); kept so phones keep their offline copy and files.
-  db ??= openDB<Schema>("recallo", 2, {
+  db ??= openDB<Schema>("seekloft", 2, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
         d.createObjectStore("items", { keyPath: "key" });

@@ -1,4 +1,4 @@
-package io.github.aortmannm.findling
+package io.github.aortmannm.seekloft
 
 import java.net.URI
 import java.net.URISyntaxException

@@ -6,10 +6,7 @@
  */
 
 export const SHELL_PREFIX = "seekloft-";
-/** Named before the rename (Findling); kept so phones needn't download the runtime again. */
-export const RUNTIME_CACHE = "findling-runtime";
-/** Caches from before the renames (Findling, Recallo); nothing else reads them any more. */
-const LEGACY_PREFIXES = ["findling-", "recallo-"];
+export const RUNTIME_CACHE = "seekloft-runtime";
 
 export function shellCache(version: string): string {
   return `${SHELL_PREFIX}${version}`;
@@ -17,12 +14,7 @@ export function shellCache(version: string): string {
 
 /** The caches to delete once the shell cache `current` is in place. */
 export function staleCaches(keys: readonly string[], current: string): string[] {
-  return keys.filter(
-    (k) =>
-      k !== current &&
-      k !== RUNTIME_CACHE &&
-      [SHELL_PREFIX, ...LEGACY_PREFIXES].some((prefix) => k.startsWith(prefix)),
-  );
+  return keys.filter((k) => k !== current && k !== RUNTIME_CACHE && k.startsWith(SHELL_PREFIX));
 }
 
 /**

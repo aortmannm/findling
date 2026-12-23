@@ -23,20 +23,15 @@ from fastapi.responses import JSONResponse
 from seekloft.api.errors import Code, error_response
 from seekloft.auth.service import Auth, Principal
 from seekloft.auth.store import Scope
-from seekloft.legacy import OLD_NAMES
 
 COOKIE = "seekloft_session"
 SECURE_COOKIE = "__Host-seekloft_session"  # browsers enforce Secure, Path=/ and no Domain
 CSRF_HEADER = "X-Seekloft-CSRF"
-# Accepted from before the renames (Findling, Recallo), so an update keeps people signed
-# in and an app shell still cached on a phone keeps working. Only the new names are set.
-LEGACY_COOKIES = tuple(f"{prefix}{old}_session" for old in OLD_NAMES for prefix in ("__Host-", ""))
-LEGACY_CSRF_HEADERS = tuple(f"X-{old.capitalize()}-CSRF" for old in OLD_NAMES)
 
 
 def session_cookie(request: Request) -> str | None:
-    """The session id from the request's cookie, under its current or its old name."""
-    for name in (SECURE_COOKIE, COOKIE, *LEGACY_COOKIES):
+    """The session id from the request's cookie."""
+    for name in (SECURE_COOKIE, COOKIE):
         if value := request.cookies.get(name):
             return value
     return None
@@ -141,9 +136,7 @@ def _scope_for(path: str) -> Scope | None:
 
 
 def csrf_ok(request: Request) -> bool:
-    names = (CSRF_HEADER, *LEGACY_CSRF_HEADERS)
-    marker = next((v for name in names if (v := request.headers.get(name))), None)
-    if marker != "1":
+    if request.headers.get(CSRF_HEADER) != "1":
         return False
     origin = request.headers.get("Origin")
     if origin is None:  # same-origin requests from older browsers; the header suffices

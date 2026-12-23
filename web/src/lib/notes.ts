@@ -45,7 +45,7 @@ let _db: IDBPDatabase<NotesDB> | undefined;
 
 async function db(): Promise<IDBPDatabase<NotesDB>> {
   if (_db) return _db;
-  _db = await openDB<NotesDB>("findling-notes", 1, {
+  _db = await openDB<NotesDB>("seekloft-notes", 1, {
     upgrade(database) {
       database.createObjectStore("notes", { keyPath: "id" });
       database.createObjectStore("pending", { keyPath: "key" });

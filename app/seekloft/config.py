@@ -26,7 +26,6 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
-from seekloft import legacy
 from seekloft.auth.settings import AuthSettings
 from seekloft.errors import ConfigError
 from seekloft.logs import LogFormat
@@ -186,11 +185,7 @@ class _TomlSource(PydanticBaseSettingsSource):
         if not path.exists():
             if "SEEKLOFT_CONFIG" in os.environ:
                 raise ConfigError(f"SEEKLOFT_CONFIG points to {path}, which does not exist.")
-            old = next((p for p in map(Path, legacy.OLD_CONFIGS) if p.exists()), None)
-            if old is None:
-                return {}
-            path = old
-            legacy.note(f"Reading {path}: rename it to seekloft.toml.")
+            return {}
         try:
             data = tomllib.loads(path.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as exc:
@@ -217,7 +212,6 @@ def _interpolate(value: Any, *, where: str) -> Any:
 
 
 def load_settings() -> Settings:
-    legacy.adopt_env()
     try:
         return Settings()
     except ValidationError as exc:
