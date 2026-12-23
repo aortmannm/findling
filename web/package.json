@@ -1,7 +1,7 @@
 {
   "name": "seekloft-web",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "scripts": {
     "predev": "node scripts/copy-ort.js",
