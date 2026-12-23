@@ -50,7 +50,7 @@ the web app sends the filters that are active. The web app turns each `[n]` into
 
 | Mechanism | Used when | Delay |
 |---|---|---|
-| Webhook | The service can call a URL on change (Paperless workflows, Nextcloud webhook_listeners, Home Assistant automations) | seconds |
+| Webhook | The service can call a URL on change and the connector supports it (today: Paperless workflows) | seconds |
 | Incremental poll | The service has a "changed since" filter, an ETag or a modification time | interval, default 60 s |
 | Full reconcile | Daily by default (`full_sync_every`), to catch deletions and missed events; skipped by connectors whose change feed reports deletions (Gmail) | — |
 

@@ -51,6 +51,17 @@ def test_data_stays_in_the_documented_folders(compose: dict[str, Any], service: 
         assert mounts.get(target) == source, f"{service}: {target} must stay on {source}"
 
 
+def test_default_install_runs_the_published_image(compose: dict[str, Any]) -> None:
+    findling = compose["services"]["findling"]
+    assert _with_defaults(findling["image"]) == "ghcr.io/aortmannm/findling:latest"
+    assert "build" not in findling
+
+
+def test_build_file_builds_this_checkout() -> None:
+    override = yaml.safe_load(COMPOSE.with_name("compose.build.yaml").read_text())
+    assert override["services"]["findling"] == {"build": ".", "image": "findling:local"}
+
+
 def test_no_named_volumes(compose: dict[str, Any]) -> None:
     # A named volume's name depends on the project name, so a rename loses it.
     assert "volumes" not in compose

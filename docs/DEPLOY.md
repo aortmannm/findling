@@ -90,6 +90,26 @@ open_networks = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
   (`findling connector new --local`) then needs the writable mount again.
 - Keep `config/` read-only (the default): Findling never writes its own config.
 
+## The image
+
+`compose.yaml` runs the published image `ghcr.io/aortmannm/findling` (amd64 and
+arm64), by default `latest`, the newest release. To stay on one release, set it in
+`.env`:
+
+```sh
+FINDLING_VERSION=0.2.2
+```
+
+To build the image from your checkout instead (to run `main` or your own changes),
+add `compose.build.yaml`, which builds and runs `findling:local`:
+
+```sh
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
+```
+
+To make that the default for every `docker compose` command, set
+`COMPOSE_FILE=compose.yaml:compose.build.yaml` in `.env`.
+
 ## Where the data lives
 
 With the bundled `compose.yaml`, everything stays in folders next to it:
@@ -120,8 +140,10 @@ the index and syncs every source again in full; search fills up as it goes.
 
 ## Upgrading
 
-To update, pull the new version (or copy the new `compose.yaml` over the old
-one) and run `docker compose up -d --build`. The data folders above are a
+To update, get the new `compose.yaml` (`git pull`, or copy it over the old one)
+and run `docker compose pull && docker compose up -d`. If you build the image
+yourself ([The image](#the-image)), run the build command from there instead.
+The data folders above are a
 stable contract: an update never moves them, and a test fails if `compose.yaml`
 changes one. Your `.env`, `config/` and `data/` stay as they are, and the
 Meilisearch limits (`MEILI_MAX_INDEXING_MEMORY`, `MEILI_MAX_INDEXING_THREADS`)
@@ -148,7 +170,7 @@ containers first, or both stacks would use the same folders and port:
 ```sh
 docker compose down        # with the old compose.yaml still in place
 # copy in the new compose.yaml, then:
-docker compose up -d --build
+docker compose up -d
 ```
 
 If you already replaced the file, stop the old stack by its name instead:
@@ -165,7 +187,7 @@ the names, for example `recallo_recallo-data` and `recallo_meili-data`:
 docker compose -p recallo down     # or -p findling; keeps the volumes
 docker run --rm -v recallo_recallo-data:/from -v "$PWD/data:/to" busybox:1.38.0 cp -a /from/. /to/
 docker run --rm -v recallo_meili-data:/from -v "$PWD/meili:/to" busybox:1.38.0 cp -a /from/. /to/
-docker compose up -d --build
+docker compose up -d
 ```
 
 Delete the old volumes (`docker volume rm …`) once search and sign-in work.

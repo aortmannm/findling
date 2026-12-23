@@ -13,8 +13,9 @@ name: findling
 
 services:
   findling:
-    build: .
-    image: findling:local
+    # The published image (amd64, arm64). Pin a release with FINDLING_VERSION in .env;
+    # to build from this checkout instead, add compose.build.yaml (docs/DEPLOY.md).
+    image: ghcr.io/aortmannm/findling:${FINDLING_VERSION:-latest}
     container_name: findling
     restart: unless-stopped
     ports:

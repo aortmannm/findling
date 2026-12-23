@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **`compose.yaml` runs the published image** (minor) instead of building one:
+  `ghcr.io/aortmannm/findling`, `latest` or the release in `FINDLING_VERSION`.
+  Update with `docker compose pull && docker compose up -d`. To keep building from
+  your checkout, add the new `compose.build.yaml` (docs/DEPLOY.md, "The image").
+
 ## [0.2.3] - 2026-12-23
 
 ### Fixed
