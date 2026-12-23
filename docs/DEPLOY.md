@@ -113,7 +113,7 @@ arm64), by default `latest`, the newest release. To stay on one release, set it 
 `.env`:
 
 ```sh
-SEEKLOFT_VERSION=0.4.0
+SEEKLOFT_VERSION=0.5.0
 ```
 
 To build the image from your checkout instead (to run `main` or your own changes),

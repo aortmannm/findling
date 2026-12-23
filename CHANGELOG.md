@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
 ### Added
 
 - **`remaining` in `/api/v1/offline/bundle`** (minor): how many changes are still to
@@ -667,7 +669,8 @@ contains these changes.
   `connector new`, `connector list`.
 - `compose.yaml` with `ollama` and `tika` profiles, Dockerfile, CI.
 
-[Unreleased]: https://github.com/aortmannm/seekloft/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/aortmannm/seekloft/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/aortmannm/seekloft/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/aortmannm/seekloft/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/aortmannm/seekloft/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/aortmannm/seekloft/compare/v0.2.3...v0.3.0
