@@ -18,7 +18,6 @@ from typing import Any, Literal
 
 from findling.migrations import Migration, migrate
 from findling.notes import NoteStore
-from findling.workspaces import WorkspaceStore
 
 Role = Literal["admin", "user"]
 #: Who sees a source: its owner only, the owner and the users it is shared with, or all.
@@ -124,44 +123,6 @@ CREATE TABLE notes (
 """,
         "CREATE INDEX notes_user ON notes (user_id, deleted_at, updated_at)",
     ],
-    # 4: workspaces. ``user_id`` has no foreign key: in no-login mode it is 0, which no
-    # account has; ``delete_user`` removes an account's workspaces.
-    [
-        """
-CREATE TABLE workspaces (
-    id          TEXT PRIMARY KEY,
-    user_id     INTEGER NOT NULL,
-    name        TEXT NOT NULL,
-    job_url     TEXT NOT NULL,
-    job_ad      TEXT NOT NULL,
-    notes       TEXT NOT NULL,
-    created_at  REAL NOT NULL,
-    updated_at  REAL NOT NULL
-)
-""",
-        "CREATE INDEX workspaces_user ON workspaces (user_id)",
-        """
-CREATE TABLE workspace_items (
-    workspace_id  TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    source        TEXT NOT NULL,
-    item_id       TEXT NOT NULL,
-    role          TEXT NOT NULL,
-    title         TEXT NOT NULL,
-    added_at      REAL NOT NULL,
-    PRIMARY KEY (workspace_id, source, item_id)
-)
-""",
-        """
-CREATE TABLE workspace_searches (
-    id            TEXT PRIMARY KEY,
-    workspace_id  TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    name          TEXT NOT NULL,
-    params        TEXT NOT NULL,
-    created_at    REAL NOT NULL
-)
-""",
-        "CREATE INDEX workspace_searches_of ON workspace_searches (workspace_id)",
-    ],
 ]
 
 
@@ -239,7 +200,6 @@ class AuthStore:
             self._db.execute("PRAGMA journal_mode = WAL")
             migrate(self._db, _MIGRATIONS, name="auth")
         self._notes: NoteStore | None = None
-        self.workspaces = WorkspaceStore(self._db, self._lock)
 
     @property
     def notes(self) -> NoteStore:
@@ -272,7 +232,6 @@ class AuthStore:
         return [u for u in map(_user, self._rows("SELECT * FROM users ORDER BY id")) if u]
 
     def delete_user(self, user_id: int) -> None:
-        self._write("DELETE FROM workspaces WHERE user_id = ?", user_id)
         self._write("DELETE FROM users WHERE id = ?", user_id)
 
     def set_password(self, user_id: int, password_hash: str) -> None:

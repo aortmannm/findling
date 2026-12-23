@@ -9,7 +9,6 @@ import type { Hit } from "./api.ts";
 import { displayType } from "./displayType.ts";
 import { apiFetch } from "./http.ts";
 import { type Bounds, inRange } from "./timeRange.ts";
-import type { Workspace } from "./workspaces.ts";
 
 export interface OfflineItem {
   key: string; // "<source>:<id>"
@@ -187,7 +186,6 @@ async function runSync(): Promise<number> {
     if ((await d.get("meta", "user")) !== bundle.user) {
       // Another account signed in on this device: nothing of the last one may stay.
       await d.clear("pins");
-      if (await d.get("meta", "user")) await d.delete("meta", "workspaces");
       await d.put("meta", bundle.user, "user");
     }
     if (step === "replace") {
@@ -229,16 +227,6 @@ async function runSync(): Promise<number> {
     if (!bundle.more) return d.count("items");
     await nextIdle(); // a long catch-up must not hold the page
   }
-}
-
-/** Remember the user's workspaces, to limit an offline search to one. */
-export async function cacheWorkspaces(list: Workspace[]): Promise<void> {
-  await (await database()).put("meta", JSON.stringify(list), "workspaces");
-}
-
-export async function cachedWorkspaces(): Promise<Workspace[]> {
-  const stored = await (await database()).get("meta", "workspaces");
-  return typeof stored === "string" ? (JSON.parse(stored) as Workspace[]) : [];
 }
 
 /** Kept originals of sources the user may no longer see are deleted with the copy. */
@@ -294,16 +282,14 @@ export interface OfflineFilter {
   bounds: Bounds | null;
   /** With a range: also include items that have no date. */
   undated: boolean;
-  /** Only these items ("<source>:<id>"), a workspace's; absent: any item. */
-  keys?: Set<string>;
 }
 
 /**
  * Search the offline copy. Keyword scores (MiniSearch, normalised to the best hit)
  * and, when a query vector is given, cosine similarity to each item's vector are
  * blended, with meaning weighted higher, like the server's hybrid search. Items
- * outside the time range or workspace are left out before scoring. An empty query with
- * a range or a workspace lists the items in it, newest first.
+ * outside the time range are left out before scoring. An empty query with a range
+ * lists the items in it, newest first.
  */
 export async function search(
   query: string,
@@ -313,11 +299,10 @@ export async function search(
 ): Promise<Hit[]> {
   const ranged =
     filter.bounds !== null && (filter.bounds.from !== null || filter.bounds.to !== null);
-  if (!query.trim() && !ranged && !filter.keys) return [];
+  if (!query.trim() && !ranged) return [];
   await prepare();
   if (!index) return [];
   const passes = (item: OfflineItem): boolean =>
-    (!filter.keys || filter.keys.has(item.key)) &&
     inRange(itemDate(item), filter.bounds, filter.undated);
   const scores = new Map<string, number>();
   if (!query.trim()) {

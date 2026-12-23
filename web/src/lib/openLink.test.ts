@@ -43,13 +43,3 @@ test("an item without a link opens nothing", () => {
   // No window in this test: touching it would throw.
   assert.doesNotThrow(() => openItem({ url: null }, android));
 });
-
-test("a page of Findling itself opens in the same window", () => {
-  assert.deepEqual(linkAttributes({ url: "/workspaces/?id=w1" }, { android: true }), {
-    href: "/workspaces/?id=w1",
-  });
-  assert.equal(
-    linkAttributes({ url: "//other.example.com/" }, { android: false }).target,
-    "_blank",
-  );
-});

@@ -19,14 +19,13 @@ from pydantic import BaseModel, Field
 
 from findling import __version__, setup
 from findling.answer.base import Passage
-from findling.api import account, errors, notes, oauth, sources, workspaces
+from findling.api import account, errors, notes, oauth, sources
 from findling.api.auth import Client, guard, inline_script_hashes, security_headers
 from findling.api.errors import ApiError, Code, ErrorOut
 from findling.api.filters import (
     FROM_DESCRIPTION,
     TO_DESCRIPTION,
     UNDATED_DESCRIPTION,
-    WORKSPACE_DESCRIPTION,
     FiltersOut,
     search_filters,
 )
@@ -46,7 +45,6 @@ from findling.runtime import Runtime
 from findling.scheduler import RELOAD_KEY, Scheduler
 from findling.sdk.connector import WebhooksNotSupportedError
 from findling.sync import Progress, SyncReport
-from findling.workspaces import PART_LABELS, Part, text_matches, text_passages
 
 log = logging.getLogger("findling.api")
 #: The deepest page a search reaches; the index returns at most 1,000 hits.
@@ -190,11 +188,6 @@ class HitOut(BaseModel):
     )
 
 
-class WorkspaceMatchOut(BaseModel):
-    part: Part
-    snippet: str = Field(description="Text around the match, with `<mark>` tags like a hit's.")
-
-
 class SearchOut(BaseModel):
     query: str
     took_ms: float
@@ -212,12 +205,6 @@ class SearchOut(BaseModel):
         False,
         description="The totals are lower bounds: more hits found only by meaning may "
         "follow further down the list.",
-    )
-    workspace_matches: list[WorkspaceMatchOut] = Field(
-        default_factory=list,
-        description="With `workspace`, on the first page: its own texts (job ad, notes) that "
-        "contain every word of the query. Not part of `hits` or `totals`; left out while a "
-        "source or date filter is active, as the texts have neither.",
     )
 
 
@@ -331,7 +318,6 @@ class AskIn(BaseModel):
     date_to: str | None = Field(None, alias="to", description=TO_DESCRIPTION)
     undated: bool = Field(False, description=UNDATED_DESCRIPTION)
     passages: int = Field(6, ge=1, le=12)
-    workspace: str | None = Field(None, max_length=64, description=WORKSPACE_DESCRIPTION)
 
 
 class HookOut(BaseModel):
@@ -465,7 +451,6 @@ def create_app(
     app.include_router(account.router)
     app.include_router(notes.router)
     app.include_router(oauth.router)
-    app.include_router(workspaces.router)
 
     limiter = RateLimiter()
 
@@ -582,28 +567,22 @@ def create_app(
         date_from: Annotated[str | None, Query(alias="from", description=FROM_DESCRIPTION)] = None,
         date_to: Annotated[str | None, Query(alias="to", description=TO_DESCRIPTION)] = None,
         undated: Annotated[bool, Query(description=UNDATED_DESCRIPTION)] = False,
-        workspace: Annotated[
-            str | None, Query(max_length=64, description=WORKSPACE_DESCRIPTION)
-        ] = None,
         explain: Annotated[
             bool, Query(description="Add each hit's `score_details`, for debugging.")
         ] = False,
     ) -> SearchOut:
         """Hybrid search as you type: one query embedding plus one index query, no LLM.
 
-        An empty `q` with a date range or a workspace lists the items in it, newest first.
+        An empty `q` with a date range lists the items in that range, newest first.
         """
         runtime = runtime_of(request)
         enforce(limiter, "search", request, runtime.settings.limits.search_per_minute)
         started = time.perf_counter()
         text = q.strip()
-        chosen = workspaces.require(request, workspace) if workspace else None
-        filters = search_filters(
-            source, date_from, date_to, undated, chosen.item_refs() if chosen else None
-        )
+        filters = search_filters(source, date_from, date_to, undated)
         allowed = visible(request)
-        applied = FiltersOut.of(filters, allowed, workspace or None)
-        browsing = not text and (filters.has_date_range or chosen is not None)
+        applied = FiltersOut.of(filters, allowed)
+        browsing = not text and filters.has_date_range
         if not text and not browsing:
             return SearchOut(
                 query=q, took_ms=0.0, hits=[], filters=applied, offset=offset, totals={}, total=0
@@ -653,12 +632,6 @@ def create_app(
             totals=None if found.totals is None else dict(found.totals),
             total=None if found.totals is None else sum(found.totals.values()),
             total_is_lower_bound=found.totals_are_lower_bounds,
-            workspace_matches=[
-                WorkspaceMatchOut(part=part, snippet=snippet)
-                for part, snippet in text_matches(chosen, text)
-            ]
-            if chosen and offset == 0 and not (filters.sources or filters.has_date_range)
-            else [],
         )
 
     @app.post("/api/v1/hooks/{source}")
@@ -725,14 +698,7 @@ def create_app(
                 "no answer model configured ([answerer] in findling.toml)",
             )
         question = body.question.strip()
-        chosen = workspaces.require(request, body.workspace) if body.workspace else None
-        scope = search_filters(
-            body.sources,
-            body.date_from,
-            body.date_to,
-            body.undated,
-            chosen.item_refs() if chosen else None,
-        )
+        scope = search_filters(body.sources, body.date_from, body.date_to, body.undated)
         allowed = visible(request)
         hybrid = runtime.index.search(
             SearchQuery(
@@ -749,34 +715,19 @@ def create_app(
             SearchQuery(text=question, limit=2, filters=scope, semantic_ratio=0.0, visible=allowed)
         )
         hits = list({(h.source, h.item_id): h for h in (*keyword.hits, *hybrid.hits)}.values())
-        # A workspace's own texts (job ad, notes) come first; they have no source or date.
-        own = (
-            [
-                (PART_LABELS[part], "workspace", f"/workspaces/?id={chosen.id}", text)
-                for part, text in text_passages(chosen, question)
-            ]
-            if chosen and not (scope.sources or scope.has_date_range)
-            else []
-        )
-        found = [
-            *own,
-            *(
-                (
-                    h.title,
-                    h.source,
-                    runtime.item_link(h.source, h.item_id, h.url, h.extra),
-                    h.text or h.snippet,
-                )
-                for h in hits
-            ),
-        ][: body.passages]
+        hits = hits[: body.passages]
         passages = [
-            Passage(number=n, title=title, source=source, text=text)
-            for n, (title, source, _, text) in enumerate(found, start=1)
+            Passage(number=n, title=h.title, source=h.source, text=h.text or h.snippet)
+            for n, h in enumerate(hits, start=1)
         ]
         cited = [
-            {"number": n, "title": title, "source": source, "url": url}
-            for n, (title, source, url, _) in enumerate(found, start=1)
+            {
+                "number": p.number,
+                "title": h.title,
+                "source": h.source,
+                "url": runtime.item_link(h.source, h.item_id, h.url, h.extra),
+            }
+            for p, h in zip(passages, hits, strict=True)
         ]
 
         def stream() -> Iterator[bytes]:

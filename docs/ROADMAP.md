@@ -40,9 +40,6 @@
 ## M4 – Ask
 - [x] `/api/ask`: top hits → local LLM via Ollama → answer with cited links
 
-## Workspaces
-- [x] One per application: job ad, CV version, emails, company notes and saved searches; search and Ask limited to it
-
 ## Before going public
 - [x] Safe login for internet-facing instances: accounts, sessions, optional TOTP, scoped API tokens, brute-force backoff, CSRF, security headers
 - [x] Local connectors: a `connectors/` folder loaded at start and on reload, `findling connector new --local|test|reload`, per-source on/off, contained load errors

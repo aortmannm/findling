@@ -17,10 +17,6 @@ TO_DESCRIPTION = (
     "Latest item date, inclusive: `2026-03-31` (end of that day, UTC) or a date and "
     "time with an offset."
 )
-WORKSPACE_DESCRIPTION = (
-    "A workspace's id: only its items, and its own job ad and notes. Without a query, "
-    "a search lists its items, newest first."
-)
 UNDATED_DESCRIPTION = (
     "With `from` or `to`: also include items that have no date at all. Without a "
     "range, they are always included."
@@ -36,12 +32,9 @@ class FiltersOut(BaseModel):
     date_from: datetime | None = Field(None, alias="from")
     date_to: datetime | None = Field(None, alias="to")
     undated: bool = Field(description="Items without a date are included.")
-    workspace: str | None = Field(None, description="Only this workspace's items.")
 
     @classmethod
-    def of(
-        cls, filters: SearchFilters, visible: Set[str], workspace: str | None = None
-    ) -> "FiltersOut":
+    def of(cls, filters: SearchFilters, visible: Set[str]) -> "FiltersOut":
         """The filters as applied; only sources the caller may see are named, so the
         echo never confirms that someone else's private source exists."""
         return cls(
@@ -49,7 +42,6 @@ class FiltersOut(BaseModel):
             date_from=filters.date_from,
             date_to=filters.date_to,
             undated=filters.include_undated or not filters.has_date_range,
-            workspace=workspace,
         )
 
 
@@ -58,7 +50,6 @@ def search_filters(
     date_from: str | None,
     date_to: str | None,
     undated: bool,
-    items: Set[tuple[str, str]] | None = None,
 ) -> SearchFilters:
     """Validated filters; a bad date or an inverted range is a 400 that says why."""
     start = _bound("from", date_from, end=False)
@@ -72,7 +63,6 @@ def search_filters(
         date_from=start,
         date_to=stop,
         include_undated=undated,
-        items=items,
     )
 
 

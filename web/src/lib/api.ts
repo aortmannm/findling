@@ -37,8 +37,6 @@ export interface SearchResult {
   total?: number | null;
   /** The totals are "at least": more hits found by meaning may follow. */
   total_is_lower_bound?: boolean;
-  /** Limited to a workspace: its own texts that contain the query. */
-  workspace_matches?: { part: "job_ad" | "notes"; snippet: string }[];
 }
 
 /** The server answered, but not with results. */
@@ -61,21 +59,11 @@ export interface DateFilter {
 
 export async function search(
   query: string,
-  options: {
-    sources?: string[];
-    offset?: number;
-    limit?: number;
-    dates?: DateFilter;
-    /** Only this workspace's items. */
-    workspace?: string | null;
-    signal?: AbortSignal;
-  } = {},
+  options: { sources?: string[]; offset?: number; dates?: DateFilter; signal?: AbortSignal } = {},
 ): Promise<SearchResult> {
   const params = new URLSearchParams({ q: query });
   for (const source of options.sources ?? []) params.append("source", source);
   if (options.offset) params.set("offset", String(options.offset));
-  if (options.limit) params.set("limit", String(options.limit));
-  if (options.workspace) params.set("workspace", options.workspace);
   const { from, to, undated } = options.dates ?? {};
   if (from) params.set("from", from);
   if (to) params.set("to", to);

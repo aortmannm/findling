@@ -40,18 +40,12 @@ test("undated items pass only when asked, and only a range filters at all", () =
 });
 
 test("the URL keeps presets relative and drops what is malformed", () => {
-  const state = {
-    q: "Miete",
-    source: "paperless",
-    range: { preset: "30d" },
-    undated: true,
-    workspace: "w1",
-  };
+  const state = { q: "Miete", source: "paperless", range: { preset: "30d" }, undated: true };
   const params = writeState(state);
-  assert.equal(params.toString(), "q=Miete&source=paperless&range=30d&undated=1&workspace=w1");
+  assert.equal(params.toString(), "q=Miete&source=paperless&range=30d&undated=1");
   assert.deepEqual(readState(params), state);
   const custom = readState(new URLSearchParams("from=2026-03-31&to=2026-03-01&range=soon"));
   assert.deepEqual(custom.range, { from: "2026-03-01", to: "2026-03-31" }, "swapped into order");
   const bad = readState(new URLSearchParams("from=March&undated=1"));
-  assert.deepEqual(bad, { q: "", source: null, range: null, undated: false, workspace: null });
+  assert.deepEqual(bad, { q: "", source: null, range: null, undated: false });
 });

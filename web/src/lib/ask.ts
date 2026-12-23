@@ -13,11 +13,10 @@ export interface Cited {
 
 export type Part = { text: string } | { cite: Cited | undefined; number: number };
 
-/** What an answer may draw on: the search's workspace, source and time filters. */
+/** What an answer may draw on: the search's source and time filters. */
 export interface Scope {
   sources?: string[];
   dates?: DateFilter;
-  workspace?: string | null;
 }
 
 /** Stream an answer; `onUpdate` gets the sources once and the text so far. */
@@ -40,7 +39,6 @@ export async function ask(
         question,
         sources: scope.sources ?? [],
         ...scope.dates,
-        ...(scope.workspace ? { workspace: scope.workspace } : {}),
       }),
       signal: signal ? AbortSignal.any([signal, started.signal]) : started.signal,
     });
