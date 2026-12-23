@@ -330,3 +330,28 @@ def test_date_range_filter_and_undated_items(index: MeilisearchIndex) -> None:
     assert sorted(found(SearchFilters())) == ["jan", "mar", "undated"]
     everything = SearchFilters(date_from=datetime(2000, 1, 1, tzinfo=UTC))
     assert found(everything, "", newest_first=True) == ["mar", "jan"]
+
+
+def test_only_the_chosen_items_and_all_of_them_without_a_query(index: MeilisearchIndex) -> None:
+    names = [f"dir/{n}" for n in range(8)]
+    for n, item_id in enumerate(names):
+        when = datetime(2026, 1, 1 + n, tzinfo=UTC)
+        index.replace_item(
+            "notes", item_id, [replace(chunk(item_id, 0, "Zelt", "Zelt", [1, 0, 0]), date=when)]
+        )
+    index.wait_for_tasks()
+    chosen = SearchFilters(items={("notes", i) for i in names[:6]} | {("notes", "gone")})
+    # The search box's limits on hits found only by meaning don't apply to a listing.
+    listing = SearchQuery(
+        "", limit=4, filters=chosen, newest_first=True, max_semantic=3, visible=ALL
+    )
+    first = index.search(listing)
+    assert [h.item_id for h in first.hits] == ["dir/5", "dir/4", "dir/3", "dir/2"]
+    assert (first.totals, first.has_more) == ({"notes": 6}, True)
+    second = index.search(replace(listing, offset=4))
+    assert [h.item_id for h in second.hits] == ["dir/1", "dir/0"]
+    assert not second.has_more
+    by_meaning = SearchQuery("tent", vector=[1, 0, 0], filters=chosen, visible=ALL)
+    assert {h.item_id for h in index.search(by_meaning).hits} == set(names[:6])
+    nothing = replace(listing, filters=SearchFilters(items=frozenset()))
+    assert index.search(nothing).hits == []

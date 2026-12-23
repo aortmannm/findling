@@ -39,7 +39,7 @@ class Code(StrEnum):
     NO_ACCOUNTS = "no_accounts"  # 404: account endpoints in no-login mode
     TOTP_ENROLLMENT_REQUIRED = "totp_enrollment_required"  # 403: admins must set up 2FA
     MISSING_PERMISSION = "missing_permission"  # 403: the scope isn't granted
-    TOKEN_NOT_ALLOWED = "token_not_allowed"  # 403: API tokens can't manage accounts
+    TOKEN_NOT_ALLOWED = "token_not_allowed"  # 403: only a signed-in user may do this
     # -- sign-in and accounts (api/account.py) ------------------------------------------
     HTTPS_REQUIRED = "https_required"  # 403: passwords only over HTTPS
     SETUP_CODE_REQUIRED = "setup_code_required"  # 403: needs an admin or the setup code

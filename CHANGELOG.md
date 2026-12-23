@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Workspaces** (minor). One per application: the job ad (link and pasted text),
+  the CV version you sent, emails, company notes and saved searches in one place.
+  Add any search result with the briefcase next to it; only a reference is stored,
+  the item stays in its service. Search and Ask can be limited to a workspace, and
+  then also cover its job ad and notes; a limited search works from the offline copy
+  too. Workspaces are private to their user. API: `/api/v1/workspaces`, `workspace`
+  on `/api/v1/search` and `/api/v1/ask`, `workspace_matches` and `filters.workspace`
+  in the search answer. `SearchFilters.items` is new for index backends: a
+  third-party backend must apply it. The account database gets a migration; an older
+  Findling refuses to open it afterwards.
+
+### Fixed
+
+- **A time range without a query lists every item in it** (patch). Each page showed
+  at most three hits, because the limit for hits found only by meaning
+  (`search.max_semantic`) was applied to the listing, and the totals were too high.
+
 ## [0.2.2] - 2026-12-21
 
 ### Fixed

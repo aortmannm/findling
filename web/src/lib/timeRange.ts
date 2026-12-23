@@ -30,6 +30,8 @@ export interface SearchState {
   range: TimeRange | null;
   /** With a range: also show items that have no date. */
   undated: boolean;
+  /** The id of the workspace searched, or null for everything. */
+  workspace: string | null;
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -130,6 +132,7 @@ export function readState(params: URLSearchParams): SearchState {
     source: params.get("source") || null,
     range,
     undated: range !== null && params.get("undated") === "1",
+    workspace: params.get("workspace") || null,
   };
 }
 
@@ -144,6 +147,7 @@ export function writeState(state: SearchState): URLSearchParams {
     if (state.range.to) params.set("to", state.range.to);
   }
   if (state.range && state.undated) params.set("undated", "1");
+  if (state.workspace) params.set("workspace", state.workspace);
   return params;
 }
 

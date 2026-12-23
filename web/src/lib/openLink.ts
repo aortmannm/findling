@@ -40,6 +40,8 @@ export function linkAttributes(item: Linked, platform: Platform): LinkAttributes
   if (platform.android && item.app?.android_package) {
     return { href: intent(item.app.url, item.app.android_package, item.url) };
   }
+  // A page of this app, such as a workspace an answer cites: stay in the window.
+  if (/^\/(?!\/)/.test(item.url)) return { href: item.url };
   return { href: item.url, target: "_blank", rel: "noopener" };
 }
 
