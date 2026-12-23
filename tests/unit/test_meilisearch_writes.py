@@ -7,8 +7,8 @@ from typing import Any
 import httpx
 import pytest
 
-from findling.index.base import IndexChunk
-from findling.index.meilisearch import MeilisearchError, MeilisearchIndex, item_key
+from seekloft.index.base import IndexChunk
+from seekloft.index.meilisearch import MeilisearchError, MeilisearchIndex, item_key
 
 
 class FakeMeili:

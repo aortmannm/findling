@@ -5,10 +5,10 @@ import tracemalloc
 
 import pytest
 
-from findling.connectors import gmail_imap
-from findling.connectors.gmail_imap import GmailImapConfig, GmailImapConnector
-from findling.sdk import Bookmark, Checkpoint, CursorExpiredError, Delete, Item, Reconcile
-from findling.testing import ConnectorConformance
+from seekloft.connectors import gmail_imap
+from seekloft.connectors.gmail_imap import GmailImapConfig, GmailImapConnector
+from seekloft.sdk import Bookmark, Checkpoint, CursorExpiredError, Delete, Item, Reconcile
+from seekloft.testing import ConnectorConformance
 from tests.fakes.gmail import ADDRESS, APP_PASSWORD, FakeImap, Mailbox
 
 _WRITES = ("STORE", "COPY", "MOVE", "EXPUNGE", "APPEND", "DELETE", "SELECT", "CREATE", "RENAME")

@@ -2,9 +2,9 @@
 
 from datetime import UTC, datetime
 
-from findling.connectors.immich import ImmichConfig, ImmichConnector
-from findling.sdk import Item
-from findling.testing import ConnectorConformance
+from seekloft.connectors.immich import ImmichConfig, ImmichConnector
+from seekloft.sdk import Item
+from seekloft.testing import ConnectorConformance
 from tests.fakes.immich import API_KEY, FakeImmich
 
 

@@ -1,6 +1,6 @@
 /**
  * Query embeddings in the browser, with the same small model the server used for
- * the offline vectors. The model files come from Findling itself (no third-party
+ * the offline vectors. The model files come from Seekloft itself (no third-party
  * host) and are cached by the browser after the first download.
  */
 
@@ -9,7 +9,7 @@ type Extractor = (
   options: { pooling: "mean"; normalize: boolean },
 ) => Promise<{ data: Float32Array }>;
 
-const PREFERENCE = "findling.semantic-offline";
+const PREFERENCE = "seekloft.semantic-offline";
 
 let extractor: Promise<Extractor> | undefined;
 
@@ -61,6 +61,7 @@ async function loadFromServer(): Promise<Extractor> {
   const wasm = env.backends.onnx.wasm;
   if (wasm) wasm.wasmPaths = `${location.origin}/ort/`;
   const files = new Map<string, FileProgress>();
+  // The name is part of the cached files' address: changing it downloads the model again.
   const run = await pipeline("feature-extraction", "findling-offline", {
     dtype: "fp32",
     progress_callback: (info) => {

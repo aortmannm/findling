@@ -21,7 +21,7 @@ Or add it on the **Sources** page ("Mail (IMAP)"); the form has the same fields.
 
 ## What it reads, and what it never does
 
-Findling opens each folder with `EXAMINE` (read-only) and reads messages with
+Seekloft opens each folder with `EXAMINE` (read-only) and reads messages with
 `BODY.PEEK`, so nothing is marked read; it sends no command that could flag,
 move, copy or delete mail. Use an app password if your server has them.
 
@@ -40,7 +40,7 @@ move, copy or delete mail. Use an app password if your server has them.
 
 ## Opening results in your webmail
 
-IMAP has no web address for a message, so Findling can't link a result to it by
+IMAP has no web address for a message, so Seekloft can't link a result to it by
 itself. Without `link_template` the results show up as usual, but their title is
 not a link and they are marked "no link". With it, each result opens the message
 in your webmail.
@@ -54,7 +54,7 @@ The template is your webmail's address for one message, with placeholders:
 | `{message_id}` | its `Message-ID` header, without `< >` |
 
 Each value is URL-encoded. The template must start with `http://` or `https://`,
-use only these placeholders, and contain `{uid}` or `{message_id}`; Findling
+use only these placeholders, and contain `{uid}` or `{message_id}`; Seekloft
 checks this when it reads the config and says what is wrong. A literal `{` or `}`
 is written twice. A changed template applies to every result at once, with no re-sync.
 
@@ -84,5 +84,5 @@ If your webmail can search by Message-ID instead, use `{message_id}`.
 ## Ids
 
 A message's id is `<folder>/<UIDVALIDITY>/<UID>`. If the server rebuilds a
-folder (its UIDVALIDITY changes), Findling reads that folder again and removes
+folder (its UIDVALIDITY changes), Seekloft reads that folder again and removes
 the old entries.

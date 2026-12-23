@@ -4,11 +4,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from findling import offline as offline_module
-from findling.ingest.pipeline import Pipeline
-from findling.offline import OfflineStore
-from findling.sdk import Item
-from findling.state import StateStore
+from seekloft import offline as offline_module
+from seekloft.ingest.pipeline import Pipeline
+from seekloft.offline import OfflineStore
+from seekloft.sdk import Item
+from seekloft.state import StateStore
 from tests.support import CountingEmbedder, MemoryIndex
 
 

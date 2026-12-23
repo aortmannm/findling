@@ -15,9 +15,9 @@ index only changes when the configuration does.
 
 ## Setup
 
-1. Create a user `findling` (non-admin is fine) and a long-lived access token for
+1. Create a user `seekloft` (non-admin is fine) and a long-lived access token for
    it (Profile → Security).
-2. Add to `findling.toml`:
+2. Add to `seekloft.toml`:
 
    ```toml
    [connectors.homeassistant]

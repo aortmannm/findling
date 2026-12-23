@@ -1,8 +1,8 @@
 """Home Assistant connector: conformance plus config-not-state behaviour."""
 
-from findling.connectors.homeassistant import HomeAssistantConfig, HomeAssistantConnector
-from findling.sdk import Checkpoint, Item
-from findling.testing import ConnectorConformance
+from seekloft.connectors.homeassistant import HomeAssistantConfig, HomeAssistantConnector
+from seekloft.sdk import Checkpoint, Item
+from seekloft.testing import ConnectorConformance
 from tests.fakes.homeassistant import TOKEN, FakeHomeAssistant
 
 

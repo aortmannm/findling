@@ -3,7 +3,7 @@ package io.github.aortmannm.findling
 import java.net.URI
 import java.net.URISyntaxException
 
-/** The Findling server the app loads, as the owner typed it. */
+/** The Seekloft server the app loads, as the owner typed it. */
 sealed interface Server {
     /** [url] is normalised (scheme and host lowercase, path ends in `/`). */
     data class Valid(val url: String, val insecure: Boolean) : Server
@@ -16,7 +16,7 @@ sealed interface Server {
 
         fun parse(input: String): Server {
             val text = input.trim()
-            if (text.isEmpty()) return Invalid("Enter the address of your Findling server.")
+            if (text.isEmpty()) return Invalid("Enter the address of your Seekloft server.")
             val uri = parseUri(if (SCHEME.containsMatchIn(text)) text else "https://$text")
                 ?: return Invalid("That is not a valid address.")
             val scheme = uri.scheme?.lowercase()
@@ -32,7 +32,7 @@ sealed interface Server {
 
 /** Where a navigation from the page goes. */
 enum class Route {
-    /** Findling itself: load it in the WebView. */
+    /** Seekloft itself: load it in the WebView. */
     INSIDE,
 
     /** Another site or an app link: hand it to Android (default browser or the claiming app). */

@@ -1,6 +1,6 @@
 {
-  "name": "Findling",
-  "short_name": "Findling",
+  "name": "Seekloft",
+  "short_name": "Seekloft",
   "description": "Search everything in your self-hosted services, even offline.",
   "start_url": "/",
   "display": "standalone",

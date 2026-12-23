@@ -4,13 +4,13 @@ A connector turns one service into a stream of `Item`s. It only reads.
 
 ## Contract
 
-Everything a connector author needs is in `findling.sdk`. A complete connector:
+Everything a connector author needs is in `seekloft.sdk`. A complete connector:
 
 ```python
 from collections.abc import Iterator
 from datetime import datetime
 
-from findling.sdk import Checkpoint, Connector, Delete, HttpConnectorConfig, Item
+from seekloft.sdk import Checkpoint, Connector, Delete, HttpConnectorConfig, Item
 
 
 # HttpConnectorConfig brings url, token, timeout, poll_interval, ...
@@ -62,17 +62,17 @@ class NotesConnector(Connector[NotesConfig]):
 | `app_url(url)` + `android_package` | no | Opens results in the service's Android app (e.g. `homeassistant://navigate/<path>`); the web link stays the fallback |
 | `detect(http)` + `default_ports` | no | Recognises the service without credentials, for discovery on the setup page |
 | `auth()` | no | Default: `Authorization: Bearer <token>`. Return `HeaderAuth(token, "Token")` and the like for other schemes |
-| `Bookmark` + `resume_full_sync(position)` | no | For huge first syncs (a mailbox): yield `Bookmark(position)` every few hundred items; after a restart Findling calls `resume_full_sync()` with the last one instead of starting over |
-| `Reconcile(ids)` in `changes()` | no | Every id the service has now; Findling removes the rest. For services that list ids cheaply but can't report deletions |
-| `raise CursorExpiredError` in `changes()` | no | The service refused the cursor (an expired sync token); Findling runs a full sync |
+| `Bookmark` + `resume_full_sync(position)` | no | For huge first syncs (a mailbox): yield `Bookmark(position)` every few hundred items; after a restart Seekloft calls `resume_full_sync()` with the last one instead of starting over |
+| `Reconcile(ids)` in `changes()` | no | Every id the service has now; Seekloft removes the rest. For services that list ids cheaply but can't report deletions |
+| `raise CursorExpiredError` in `changes()` | no | The service refused the cursor (an expired sync token); Seekloft runs a full sync |
 | `full_sync_every` | no | Seconds between routine full syncs (default a day); `None` when `changes()` reports every deletion |
-| `user_addable` | no | `True` lets users who aren't admins add a source of this type for themselves. Only for a service at a fixed address (a cloud mailbox); a setting that points Findling at any host would let every user probe the server's network |
+| `user_addable` | no | `True` lets users who aren't admins add a source of this type for themselves. Only for a service at a fixed address (a cloud mailbox); a setting that points Seekloft at any host would let every user probe the server's network |
 | `admin_only_settings` | no | Settings users who aren't admins can't change; they keep their defaults (e.g. `{"api_url", "token_url"}` for Gmail). Hidden from those users' setup form |
 | `sensitive` | no | `True` for private data such as mail: the Sources page asks before such a source is shared with everyone |
 | `oauth = OAuthSpec(...)` | no | Sign-in with OAuth 2 (code + PKCE) on the setup page; the refresh token lands in a config field, encrypted. Use `RefreshTokenAuth` for the HTTP client. See `connectors/gmail.py` |
 
 **Services that can only list everything.** Subclass `SnapshotConnector` instead and
-implement one method, `snapshot()`, that yields every item. Findling fingerprints
+implement one method, `snapshot()`, that yields every item. Seekloft fingerprints
 each item (everything but `updated`) and turns the next snapshot into exactly the
 upserts and deletions that happened. Mealie, Home Assistant, Immich, Homepage and
 the Markdown folder connector work this way.
@@ -109,13 +109,13 @@ these generic `extra` keys where the service knows them:
 | `filename` or `path` | `/Docs/Lease.pdf` | the format, from the extension (the title is tried last) |
 | `document_type` | `Invoice` | after the format: "PDF · Invoice" |
 
-The table lives in `app/findling/display.py` (the web app mirrors it for the
+The table lives in `app/seekloft/display.py` (the web app mirrors it for the
 offline copy); `tests/display_types.json` holds the cases both must agree on.
 
 Rules:
 
 - `url` must open the item itself, not a list or a search page. Build it from
-  `config.url`; when a source sets `public_url` (`HttpConnectorConfig`), Findling
+  `config.url`; when a source sets `public_url` (`HttpConnectorConfig`), Seekloft
   swaps that prefix as results leave the API, so links open the public address
   and changing it needs no re-index.
 - `id` must be stable across renames where the service allows it (Paperless
@@ -131,13 +131,13 @@ Rules:
 
 For a connector that stays on your own server, see
 [LOCAL_CONNECTORS.md](LOCAL_CONNECTORS.md): no pull request, no package, no
-rebuild. The steps below are for connectors that go into Findling itself.
+rebuild. The steps below are for connectors that go into Seekloft itself.
 
 
 Goal: a contributor who knows the service's API writes a working connector in
-an afternoon. What you write versus what Findling does for you:
+an afternoon. What you write versus what Seekloft does for you:
 
-| You write | Findling provides |
+| You write | Seekloft provides |
 |---|---|
 | A config model (Pydantic): URL, token, filters | Setup page, validation and docs generated from it; the common settings `poll_interval`, `max_age_days` and `webhook_secret` |
 | `full_sync()`: yield `Item`s | Chunking, embedding, indexing, offline bundle |
@@ -152,21 +152,21 @@ query), so old items aren't even fetched.
 
 Steps:
 
-1. `uv run findling connector new <name>` creates
-   `app/findling/connectors/<name>.py`, a fake of the service in
+1. `uv run seekloft connector new <name>` creates
+   `app/seekloft/connectors/<name>.py`, a fake of the service in
    `tests/fakes/<name>.py`, `tests/connectors/test_<name>.py` and
    `docs/connectors/<name>.md`. The generated code is a working connector for an
    imaginary notes API, and its tests pass from the start.
 2. Replace the endpoints and fields with the real service's, in the connector
-   and in the fake (`findling.testing.FakeService`, routes via `@route`).
+   and in the fake (`seekloft.testing.FakeService`, routes via `@route`).
 3. Run `uv run pytest tests/connectors/test_<name>.py` until it's green. The
-   test class subclasses `findling.testing.ConnectorConformance`, which checks
+   test class subclasses `seekloft.testing.ConnectorConformance`, which checks
    the contract: items with titles, unique and stable ids, a working deep link
    per item (unless `links_optional`), no 1970 `date`, no write requests, incremental changes (add, edit, delete) and an
    empty change set when nothing changed. Set `reports_deletes = False` if the
    service can't report deletions, and list the paths of read-only `POST`
    endpoints (search, template rendering) in `readonly_posts`.
-4. Open a PR, or publish it as your own package with a `findling.connectors`
+4. Open a PR, or publish it as your own package with a `seekloft.connectors`
    entry point.
 
 **Migration note (`date`, connector API):** `Item.date` is new and optional, so
@@ -182,11 +182,14 @@ link shown for an indexed item, so a changed setting applies without a re-index.
 Code that reads items or the API (`hits[].url`, `/api/v1/ask` sources, offline
 bundle items) must handle `null`: show the result without a link.
 
-**Migration note (rename):** the package was called `recallo` before. Connectors
-that `import recallo.sdk` or register a `recallo.connectors` entry point keep
-working for a deprecation period, with a warning; change them to `findling`.
+**Migration note (rename):** the package was called `findling`, and `recallo` before
+that. Connectors that import `findling.sdk` or `recallo.sdk`, or register an old
+`….connectors` entry point, keep working for a deprecation period, with a warning on
+import; change them to `seekloft`.
 
-## Planned connectors
+## Built-in and planned connectors
+
+✅ marks a built-in connector; the others are planned.
 
 | Connector | API | Live updates | Notes |
 |---|---|---|---|
@@ -199,7 +202,7 @@ working for a deprecation period, with a warning; change them to `findling`.
 | `bambuddy` | REST (print archive) | Poll | |
 | `homepage` ✅ | `/api/services`, `/api/bookmarks`, or `services.yaml`/`bookmarks.yaml` | Poll, diff | Makes "open Paperless" a search result; nested groups, proxy sign-in, never widget secrets. [Setup](connectors/homepage.md) |
 | `gmail` ✅ | Gmail API (`gmail.readonly`) with the owner's own OAuth client | History feed (`historyId`); full resync if it expired | All mail and attachments, resumable first sync. [Setup](connectors/gmail.md) |
-| `gmail_imap` ✅ | IMAP with an app password, read-only (`EXAMINE`, `BODY.PEEK`), Gmail's X-GM-* extensions | New UIDs + `CONDSTORE` label changes; id reconcile every few hours | Shares the read-only IMAP layer (`findling/mail/imap.py`) with `imap`. [Setup](connectors/gmail.md) |
+| `gmail_imap` ✅ | IMAP with an app password, read-only (`EXAMINE`, `BODY.PEEK`), Gmail's X-GM-* extensions | New UIDs + `CONDSTORE` label changes; id reconcile every few hours | Shares the read-only IMAP layer (`seekloft/mail/imap.py`) with `imap`. [Setup](connectors/gmail.md) |
 | `imap` ✅ | Any IMAP server, read-only (`EXAMINE`, `BODY.PEEK`); folders by SPECIAL-USE | New UIDs per folder + `CONDSTORE` flag changes; UID reconcile every few hours | Results link to webmail via `link_template` (Roundcube, SOGo, ...), else no link. [Setup](connectors/imap.md) |
 | `markdown` ✅ | A local folder of `.md` files | Poll file times (inotify later) | For runbooks and notes on disk; `link_template` gives the deep link. [Setup](connectors/markdown.md) |
 
@@ -220,4 +223,4 @@ setup page does the rest:
    connected** with a **Set up** button (URL filled in) until they are connected
    or dismissed; a later scan marks ones it no longer sees as "not seen recently".
 3. A token is **tested** with the connector's `health()`, and the page shows the
-   `findling.toml` section to paste.
+   `seekloft.toml` section to paste.

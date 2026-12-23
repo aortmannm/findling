@@ -6,15 +6,15 @@ plugins {
 }
 
 // One version for the whole project: pyproject.toml (docs/RELEASING.md).
-val findlingVersion: String =
+val seekloftVersion: String =
     Regex("""(?m)^version\s*=\s*"(\d+)\.(\d+)\.(\d+)"""")
         .find(rootDir.resolve("../pyproject.toml").readText())
         ?.let { it.groupValues.drop(1).joinToString(".") }
         ?: error("no MAJOR.MINOR.PATCH version in pyproject.toml")
-val (major, minor, patch) = findlingVersion.split(".").map(String::toInt)
+val (major, minor, patch) = seekloftVersion.split(".").map(String::toInt)
 
 // Release signing: only when the release workflow provides the owner's key.
-val keystore: String? = System.getenv("FINDLING_KEYSTORE")
+val keystore: String? = System.getenv("SEEKLOFT_KEYSTORE")
 
 android {
     namespace = "io.github.aortmannm.findling"
@@ -25,7 +25,7 @@ android {
         minSdk = 29
         targetSdk = 35
         versionCode = major * 10_000 + minor * 100 + patch
-        versionName = findlingVersion
+        versionName = seekloftVersion
     }
 
     buildFeatures {
@@ -36,9 +36,9 @@ android {
         if (keystore != null) {
             create("release") {
                 storeFile = file(keystore)
-                storePassword = System.getenv("FINDLING_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("FINDLING_KEY_ALIAS")
-                keyPassword = System.getenv("FINDLING_KEY_PASSWORD")
+                storePassword = System.getenv("SEEKLOFT_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SEEKLOFT_KEY_ALIAS")
+                keyPassword = System.getenv("SEEKLOFT_KEY_PASSWORD")
             }
         }
     }

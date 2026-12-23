@@ -2,11 +2,11 @@
 
     # The invented corpus (bench/eval_corpus.py) in a throwaway Meilisearch index,
     # searched with the same code and settings as /api/v1/search. Reproducible.
-    FINDLING_TEST_MEILI_URL=http://127.0.0.1:7701 uv run python -m bench.eval_search --corpus
+    SEEKLOFT_TEST_MEILI_URL=http://127.0.0.1:7701 uv run python -m bench.eval_search --corpus
 
-    # A running Findling server (token with the ``search`` scope) and a labelled
+    # A running Seekloft server (token with the ``search`` scope) and a labelled
     # dataset of its own content. Both are private: keep the dataset in data/.
-    FINDLING_URL=http://127.0.0.1:8080 FINDLING_TOKEN_FILE=~/.config/findling-token \\
+    SEEKLOFT_URL=http://127.0.0.1:8080 SEEKLOFT_TOKEN_FILE=~/.config/seekloft-token \\
         uv run python -m bench.eval_search --dataset data/eval/live.json
 
 ``--json out.json`` writes the run; ``--compare baseline.json`` prints each query's rank
@@ -161,24 +161,24 @@ def corpus_page(
 ) -> tuple[Page, list[Labelled], Callable[[], None]]:
     """Indexes the invented corpus into a throwaway index; returns a page, cases, cleanup."""
     from bench.eval_corpus import CASES, DOCS
-    from findling.config import SearchSettings
-    from findling.embed.builtin import BuiltinEmbedder
-    from findling.index.base import SearchQuery
-    from findling.index.meilisearch import MeilisearchIndex
-    from findling.ingest.pipeline import Pipeline
-    from findling.sdk import Item
-    from findling.state import StateStore
+    from seekloft.config import SearchSettings
+    from seekloft.embed.builtin import BuiltinEmbedder
+    from seekloft.index.base import SearchQuery
+    from seekloft.index.meilisearch import MeilisearchIndex
+    from seekloft.ingest.pipeline import Pipeline
+    from seekloft.sdk import Item
+    from seekloft.state import StateStore
 
     name = f"eval-{uuid.uuid4().hex[:8]}"
     index = MeilisearchIndex(
         MeilisearchIndex.Config(
-            url=os.environ.get("FINDLING_TEST_MEILI_URL", "http://127.0.0.1:7700"),
-            api_key=os.environ.get("FINDLING_TEST_MEILI_KEY"),
+            url=os.environ.get("SEEKLOFT_TEST_MEILI_URL", "http://127.0.0.1:7700"),
+            api_key=os.environ.get("SEEKLOFT_TEST_MEILI_KEY"),
             index_name=name,
         )
     )
     embedder = BuiltinEmbedder(
-        BuiltinEmbedder.Config(cache_dir=Path.home() / ".cache" / "findling-test-models")
+        BuiltinEmbedder.Config(cache_dir=Path.home() / ".cache" / "seekloft-test-models")
     )
     pipeline = Pipeline(index, embedder, StateStore(":memory:"))
     pipeline.prepare()
@@ -232,15 +232,15 @@ def corpus_page(
 def index_page(name: str, *, limit: int, ratio: float | None) -> Page:
     """An existing Meilisearch index (e.g. a copy of a real one), searched with this
     checkout's code and settings, which are applied to it first. Every source is visible."""
-    from findling.config import SearchSettings
-    from findling.embed.builtin import BuiltinEmbedder
-    from findling.index.base import SearchQuery
-    from findling.index.meilisearch import MeilisearchIndex
+    from seekloft.config import SearchSettings
+    from seekloft.embed.builtin import BuiltinEmbedder
+    from seekloft.index.base import SearchQuery
+    from seekloft.index.meilisearch import MeilisearchIndex
 
     index = MeilisearchIndex(
         MeilisearchIndex.Config(
-            url=os.environ.get("FINDLING_TEST_MEILI_URL", "http://127.0.0.1:7700"),
-            api_key=os.environ.get("FINDLING_TEST_MEILI_KEY"),
+            url=os.environ.get("SEEKLOFT_TEST_MEILI_URL", "http://127.0.0.1:7700"),
+            api_key=os.environ.get("SEEKLOFT_TEST_MEILI_KEY"),
             index_name=name,
             task_timeout=3600,
         )
@@ -345,12 +345,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--index",
-        help="search this existing index at FINDLING_TEST_MEILI_URL with this checkout's "
+        help="search this existing index at SEEKLOFT_TEST_MEILI_URL with this checkout's "
         "code (a copy of a real index); applies the current settings to it first",
     )
     parser.add_argument("--dataset", type=Path, default=Path("data/eval/live.json"))
-    parser.add_argument("--url", default=os.environ.get("FINDLING_URL", "http://127.0.0.1:8080"))
-    parser.add_argument("--token-file", type=Path, default=os.environ.get("FINDLING_TOKEN_FILE"))
+    parser.add_argument("--url", default=os.environ.get("SEEKLOFT_URL", "http://127.0.0.1:8080"))
+    parser.add_argument("--token-file", type=Path, default=os.environ.get("SEEKLOFT_TOKEN_FILE"))
     parser.add_argument("--limit", type=int, default=20, help="hits per page (the web app's)")
     parser.add_argument("--depth", type=int, default=50, help="score the first N hits of the list")
     parser.add_argument(
@@ -372,11 +372,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         page = index_page(args.index, limit=args.limit, ratio=args.ratio)
         cases = load_dataset(args.dataset)
     else:
-        token = os.environ.get("FINDLING_TOKEN")
+        token = os.environ.get("SEEKLOFT_TOKEN")
         if args.token_file:
             token = Path(args.token_file).expanduser().read_text().strip()
         if not token:
-            parser.error("set FINDLING_TOKEN or --token-file (a token with the search scope)")
+            parser.error("set SEEKLOFT_TOKEN or --token-file (a token with the search scope)")
         if not args.dataset.exists():
             parser.error(f"{args.dataset} does not exist (see the format in --help)")
         page = api_page(args.url, token, limit=args.limit, ratio=args.ratio)

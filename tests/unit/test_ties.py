@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
-from findling.index.base import SearchHit
-from findling.index.ties import spread_ties
+from seekloft.index.base import SearchHit
+from seekloft.index.ties import spread_ties
 
 
 def hit(source: str, item_id: str, score: float | None) -> SearchHit:

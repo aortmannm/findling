@@ -2,11 +2,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from findling.index.base import INDEX_SCHEMA
-from findling.ingest import pipeline as pipeline_module
-from findling.ingest.pipeline import Pipeline
-from findling.sdk import Item
-from findling.state import StateStore
+from seekloft.index.base import INDEX_SCHEMA
+from seekloft.ingest import pipeline as pipeline_module
+from seekloft.ingest.pipeline import Pipeline
+from seekloft.sdk import Item
+from seekloft.state import StateStore
 from tests.support import CountingEmbedder, MemoryIndex
 
 WHEN = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)

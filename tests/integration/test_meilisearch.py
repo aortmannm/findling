@@ -1,9 +1,9 @@
-"""The Meilisearch backend against a real server: `-m meili`, with FINDLING_TEST_MEILI_URL set.
+"""The Meilisearch backend against a real server: `-m meili`, with SEEKLOFT_TEST_MEILI_URL set.
 
     docker run -d -p 127.0.0.1:7701:7700 -e MEILI_MASTER_KEY=test-master-key-0123456789 \\
         getmeili/meilisearch:v1.60.1
-    export FINDLING_TEST_MEILI_URL=http://127.0.0.1:7701
-    export FINDLING_TEST_MEILI_KEY=test-master-key-0123456789
+    export SEEKLOFT_TEST_MEILI_URL=http://127.0.0.1:7701
+    export SEEKLOFT_TEST_MEILI_KEY=test-master-key-0123456789
     uv run pytest -m meili
 """
 
@@ -15,8 +15,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from findling.index.base import IndexChunk, SearchFilters, SearchQuery
-from findling.index.meilisearch import MeilisearchError, MeilisearchIndex, synonym_map
+from seekloft.index.base import IndexChunk, SearchFilters, SearchQuery
+from seekloft.index.meilisearch import MeilisearchError, MeilisearchIndex, synonym_map
 
 pytestmark = pytest.mark.meili
 
@@ -25,12 +25,12 @@ WHEN = datetime(2026, 2, 1, tzinfo=UTC)
 
 @pytest.fixture
 def index() -> Iterator[MeilisearchIndex]:
-    url = os.environ.get("FINDLING_TEST_MEILI_URL")
+    url = os.environ.get("SEEKLOFT_TEST_MEILI_URL")
     if not url:
-        pytest.skip("FINDLING_TEST_MEILI_URL is not set")
+        pytest.skip("SEEKLOFT_TEST_MEILI_URL is not set")
     config = MeilisearchIndex.Config(
         url=url,
-        api_key=os.environ.get("FINDLING_TEST_MEILI_KEY"),
+        api_key=os.environ.get("SEEKLOFT_TEST_MEILI_KEY"),
         index_name=f"test-{uuid.uuid4().hex[:8]}",
     )
     index = MeilisearchIndex(config)
@@ -330,3 +330,27 @@ def test_date_range_filter_and_undated_items(index: MeilisearchIndex) -> None:
     assert sorted(found(SearchFilters())) == ["jan", "mar", "undated"]
     everything = SearchFilters(date_from=datetime(2000, 1, 1, tzinfo=UTC))
     assert found(everything, "", newest_first=True) == ["mar", "jan"]
+
+
+def test_a_range_without_a_query_lists_every_item_in_it(index: MeilisearchIndex) -> None:
+    for n in range(6):
+        when = datetime(2026, 1, 1 + n, tzinfo=UTC)
+        index.replace_item(
+            "notes", str(n), [replace(chunk(str(n), 0, "Zelt", "Zelt", [1, 0, 0]), date=when)]
+        )
+    index.wait_for_tasks()
+    # The search box's limits on hits found only by meaning don't apply to a listing.
+    listing = SearchQuery(
+        "",
+        limit=4,
+        filters=SearchFilters(date_from=datetime(2026, 1, 1, tzinfo=UTC)),
+        newest_first=True,
+        max_semantic=3,
+        visible=ALL,
+    )
+    first = index.search(listing)
+    assert [h.item_id for h in first.hits] == ["5", "4", "3", "2"]
+    assert (first.totals, first.has_more) == ({"notes": 6}, True)
+    second = index.search(replace(listing, offset=4))
+    assert [h.item_id for h in second.hits] == ["1", "0"]
+    assert not second.has_more

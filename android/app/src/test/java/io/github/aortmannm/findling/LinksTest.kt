@@ -5,11 +5,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LinksTest {
-    private val server = "https://findling.example.com/"
+    private val server = "https://seekloft.example.com/"
 
     @Test
     fun `a server address without a scheme gets https`() {
-        assertEquals(Server.Valid("https://findling.example.com/", insecure = false), Server.parse(" findling.example.com "))
+        assertEquals(Server.Valid("https://seekloft.example.com/", insecure = false), Server.parse(" seekloft.example.com "))
         assertEquals(Server.Valid("https://localhost:8080/", insecure = false), Server.parse("localhost:8080"))
     }
 
@@ -20,7 +20,7 @@ class LinksTest {
 
     @Test
     fun `a server address keeps its path and drops query and fragment`() {
-        assertEquals(Server.Valid("https://example.com/findling/", insecure = false), Server.parse("https://example.com/findling?x=1#y"))
+        assertEquals(Server.Valid("https://example.com/seekloft/", insecure = false), Server.parse("https://example.com/seekloft?x=1#y"))
     }
 
     @Test
@@ -32,17 +32,17 @@ class LinksTest {
     }
 
     @Test
-    fun `links on the Findling origin stay inside the app`() {
-        assertEquals(Route.INSIDE, route("https://findling.example.com/account", server))
-        assertEquals(Route.INSIDE, route("https://FINDLING.example.com:443/?q=x", server))
+    fun `links on the Seekloft origin stay inside the app`() {
+        assertEquals(Route.INSIDE, route("https://seekloft.example.com/account", server))
+        assertEquals(Route.INSIDE, route("https://SEEKLOFT.example.com:443/?q=x", server))
     }
 
     @Test
     fun `every other web link goes to the default browser`() {
         assertEquals(Route.OUTSIDE, route("https://paperless.example.com/documents/1/details", server))
-        assertEquals(Route.OUTSIDE, route("http://findling.example.com/", server))
-        assertEquals(Route.OUTSIDE, route("https://findling.example.com:8443/", server))
-        assertEquals(Route.OUTSIDE, route("https://findling.example.com.evil.example/", server))
+        assertEquals(Route.OUTSIDE, route("http://seekloft.example.com/", server))
+        assertEquals(Route.OUTSIDE, route("https://seekloft.example.com:8443/", server))
+        assertEquals(Route.OUTSIDE, route("https://seekloft.example.com.evil.example/", server))
     }
 
     @Test
@@ -54,7 +54,7 @@ class LinksTest {
 
     @Test
     fun `local schemes never load`() {
-        for (url in listOf("file:///data/x", "content://x/y", "javascript:alert(1)", "data:text/html,x", "blob:https://findling.example.com/1")) {
+        for (url in listOf("file:///data/x", "content://x/y", "javascript:alert(1)", "data:text/html,x", "blob:https://seekloft.example.com/1")) {
             assertEquals(url, Route.BLOCK, route(url, server))
         }
     }

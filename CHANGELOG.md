@@ -6,6 +6,59 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-23
+
+### Changed
+
+- **New logo for the new name** (patch): a house whose round attic window is a
+  magnifier. It replaces the boulder in the web app, the browser and phone icons, the
+  Android app and the docs. Android's single-colour themed icon now shows the
+  magnifier too.
+
+## [0.3.0] - 2026-12-23
+
+### Changed
+
+- **Findling is now called Seekloft** (minor, **BREAKING** for the containers). The
+  image is `ghcr.io/aortmannm/seekloft`, and the compose project, service and
+  containers are called `seekloft`. **Migration:** run `docker compose down` with the
+  old `compose.yaml` before you copy in the new one; the data folders stay the same.
+  The package, command, `SEEKLOFT_*` variables, `seekloft.toml`, entry-point groups,
+  headers and the apps use the new name too. The Findling and Recallo names of these
+  are still accepted for a deprecation period, no re-index is needed, and nobody is
+  signed out. See "Upgrading from Findling or Recallo" in docs/DEPLOY.md.
+- **`compose.yaml` runs the published image** (minor) instead of building one:
+  `ghcr.io/aortmannm/seekloft`, `latest` or the release in `SEEKLOFT_VERSION`.
+  Update with `docker compose pull && docker compose up -d`. To keep building from
+  your checkout, add the new `compose.build.yaml` (docs/DEPLOY.md, "The image").
+
+### Fixed
+
+- **Setup docs that didn't work in Docker** (patch). A password on plain
+  `http://127.0.0.1:8080` needs `SEEKLOFT_AUTH__ALLOW_INSECURE_HTTP=true`, and a proxy
+  on the same host has to be trusted by the Docker gateway's address, not `127.0.0.1`.
+
+## [0.2.3] - 2026-12-23
+
+### Fixed
+
+- **A time range without a query lists every item in it** (patch). Each page showed
+  at most three hits, because the limit for hits found only by meaning
+  (`search.max_semantic`) was applied to the listing, and the totals were too high.
+
+## [0.2.2] - 2026-12-21
+
+### Fixed
+
+- **The arm64 container image builds again** (patch). The web app is now built
+  natively on the build machine instead of under arm64 emulation, where Node
+  crashed with "illegal instruction". The output is the same static files.
+
+## [0.2.1] - 2026-12-21
+
+Tagged but never published: its arm64 image failed to build. Use 0.2.2, which
+contains these changes.
+
 ### Changed
 
 - **Less memory for the built-in embedder** (patch). `batch_size` now defaults to 1
@@ -14,6 +67,12 @@ All notable changes to this project are documented here. The format follows
   0.5 GB lower). The phone's offline model is unloaded once every item has its
   vector and loads again when new items arrive (about 0.6 GB less while idle). Set
   `[embedder] batch_size` to keep the old value.
+
+### Fixed
+
+- **Multi-select checkboxes keep every ticked value** (patch). Ticking a second
+  scope for a new API token (or a second user in a source's sharing panel)
+  replaced the first instead of adding to it.
 
 ## [0.2.0] - 2026-12-14
 
@@ -573,7 +632,12 @@ All notable changes to this project are documented here. The format follows
   `connector new`, `connector list`.
 - `compose.yaml` with `ollama` and `tika` profiles, Dockerfile, CI.
 
-[Unreleased]: https://github.com/aortmannm/findling/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/aortmannm/findling/compare/v0.1.1...v0.2.0
-[0.1.1]: https://github.com/aortmannm/findling/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/aortmannm/findling/releases/tag/v0.1.0
+[Unreleased]: https://github.com/aortmannm/seekloft/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/aortmannm/seekloft/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/aortmannm/seekloft/compare/v0.2.3...v0.3.0
+[0.2.3]: https://github.com/aortmannm/seekloft/compare/v0.2.2...v0.2.3
+[0.2.2]: https://github.com/aortmannm/seekloft/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/aortmannm/seekloft/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/aortmannm/seekloft/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/aortmannm/seekloft/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/aortmannm/seekloft/releases/tag/v0.1.0

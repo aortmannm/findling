@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from findling.embed.cpus import indexing_threads, usable_cpus
+from seekloft.embed.cpus import indexing_threads, usable_cpus
 
 
 def cgroup_v2(tmp_path: Path, cpu_max: str) -> Path:

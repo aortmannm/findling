@@ -6,10 +6,10 @@ details page in Paperless.
 
 ## Setup
 
-1. In Paperless, create a user `findling` with **view** permissions only
+1. In Paperless, create a user `seekloft` with **view** permissions only
    (Documents, Tags, Correspondents, Document types) and create an API token for
    it (Profile → API Auth Token).
-2. Add to `findling.toml`:
+2. Add to `seekloft.toml`:
 
    ```toml
    [connectors.paperless]
@@ -23,15 +23,15 @@ details page in Paperless.
 
 ## Live updates
 
-Findling polls `modified__gt` every `poll_interval` seconds (default 60). For
+Seekloft polls `modified__gt` every `poll_interval` seconds (default 60). For
 updates within seconds, add a Paperless workflow:
 
 - Trigger: *Document added* and *Document updated*.
-- Action: *Webhook*, URL `http://findling.example:8080/api/v1/hooks/paperless`,
-  header `X-Findling-Secret: <webhook_secret>`, body `{"id": "{doc_id}"}`
+- Action: *Webhook*, URL `http://seekloft.example:8080/api/v1/hooks/paperless`,
+  header `X-Seekloft-Secret: <webhook_secret>`, body `{"id": "{doc_id}"}`
   (use the placeholder for the document id that your Paperless version offers).
 
-Paperless has no list of deleted documents. Deletions disappear from Findling
+Paperless has no list of deleted documents. Deletions disappear from Seekloft
 with the daily full sync.
 
 ## What is indexed

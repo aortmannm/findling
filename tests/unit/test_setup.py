@@ -5,11 +5,11 @@ from typing import Any
 import httpx
 import pytest
 
-from findling.connectors.homeassistant import HomeAssistantConnector
-from findling.connectors.immich import ImmichConnector
-from findling.connectors.paperless import PaperlessConnector
-from findling.sdk import Connector
-from findling.setup import (
+from seekloft.connectors.homeassistant import HomeAssistantConnector
+from seekloft.connectors.immich import ImmichConnector
+from seekloft.connectors.paperless import PaperlessConnector
+from seekloft.sdk import Connector
+from seekloft.setup import (
     ScanError,
     Scanner,
     check_connection,

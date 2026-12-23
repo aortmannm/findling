@@ -6,13 +6,13 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from findling.api.app import create_app
-from findling.config import Settings
-from findling.ingest.extract import Extractors
-from findling.ingest.pipeline import Pipeline
-from findling.runtime import Runtime
-from findling.state import StateStore
-from findling.sync import SyncEngine
+from seekloft.api.app import create_app
+from seekloft.config import Settings
+from seekloft.ingest.extract import Extractors
+from seekloft.ingest.pipeline import Pipeline
+from seekloft.runtime import Runtime
+from seekloft.state import StateStore
+from seekloft.sync import SyncEngine
 from tests.support import CountingEmbedder, ListConnector, MemoryIndex
 
 ADMIN_PASSWORD = "correct horse battery staple"
@@ -39,7 +39,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Runtime:
 def client(runtime: Runtime) -> Iterator[TestClient]:
     """Signed in as an admin, sending the CSRF header like the web app does."""
     with TestClient(
-        create_app(lambda: runtime, background_sync=False), headers={"X-Findling-CSRF": "1"}
+        create_app(lambda: runtime, background_sync=False), headers={"X-Seekloft-CSRF": "1"}
     ) as client:
         runtime.auth.create_user("admin", ADMIN_PASSWORD, "admin")
         signed_in = client.post(
@@ -52,6 +52,6 @@ def client(runtime: Runtime) -> Iterator[TestClient]:
 @pytest.fixture
 def anonymous(runtime: Runtime) -> Iterator[TestClient]:
     with TestClient(
-        create_app(lambda: runtime, background_sync=False), headers={"X-Findling-CSRF": "1"}
+        create_app(lambda: runtime, background_sync=False), headers={"X-Seekloft-CSRF": "1"}
     ) as client:
         yield client

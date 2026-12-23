@@ -1,0 +1,7 @@
+# Builds the image from this checkout instead of downloading the published one:
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+# See docs/DEPLOY.md ("The image").
+services:
+  seekloft:
+    build: .
+    image: seekloft:local

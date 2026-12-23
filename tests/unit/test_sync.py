@@ -2,10 +2,10 @@ from collections.abc import Iterator, Sequence
 
 import pytest
 
-from findling.ingest.pipeline import Pipeline
-from findling.sdk import Bookmark, Checkpoint, CursorExpiredError, Delete, Item, Reconcile
-from findling.state import StateStore
-from findling.sync import Progress, SyncEngine
+from seekloft.ingest.pipeline import Pipeline
+from seekloft.sdk import Bookmark, Checkpoint, CursorExpiredError, Delete, Item, Reconcile
+from seekloft.state import StateStore
+from seekloft.sync import Progress, SyncEngine
 from tests.support import CountingEmbedder, ListConnector, MemoryIndex
 
 

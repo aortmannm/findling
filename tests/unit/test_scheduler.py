@@ -4,10 +4,10 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import cast
 
-from findling.runtime import Runtime
-from findling.scheduler import FULL_SYNC_EVERY, MAX_BACKOFF, Schedule, Scheduler
-from findling.state import StateStore
-from findling.sync import SyncReport
+from seekloft.runtime import Runtime
+from seekloft.scheduler import FULL_SYNC_EVERY, MAX_BACKOFF, Schedule, Scheduler
+from seekloft.state import StateStore
+from seekloft.sync import SyncReport
 
 
 def test_everything_is_due_at_start_then_after_its_interval() -> None:

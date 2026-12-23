@@ -1,5 +1,5 @@
 /**
- * Reactive connection state: is the Findling server reachable right now?
+ * Reactive connection state: is the Seekloft server reachable right now?
  *
  * `navigator.onLine` only tells you if the device has *any* network; the server
  * can still be unreachable (VPN down, local network only). This module tracks

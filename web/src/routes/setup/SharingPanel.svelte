@@ -70,7 +70,7 @@ async function save(event: SubmitEvent): Promise<void> {
 
 <form class="panel" onsubmit={save}>
   {#if source.pinned}
-    <Notice tone="info">Who sees this source is set in findling.toml; change it there.</Notice>
+    <Notice tone="info">Who sees this source is set in seekloft.toml; change it there.</Notice>
   {/if}
   <FieldBox label="Who finds its items">
     <Select bind:value={visibility} disabled={source.pinned}>

@@ -1,7 +1,7 @@
 # API
 
 The REST API lives under `/api/v1`; its OpenAPI schema is at
-`/api/v1/openapi.json` (admins). Its `info.version` is the Findling version; see
+`/api/v1/openapi.json` (admins). Its `info.version` is the Seekloft version; see
 [RELEASING.md](RELEASING.md) for what may change between versions.
 
 ## Search and paging
@@ -56,7 +56,7 @@ sign-in check or the framework, has one shape:
 - `message` is for people and may change; show it, don't parse it.
 - Headers still matter where noted (`Retry-After` on `throttled`).
 
-The codes live in `findling.api.errors.Code`.
+The codes live in `seekloft.api.errors.Code`.
 
 | Code | Status | Meaning |
 |---|---|---|
@@ -67,11 +67,11 @@ The codes live in `findling.api.errors.Code`.
 | `conflict` | 409 | |
 | `too_many_requests` | 429 | |
 | `internal_error` | 500 | A bug; details are in the server log only |
-| `upstream_error` | 502 | A service Findling called failed (e.g. an OAuth token endpoint) |
+| `upstream_error` | 502 | A service Seekloft called failed (e.g. an OAuth token endpoint) |
 | `unavailable` | 503 | |
 | `not_set_up` | 401 | The first-start wizard hasn't run yet |
 | `sign_in_required` | 401 | No valid session or API token |
-| `csrf_failed` | 403 | `X-Findling-CSRF: 1` missing, or a foreign `Origin` |
+| `csrf_failed` | 403 | `X-Seekloft-CSRF: 1` missing, or a foreign `Origin` |
 | `outside_open_networks` | 403, 400 | No-login mode, and the client isn't in `auth.open_networks` |
 | `no_accounts` | 404 | Account endpoints in no-login mode |
 | `totp_enrollment_required` | 403 | Admins must set up two-factor codes first |
@@ -89,7 +89,7 @@ The codes live in `findling.api.errors.Code`.
 | `feature_disabled` | 404 | Switched off in the configuration (answer model, offline copy, setup API) |
 | `wrong_webhook_secret` | 403 | |
 | `original_unavailable` | 404 | The service didn't hand out the item's original file |
-| `defined_in_config` | 409 | The source is defined in `findling.toml` and can't be changed from the web app |
+| `defined_in_config` | 409 | The source is defined in `seekloft.toml` and can't be changed from the web app |
 | `scan_running` | 429 | One network scan at a time |
 | `provider_error` | 400 | The OAuth provider refused the sign-in |
 

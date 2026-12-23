@@ -5,9 +5,9 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from findling.connectors.imap import ImapConfig, ImapConnector
-from findling.sdk import Bookmark, Checkpoint, Item, Reconcile
-from findling.testing import ConnectorConformance
+from seekloft.connectors.imap import ImapConfig, ImapConnector
+from seekloft.sdk import Bookmark, Checkpoint, Item, Reconcile
+from seekloft.testing import ConnectorConformance
 from tests.fakes.imap import PASSWORD, ROUNDCUBE, USER, FakeImapServer
 
 _WRITES = ("STORE", "COPY", "MOVE", "EXPUNGE", "APPEND", "DELETE", "SELECT", "CREATE", "RENAME")

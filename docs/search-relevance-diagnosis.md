@@ -33,17 +33,17 @@ git-ignored `data/eval/`.
 
 ```sh
 # Invented corpus, throwaway index, same search code and settings as /api/v1/search:
-docker run -d --rm --name findling-eval-meili -p 127.0.0.1:7701:7700 getmeili/meilisearch:v1.58.0
-FINDLING_TEST_MEILI_URL=http://127.0.0.1:7701 uv run python -m bench.eval_search --corpus --top
+docker run -d --rm --name seekloft-eval-meili -p 127.0.0.1:7701:7700 getmeili/meilisearch:v1.58.0
+SEEKLOFT_TEST_MEILI_URL=http://127.0.0.1:7701 uv run python -m bench.eval_search --corpus --top
 
 # The real installation: a search-scope token and a private labelled dataset in data/
-FINDLING_URL=http://<host>:8080 FINDLING_TOKEN_FILE=<token file> \
+SEEKLOFT_URL=http://<host>:8080 SEEKLOFT_TOKEN_FILE=<token file> \
     uv run python -m bench.eval_search --dataset data/eval/live.json --top
 ```
 
 - To measure a change on real data before it is deployed, load a copy of the real index
   (its documents with `retrieveVectors`) into the eval Meilisearch and run
-  `FINDLING_TEST_MEILI_URL=http://127.0.0.1:7701 uv run python -m bench.eval_search --index
+  `SEEKLOFT_TEST_MEILI_URL=http://127.0.0.1:7701 uv run python -m bench.eval_search --index
   <copy> --dataset data/eval/live.json`. It applies this checkout's index settings to the
   copy and searches it with this checkout's code and the built-in model, every source
   visible.
@@ -143,7 +143,7 @@ on. This probably blurs document vectors. It is not measured here.
 | sortableAttributes | `updated, date` | Used only for "newest first". |
 | distinctAttribute | `item_key` | One hit per item. Correct. |
 | prefixSearch | `indexingTime` (default) | Prefixes of the last query word match: "bill" matches "billig…", which lifts an unrelated mail to #1 for `<retailer> bill`. |
-| embedders | `default`: userProvided, 768 dimensions | Vectors come from Findling. |
+| embedders | `default`: userProvided, 768 dimensions | Vectors come from Seekloft. |
 
 ## 4. The hybrid layer
 
@@ -221,7 +221,7 @@ holds or improves both. Each fix names the root cause it addresses.
 
 1. **Make the merge fair (1).** Stop comparing raw scores across the two lists. Options,
    cheapest first:
-   - Fuse by rank in Findling. Run the keyword query and the vector query separately (two
+   - Fuse by rank in Seekloft. Run the keyword query and the vector query separately (two
      queries in one `/multi-search`) and merge with reciprocal-rank fusion
      (`1/(60+rank_kw) + 1/(60+rank_vec)`). A keyword hit that matches the rare word (the
      brand) then outranks a vector-only neighbour. This keeps `/api/search` free of LLM
@@ -234,7 +234,7 @@ holds or improves both. Each fix names the root cause it addresses.
 2. **Synonyms (3).** Set Meilisearch `synonyms` from config, with a shipped default set:
    `rechnung ↔ invoice ↔ bill`, `quittung ↔ receipt ↔ beleg ↔ kassenbon`, plus
    `rechnung → quittung, beleg` one-way if the eval supports it. Synonyms are a settings
-   update: Meilisearch reindexes them itself, and Findling needs no reindex. Keep the list
+   update: Meilisearch reindexes them itself, and Seekloft needs no reindex. Keep the list
    in config (owner-editable), not hard-coded.
 3. **Never drop the rare word (3).** With synonyms in place, re-check `matchingStrategy`.
    Options: `last`, or keep `frequency` and add a second keyword query that requires the
@@ -245,7 +245,7 @@ holds or improves both. Each fix names the root cause it addresses.
    searchable attribute right after `title`: `[title, keywords, tags, text]`. Include it in
    the embedding input (`title + keywords + chunk`). This keeps core free of service names.
    It needs an `INDEX_SCHEMA` bump, because the embedding input changes, so every source
-   reindexes once (automatic on the next start; `findling sync --reindex` forces it).
+   reindexes once (automatic on the next start; `seekloft sync --reindex` forces it).
 5. **A tie-breaker (2).** After the existing rules, prefer items where more query words
    match in `title`/`keywords` (`exactness` does part of this; move `attributeRank` before
    `proximity`), then a per-kind prior. For example, add a numeric `boost` attribute
@@ -344,7 +344,7 @@ correspondents in the corpus: `autohaus beispiel wartung` 5 → 1, `kaufhaus mus
    the document type. It is searchable right after the title:
    `searchableAttributes = [title, keywords, tags, text]`, so tags also move ahead of the
    OCR text.
-3. **Ordered ties** (root cause 2). `findling.index.ties.spread_ties` orders each run of
+3. **Ordered ties** (root cause 2). `seekloft.index.ties.spread_ties` orders each run of
    hits with the same score by source: the sources with the fewest hits in the run come
    first. One archived document then comes before a sender's twelve mails. Scores step
    down by at most 1e-6 per group so they still agree with the order. Hits whose order is
@@ -374,11 +374,11 @@ for `windshield replacement` (live, miss), `e-vignette quittung` (live, 3) and
 (embedding plus every page) took 98 ms after and 122 ms before, on the same local copy.
 
 **Reindexing:** none needed, and no `INDEX_SCHEMA` bump. Synonyms and the new
-`searchableAttributes` are index settings. Findling writes them at start, and then
+`searchableAttributes` are index settings. Seekloft writes them at start, and then
 Meilisearch rebuilds its keyword structures in the background (a few minutes for about
 140k chunks; search keeps working). Paperless documents get `keywords` on the next daily
 full sync, because their content hash changes. For it to happen at once, run
-`findling sync <paperless source> --full`. Vectors don't change, so nothing is embedded
+`seekloft sync <paperless source> --full`. Vectors don't change, so nothing is embedded
 again.
 
 Corpus run: `bench/eval-fixes-corpus.json`.

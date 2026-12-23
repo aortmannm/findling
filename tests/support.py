@@ -5,9 +5,9 @@ from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime
 
-from findling.health import Health
-from findling.index.base import IndexChunk, SearchFilters, SearchHit, SearchQuery, SearchResults
-from findling.sdk import Bookmark, Checkpoint, Connector, ConnectorConfig, Delete, Item, Reconcile
+from seekloft.health import Health
+from seekloft.index.base import IndexChunk, SearchFilters, SearchHit, SearchQuery, SearchResults
+from seekloft.sdk import Bookmark, Checkpoint, Connector, ConnectorConfig, Delete, Item, Reconcile
 
 
 class MemoryIndex:

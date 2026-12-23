@@ -1,10 +1,10 @@
 /**
- * Calls to the Findling API with the session cookie. Every request carries the CSRF
+ * Calls to the Seekloft API with the session cookie. Every request carries the CSRF
  * header the server requires; a 401 sends the user to the sign-in page (only when
  * the server is reachable, so an offline app never bounces to login).
  */
 
-export const CSRF_HEADER = "X-Findling-CSRF";
+export const CSRF_HEADER = "X-Seekloft-CSRF";
 
 /** Called on every successful or failed API fetch; set by the connection tracker. */
 let _onReached: (() => void) | undefined;
