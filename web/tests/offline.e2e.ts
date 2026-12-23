@@ -65,7 +65,11 @@ const bundle = (seq: number, ids: string[], remaining: number) => ({
 });
 
 test("shows the running download and continues after a request hangs", async ({ page }) => {
-  let hang = true;
+  let dropped = false;
+  let onDropped = (): void => {};
+  const hanging = new Promise<void>((resolve) => {
+    onDropped = resolve;
+  });
   await page.clock.install();
   await page.route("**/api/v1/**", (route) => {
     const url = new URL(route.request().url());
@@ -76,7 +80,10 @@ test("shows the running download and continues after a request hangs", async ({ 
     if (url.pathname === "/api/v1/offline/bundle") {
       if (url.searchParams.get("since") === "0")
         return route.fulfill({ json: bundle(2, ["a", "b"], 1) });
-      if (hang) return; // never answered
+      if (!dropped) {
+        dropped = true;
+        return onDropped(); // the first request for the second page is never answered
+      }
       return route.fulfill({ json: bundle(3, ["c"], 0) });
     }
     return route.fulfill({ status: 404, json: { error: { code: "not_found" } } });
@@ -90,7 +97,7 @@ test("shows the running download and continues after a request hangs", async ({ 
     "2",
   );
 
-  hang = false;
+  await hanging;
   await page.clock.fastForward(21_000); // the hanging request is given up
   await expect(main.getByText("Offline copy on this device: 2 items")).toBeVisible();
   await page.clock.fastForward(6_000); // and tried again
