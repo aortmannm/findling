@@ -4,8 +4,8 @@ from typing import ClassVar
 import docx
 import httpx
 
-from findling.ingest.extract import Extractors, guess_mime
-from findling.ingest.extractors import TikaExtractor
+from seekloft.ingest.extract import Extractors, guess_mime
+from seekloft.ingest.extractors import TikaExtractor
 
 
 def minimal_pdf(text: str) -> bytes:

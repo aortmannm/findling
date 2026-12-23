@@ -64,7 +64,7 @@ let index: MiniSearch<OfflineItem> | undefined;
 let byKey = new Map<string, OfflineItem>();
 
 function database(): Promise<IDBPDatabase<Schema>> {
-  // Named before the rename (Recallo); kept so phones keep their offline copy and files.
+  // Named before the renames (Recallo); kept so phones keep their offline copy and files.
   db ??= openDB<Schema>("recallo", 2, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
@@ -364,7 +364,7 @@ export async function search(
     });
 }
 
-/** Download an item's original file from its service (through Findling) and keep it. */
+/** Download an item's original file from its service (through Seekloft) and keep it. */
 export async function pin(source: string, id: string, title: string): Promise<Pin> {
   const response = await apiFetch(
     `/api/v1/items/${encodeURIComponent(source)}/${encodeURIComponent(id)}/original`,

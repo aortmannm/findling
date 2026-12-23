@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from findling.embed.builtin import FLOAT32_MODEL, BuiltinEmbedder
+from seekloft.embed.builtin import FLOAT32_MODEL, BuiltinEmbedder
 
 pytestmark = pytest.mark.model
 
@@ -17,7 +17,7 @@ def cosine(a: list[float], b: list[float]) -> float:
 
 @pytest.fixture(scope="module")
 def embedder() -> BuiltinEmbedder:
-    cache = Path.home() / ".cache" / "findling-test-models"
+    cache = Path.home() / ".cache" / "seekloft-test-models"
     return BuiltinEmbedder(BuiltinEmbedder.Config(cache_dir=cache))
 
 

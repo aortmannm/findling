@@ -13,9 +13,9 @@ from urllib.parse import quote, unquote
 
 import httpx
 
-from findling.testing import FakeService, route
+from seekloft.testing import FakeService, route
 
-USER = "findling"
+USER = "seekloft"
 APP_PASSWORD = "nextcloud-app-password"
 DAV = f"/remote.php/dav/files/{USER}"
 T0 = datetime(2026, 1, 5, 9, 0, tzinfo=UTC)

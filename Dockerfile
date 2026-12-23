@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Findling: API, web app, connectors and the built-in embedder in one image.
+# Seekloft: API, web app, connectors and the built-in embedder in one image.
 
 # Base images pinned by digest; Dependabot proposes updates (.github/dependabot.yml).
 # The web build is static files, the same for every platform: build it natively
@@ -19,35 +19,35 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
 COPY README.md LICENSE ./
 COPY app ./app
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable --reinstall-package findling
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable --reinstall-package seekloft
 
 FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 # Set by the release workflow from pyproject.toml (docs/RELEASING.md); "dev" for local builds.
 ARG VERSION=dev
 ARG REVISION=unknown
-LABEL org.opencontainers.image.title="Findling" \
+LABEL org.opencontainers.image.title="Seekloft" \
       org.opencontainers.image.description="Local search across your self-hosted services" \
       org.opencontainers.image.licenses="MIT" \
-      org.opencontainers.image.source="https://github.com/aortmannm/findling" \
+      org.opencontainers.image.source="https://github.com/aortmannm/seekloft" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}"
-RUN useradd --system --uid 10001 --home-dir /data findling \
-    && mkdir -p /data /config /connectors && chown findling /data
+RUN useradd --system --uid 10001 --home-dir /data seekloft \
+    && mkdir -p /data /config /connectors && chown seekloft /data
 COPY --from=build /app/.venv /app/.venv
 COPY --from=web /web/build /app/web
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     HF_HUB_DISABLE_PROGRESS_BARS=1 \
-    FINDLING_DATA_DIR=/data \
-    FINDLING_WEB_DIR=/app/web \
-    FINDLING_CONNECTORS_DIR=/connectors \
-    FINDLING_HOST=0.0.0.0
-# findling.toml is read from the working directory if it exists (mount ./config here).
+    SEEKLOFT_DATA_DIR=/data \
+    SEEKLOFT_WEB_DIR=/app/web \
+    SEEKLOFT_CONNECTORS_DIR=/connectors \
+    SEEKLOFT_HOST=0.0.0.0
+# seekloft.toml is read from the working directory if it exists (mount ./config here).
 WORKDIR /config
-USER findling
+USER seekloft
 VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health', timeout=4)"]
-ENTRYPOINT ["findling"]
+ENTRYPOINT ["seekloft"]
 CMD ["serve"]

@@ -126,7 +126,7 @@ function useSuggestion(noteId: string, items: CheckItem[], suggestion: { text: s
 const STATUS_LABEL = { synced: "Synced", pending: "Saving…", offline: "Offline" } as const;
 </script>
 
-<svelte:head><title>Notes · Findling</title></svelte:head>
+<svelte:head><title>Notes · Seekloft</title></svelte:head>
 
 <Page title="Notes" description="Local checklists — works offline, syncs when connected." wide>
   <div class="top-bar">

@@ -9,9 +9,9 @@ import math
 import time
 
 from bench.corpus import DOCS, QUERIES
-from findling.embed.base import Embedder
-from findling.embed.builtin import BuiltinEmbedder
-from findling.embed.ollama import OllamaEmbedder
+from seekloft.embed.base import Embedder
+from seekloft.embed.builtin import BuiltinEmbedder
+from seekloft.embed.ollama import OllamaEmbedder
 
 
 def _cosine(a: list[float], b: list[float]) -> float:

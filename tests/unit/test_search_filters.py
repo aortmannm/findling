@@ -2,10 +2,10 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from findling.api.errors import ApiError
-from findling.api.filters import search_filters
-from findling.index.base import SearchFilters
-from findling.index.meilisearch import filter_expression
+from seekloft.api.errors import ApiError
+from seekloft.api.filters import search_filters
+from seekloft.index.base import SearchFilters
+from seekloft.index.meilisearch import filter_expression
 
 JAN = datetime(2026, 1, 1, tzinfo=UTC)
 FEB = datetime(2026, 2, 1, tzinfo=UTC)

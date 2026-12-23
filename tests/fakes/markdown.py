@@ -6,7 +6,7 @@ from urllib.parse import unquote
 
 import httpx
 
-from findling.testing import FakeService, route
+from seekloft.testing import FakeService, route
 
 
 class FakeNotesFolder(FakeService):

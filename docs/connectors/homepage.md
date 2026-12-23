@@ -21,7 +21,7 @@ next sync.
 
 ## Setup: over HTTP (recommended)
 
-Findling reads `/api/services` and `/api/bookmarks`, the same lists the
+Seekloft reads `/api/services` and `/api/bookmarks`, the same lists the
 dashboard itself loads. This includes services Homepage finds through Docker or
 Kubernetes labels. No token is needed.
 
@@ -30,8 +30,8 @@ Kubernetes labels. No token is needed.
 url = "http://homepage.example:3000"
 ```
 
-**Allow Findling's host name.** Homepage v1 answers only to host names listed in
-`HOMEPAGE_ALLOWED_HOSTS`. Findling sends the `host:port` of `url` (above:
+**Allow Seekloft's host name.** Homepage v1 answers only to host names listed in
+`HOMEPAGE_ALLOWED_HOSTS`. Seekloft sends the `host:port` of `url` (above:
 `homepage.example:3000`), so that value must be in the list, e.g. in Homepage's
 compose file:
 
@@ -52,22 +52,22 @@ source secret.
 ```toml
 [connectors.homepage]
 url = "https://dashboard.example.com"
-username = "findling"
+username = "seekloft"
 password = "${HOMEPAGE_PASSWORD}"
 ```
 
 Homepage's **own** sign-in (`HOMEPAGE_AUTH_ENABLED=true`) uses a browser
-session that Findling can't open; the source then shows a 401. Read the config
+session that Seekloft can't open; the source then shows a 401. Read the config
 folder instead.
 
 ## Setup: from the config folder
 
-If Findling runs on the same machine as Homepage, it can read
+If Seekloft runs on the same machine as Homepage, it can read
 `services.yaml` and `bookmarks.yaml` directly. Mount Homepage's config folder
-read-only into the Findling container:
+read-only into the Seekloft container:
 
 ```yaml
-# compose.yaml, service findling
+# compose.yaml, service seekloft
 volumes:
   - /srv/homepage/config:/homepage-config:ro
 ```
@@ -84,5 +84,5 @@ from Docker labels, and `{{HOMEPAGE_VAR_…}}` placeholders stay unresolved (an
 ## Live updates
 
 Homepage has no change feed and only a few dozen entries, so every
-`poll_interval` seconds Findling reads both lists in full and indexes only the
+`poll_interval` seconds Seekloft reads both lists in full and indexes only the
 entries whose content changed.

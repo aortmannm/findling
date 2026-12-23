@@ -6,13 +6,13 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from findling.api.app import create_app
-from findling.connectors.registry import discover
-from findling.index.meilisearch import MeilisearchError
-from findling.offline import OfflineStore
-from findling.runtime import Runtime
-from findling.sdk import ConnectorConfig
-from findling.sync import SyncReport
+from seekloft.api.app import create_app
+from seekloft.connectors.registry import discover
+from seekloft.index.meilisearch import MeilisearchError
+from seekloft.offline import OfflineStore
+from seekloft.runtime import Runtime
+from seekloft.sdk import ConnectorConfig
+from seekloft.sync import SyncReport
 from tests.support import CountingEmbedder, ListConnector
 
 
@@ -159,24 +159,24 @@ def test_webhooks_need_the_configured_secret(client: TestClient, runtime: Runtim
     connector.config = ConnectorConfig(webhook_secret="hook-secret")
     assert client.post("/api/v1/hooks/notes", json={}).status_code == 403
     response = client.post(
-        "/api/v1/hooks/notes", json={}, headers={"X-Findling-Secret": "hook-secret"}
+        "/api/v1/hooks/notes", json={}, headers={"X-Seekloft-Secret": "hook-secret"}
     )
     assert response.status_code == 404  # ListConnector has no webhook support
     assert "no webhook support" in response.json()["error"]["message"]
 
 
 def test_serves_the_built_web_app(runtime: Runtime, tmp_path: Path) -> None:
-    (tmp_path / "index.html").write_text("<title>Findling</title>")
+    (tmp_path / "index.html").write_text("<title>Seekloft</title>")
     app = create_app(lambda: runtime, background_sync=False, web_dir=tmp_path)
     with TestClient(app) as client:
-        assert "<title>Findling</title>" in client.get("/").text
+        assert "<title>Seekloft</title>" in client.get("/").text
         assert client.get("/api/v1/health").status_code == 200
 
 
 def test_hashed_build_files_are_cached_for_good_and_pages_revalidated(
     runtime: Runtime, tmp_path: Path
 ) -> None:
-    (tmp_path / "index.html").write_text("<title>Findling</title>")
+    (tmp_path / "index.html").write_text("<title>Seekloft</title>")
     (tmp_path / "service-worker.js").write_text("// sw")
     (tmp_path / "_app" / "immutable").mkdir(parents=True)
     (tmp_path / "_app" / "immutable" / "app.abc123.js").write_text("let a = 1;\n" * 500)
@@ -191,7 +191,7 @@ def test_hashed_build_files_are_cached_for_good_and_pages_revalidated(
 
 def test_search_says_when_the_index_is_not_ready(client: TestClient, runtime: Runtime) -> None:
     def broken(query: object) -> list[object]:
-        raise MeilisearchError("Index `findling` not found.")
+        raise MeilisearchError("Index `seekloft` not found.")
 
     runtime.index.search = broken  # type: ignore[method-assign,assignment]
     response = client.get("/api/v1/search", params={"q": "zelt"})
@@ -237,7 +237,7 @@ def test_offline_bundle_endpoint(client: TestClient, runtime: Runtime) -> None:
 def test_links_point_to_the_public_url_without_reindexing(
     client: TestClient, runtime: Runtime
 ) -> None:
-    from findling.sdk import HttpConnectorConfig
+    from seekloft.sdk import HttpConnectorConfig
 
     connector = runtime.connectors["notes"]
     assert isinstance(connector, ListConnector)
@@ -256,7 +256,7 @@ def test_links_point_to_the_public_url_without_reindexing(
 def test_the_retired_web_app_setting_still_loads_but_adds_no_app_link(
     client: TestClient, runtime: Runtime
 ) -> None:
-    from findling.sdk import HttpConnectorConfig
+    from seekloft.sdk import HttpConnectorConfig
 
     connector = runtime.connectors["notes"]
     assert isinstance(connector, ListConnector)
@@ -293,7 +293,7 @@ def test_hits_carry_the_app_link_of_sources_with_an_app(
 def test_scan_jobs_report_progress_and_can_be_cancelled(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from findling import setup
+    from seekloft import setup
 
     monkeypatch.setattr(setup, "SCANNER", setup.Scanner(port_open=lambda h, p, t: False))
     started = client.post("/api/v1/discover/jobs", json={"hosts": ["192.0.2.0/30"]}).json()
@@ -309,7 +309,7 @@ def test_scan_jobs_report_progress_and_can_be_cancelled(
 def test_found_services_stay_listed_until_connected_or_dismissed(
     client: TestClient, runtime: Runtime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from findling import setup
+    from seekloft import setup
     from tests.fakes.immich import FakeImmich
 
     monkeypatch.setattr(
@@ -347,7 +347,7 @@ def test_found_services_stay_listed_until_connected_or_dismissed(
 
 
 def test_found_services_hide_connected_ones(client: TestClient, runtime: Runtime) -> None:
-    from findling.connectors.homepage import HomepageConfig, HomepageConnector
+    from seekloft.connectors.homepage import HomepageConfig, HomepageConnector
 
     runtime.state.record_scan([("homepage", "http://192.0.2.9:3000")], 1.0)
     assert len(client.get("/api/v1/discover/found").json()) == 1

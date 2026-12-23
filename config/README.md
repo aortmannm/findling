@@ -1,1 +1,1 @@
-# Mount point for findling.toml (see findling.example.toml). Contents are git-ignored.
+# Mount point for seekloft.toml (see seekloft.example.toml). Contents are git-ignored.

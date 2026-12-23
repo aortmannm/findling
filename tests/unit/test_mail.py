@@ -5,11 +5,11 @@ from email.message import EmailMessage
 
 import pytest
 
-from findling.connectors.gmail import GmailConnector
-from findling.connectors.gmail_imap import GmailImapConnector
-from findling.mail.gmail import thread_link
-from findling.mail.imap import ImapError, ReadOnlyImap, decode_mutf7
-from findling.mail.message import html_to_text, parse
+from seekloft.connectors.gmail import GmailConnector
+from seekloft.connectors.gmail_imap import GmailImapConnector
+from seekloft.mail.gmail import thread_link
+from seekloft.mail.imap import ImapError, ReadOnlyImap, decode_mutf7
+from seekloft.mail.message import html_to_text, parse
 from tests.fakes.gmail import ADDRESS, APP_PASSWORD, SENDER, FakeImap, raw_mail
 
 
@@ -57,7 +57,7 @@ def test_links_open_the_thread_or_fall_back_to_a_message_id_search() -> None:
 @pytest.mark.parametrize("connector", [GmailConnector, GmailImapConnector])
 def test_gmail_links_go_to_the_browser_not_the_gmail_app(connector: type[GmailConnector]) -> None:
     # Gmail's Android app refuses mail.google.com links; naming it made Chrome show the
-    # web fallback inside Findling instead of the browser chosen on the phone.
+    # web fallback inside Seekloft instead of the browser chosen on the phone.
     assert connector.android_package is None
 
 

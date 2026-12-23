@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "findling-android"
+rootProject.name = "seekloft-android"
 include(":app")

@@ -7,16 +7,16 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from findling.api.app import create_app
-from findling.auth.access import Pinned, SourceAccessPolicy, can_see
-from findling.auth.service import Principal
-from findling.auth.store import AuthStore, SourceAccess, User
-from findling.config import ConnectorSection
-from findling.crypto import SecretBox
-from findling.offline import OfflineStore
-from findling.runtime import Runtime, _sources
-from findling.sdk import Bookmark, Checkpoint, Connector, ConnectorConfig, Delete, Item, Reconcile
-from findling.sources import SavedSources
+from seekloft.api.app import create_app
+from seekloft.auth.access import Pinned, SourceAccessPolicy, can_see
+from seekloft.auth.service import Principal
+from seekloft.auth.store import AuthStore, SourceAccess, User
+from seekloft.config import ConnectorSection
+from seekloft.crypto import SecretBox
+from seekloft.offline import OfflineStore
+from seekloft.runtime import Runtime, _sources
+from seekloft.sdk import Bookmark, Checkpoint, Connector, ConnectorConfig, Delete, Item, Reconcile
+from seekloft.sources import SavedSources
 from tests.support import CountingEmbedder, ListConnector
 from tests.unit.conftest import ADMIN_PASSWORD
 from tests.unit.test_ask import EchoAnswerer
@@ -93,7 +93,7 @@ def two_accounts(runtime: Runtime) -> Iterator[tuple[TestClient, TestClient]]:
     runtime.engine.pipeline.prepare()
     runtime.answerer = EchoAnswerer()
     app = create_app(lambda: runtime, background_sync=False)
-    headers = {"X-Findling-CSRF": "1"}
+    headers = {"X-Seekloft-CSRF": "1"}
     with TestClient(app, headers=headers) as ada, TestClient(app, headers=headers) as bea:
         runtime.auth.create_user("ada", ADMIN_PASSWORD, "admin")
         runtime.auth.create_user("bea", BEA_PASSWORD, "user")
@@ -237,7 +237,7 @@ def users_add_sources(
     clients: dict[str, TestClient] = {}
     with ExitStack() as stack:
         for name, role in (("ada", "admin"), ("kim", "user"), ("lee", "user")):
-            clients[name] = stack.enter_context(TestClient(app, headers={"X-Findling-CSRF": "1"}))
+            clients[name] = stack.enter_context(TestClient(app, headers={"X-Seekloft-CSRF": "1"}))
             runtime.auth.create_user(name, f"{name}'s long password", role)  # type: ignore[arg-type]
             signed_in = clients[name].post(
                 "/api/v1/auth/login",

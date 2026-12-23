@@ -2,9 +2,9 @@
 
 from datetime import UTC, datetime
 
-from findling.connectors.paperless import PaperlessConfig, PaperlessConnector
-from findling.sdk import Checkpoint, Delete, Item
-from findling.testing import ConnectorConformance
+from seekloft.connectors.paperless import PaperlessConfig, PaperlessConnector
+from seekloft.sdk import Checkpoint, Delete, Item
+from seekloft.testing import ConnectorConformance
 from tests.fakes.paperless import TOKEN, FakePaperless
 
 

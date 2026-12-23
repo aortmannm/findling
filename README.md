@@ -1,13 +1,13 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/findling-lockup-dark.svg">
-    <img src="docs/assets/findling-lockup.svg" alt="Findling" height="64">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/seekloft-lockup-dark.svg">
+    <img src="docs/assets/seekloft-lockup.svg" alt="Seekloft" height="64">
   </picture>
 </h1>
 
 **Find anything you keep in your self-hosted services, from one search box, even offline.**
 
-Findling indexes your own services (documents, files, mail, notes, recipes,
+Seekloft indexes your own services (documents, files, mail, notes, recipes,
 smart-home config, photo albums and more) into one local search index. You can
 search in one language and find items written in another, with a link that opens
 each one in the service it lives in. Searching for "fork settings" finds your note
@@ -36,7 +36,7 @@ each one in the service it lives in. Searching for "fork settings" finds your no
   optional LLM) runs on your own hardware. No cloud API is required. You decide
   whether your instance is reachable from the internet (behind HTTPS, with
   accounts and optional two-factor codes) or only through your VPN.
-- **Sources stay where they are.** Findling only reads. It never moves, edits or
+- **Sources stay where they are.** Seekloft only reads. It never moves, edits or
   deletes anything in a connected service. Hits link back to the original (IMAP
   mail only if you configure a webmail link).
 - **Fast first, clever second.** Search is hybrid: keyword and typo-tolerant
@@ -86,13 +86,13 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 You need Docker with Compose 2.24 or newer.
 
 ```sh
-git clone https://github.com/aortmannm/findling.git && cd findling
+git clone https://github.com/aortmannm/seekloft.git && cd seekloft
 cp .env.example .env                      # then set MEILI_MASTER_KEY in it (openssl rand -hex 32)
-cp findling.example.toml config/findling.toml
-docker compose up -d                      # Findling + Meilisearch, CPU only
+cp seekloft.example.toml config/seekloft.toml
+docker compose up -d                      # Seekloft + Meilisearch, CPU only
 ```
 
-This downloads the published image (`ghcr.io/aortmannm/findling`, amd64 and arm64).
+This downloads the published image (`ghcr.io/aortmannm/seekloft`, amd64 and arm64).
 Optional extras:
 
 ```sh
@@ -100,57 +100,57 @@ docker compose --profile ollama up -d     # plus Ollama for a GPU and "Ask"
 docker compose --profile tika up -d       # plus Apache Tika for more formats and OCR
 ```
 
-Then open `http://127.0.0.1:8080`: the first visitor chooses how Findling is
+Then open `http://127.0.0.1:8080`: the first visitor chooses how Seekloft is
 protected (password and two-factor codes, password only, or no login for a private
 network or VPN) and becomes its admin. From outside your private networks the
-wizard asks for a one-time setup code from the log (`docker compose logs findling`).
+wizard asks for a one-time setup code from the log (`docker compose logs seekloft`).
 
 **Passwords need HTTPS.** To set one over plain `http://127.0.0.1:8080`, first
-uncomment `FINDLING_AUTH__ALLOW_INSECURE_HTTP=true` in `.env` and run
-`docker compose up -d` again (inside Docker, Findling can't tell your own machine
-from others). To reach Findling from your phone, put it behind HTTPS
+uncomment `SEEKLOFT_AUTH__ALLOW_INSECURE_HTTP=true` in `.env` and run
+`docker compose up -d` again (inside Docker, Seekloft can't tell your own machine
+from others). To reach Seekloft from your phone, put it behind HTTPS
 (a reverse proxy with Let's Encrypt, or Tailscale): [docs/DEPLOY.md](docs/DEPLOY.md).
 Turn on two-factor codes on the account page if it faces the internet; see
 [SECURITY.md](SECURITY.md).
 
 For "Ask" (an answer written from your own items, with links to each source),
-start the `ollama` profile, pull a chat model and set the `FINDLING_ANSWERER__*`
+start the `ollama` profile, pull a chat model and set the `SEEKLOFT_ANSWERER__*`
 lines in `.env`.
 
 As admin, open **Sources** (`/setup/`) to find services on your network, test a token and
 **save** the source: it starts syncing at once, and the token stays on the
 server (`data/sources.json`, mode 600, encrypted), never shown again. Prefer files? The
-page also shows the section for `config/findling.toml`.
+page also shows the section for `config/seekloft.toml`.
 
 Each source is private to whoever added it until they share it ("Sharing" on
 the Sources page: chosen people or everyone). Other accounts can add their own
 mailbox there, which nobody else finds unless they share it.
 
 No GPU and no model server needed: a small multilingual embedding model runs
-inside Findling. It is downloaded once at the first start, together with a smaller
+inside Seekloft. It is downloaded once at the first start, together with a smaller
 one for the phone's offline copy (about 500 MB in total). The web app listens on
 `127.0.0.1:8080` by default; `/api/v1/status` shows the index and every source.
 
-`docker compose pull && docker compose up -d` updates Findling. To pin a release or
+`docker compose pull && docker compose up -d` updates Seekloft. To pin a release or
 build the image yourself, see [docs/DEPLOY.md](docs/DEPLOY.md#the-image).
 
 ## Android app
 
-On Android you can install Findling as a web app from the browser, but then result
-links open in a tab inside Findling, and a web page can't reach the phone's default
-browser. The small Android app in [`android/`](android/) fixes that: it shows Findling
-in a WebView, keeps Findling's own pages inside, and hands every other link to
+On Android you can install Seekloft as a web app from the browser, but then result
+links open in a tab inside Seekloft, and a web page can't reach the phone's default
+browser. The small Android app in [`android/`](android/) fixes that: it shows Seekloft
+in a WebView, keeps Seekloft's own pages inside, and hands every other link to
 Android, which opens your default browser (or the app that claims the link) without
 asking. Results with their own app, such as Home Assistant, open in that app.
 
-- **Install:** download `findling-X.Y.Z.apk` from the
-  [GitHub releases](https://github.com/aortmannm/findling/releases) and open it on
+- **Install:** download `seekloft-X.Y.Z.apk` from the
+  [GitHub releases](https://github.com/aortmannm/seekloft/releases) and open it on
   the phone (allow installing from your browser or file manager when Android asks).
   Releases are signed with the same key, so a newer APK installs over the old one.
   The app is a thin shell around your server's web app, so most updates arrive with
   the server and need no new APK.
 - **Debug builds:** every CI run also builds an unsigned debug APK (artifact
-  `findling-android-debug`). Each is signed with a throwaway key, so it can't
+  `seekloft-android-debug`). Each is signed with a throwaway key, so it can't
   update a release install or an older debug build: uninstall first, which signs
   you out and removes the offline copy.
 - **First run:** enter your server's address. Over plain `http` the app warns that
@@ -170,7 +170,7 @@ asking. Results with their own app, such as Home Assistant, open in that app.
 uv sync                                   # Python 3.13, dependencies, dev tools
 git config core.hooksPath .githooks       # privacy guard and checks before each commit
 tools/check.sh                            # what CI runs: privacy guard, ruff, mypy, tests
-uv run findling connector new <name>       # start a connector (see docs/CONNECTORS.md)
+uv run seekloft connector new <name>       # start a connector (see docs/CONNECTORS.md)
 cd web && npm ci && npm run dev           # web app on :5173, talks to the API on :8080
 cd android && gradle testDebugUnitTest assembleDebug   # Android app: JDK 17, Android SDK, Gradle 8.11
 ```
@@ -179,6 +179,11 @@ cd android && gradle testDebugUnitTest assembleDebug   # Android app: JDK 17, An
 
 Connectors are the best way to help; see [CONTRIBUTING.md](CONTRIBUTING.md).
 Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+
+## The name
+
+Seekloft was called Findling until version 0.2.3. Existing installations keep working:
+[Upgrading from Findling or Recallo](docs/DEPLOY.md#upgrading-from-findling-or-recallo).
 
 ## License
 

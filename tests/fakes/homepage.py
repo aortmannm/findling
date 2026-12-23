@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from findling.testing import FakeService, route
+from seekloft.testing import FakeService, route
 
 #: What Homepage answers when the Host header isn't in HOMEPAGE_ALLOWED_HOSTS.
 HOST_REFUSED = {"error": "Host validation failed. See logs for more details."}
