@@ -18,7 +18,8 @@ is built as an internet-facing application.
 - [ ] Serve it over **HTTPS** only, through a reverse proxy with a real
       certificate ([docs/DEPLOY.md](docs/DEPLOY.md)). Findling refuses to sign in
       over plain HTTP from other hosts.
-- [ ] Set `auth.trusted_proxies` to the proxy's address, so sign-in limits see
+- [ ] Set `auth.trusted_proxies` to the proxy's address as the container sees it
+      ([docs/DEPLOY.md](docs/DEPLOY.md#trusting-a-proxy-on-the-same-host)), so sign-in limits see
       real client addresses and Findling knows the connection is HTTPS.
 - [ ] Turn on **two-factor codes** for every account (account page), and set
       `auth.require_2fa_for_admins = true`.

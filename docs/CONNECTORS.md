@@ -186,7 +186,9 @@ bundle items) must handle `null`: show the result without a link.
 that `import recallo.sdk` or register a `recallo.connectors` entry point keep
 working for a deprecation period, with a warning; change them to `findling`.
 
-## Planned connectors
+## Built-in and planned connectors
+
+✅ marks a built-in connector; the others are planned.
 
 | Connector | API | Live updates | Notes |
 |---|---|---|---|

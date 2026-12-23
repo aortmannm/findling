@@ -47,9 +47,24 @@ Caddy gets and renews the certificate and sets `X-Forwarded-For` and
 `X-Forwarded-Proto`. Tell Findling to trust it, in `.env`:
 
 ```sh
-FINDLING_AUTH__TRUSTED_PROXIES=["127.0.0.1"]
+FINDLING_AUTH__TRUSTED_PROXIES=["<gateway address>"]   # see below
 FINDLING_AUTH__REQUIRE_2FA_FOR_ADMINS=true
 ```
+
+### Trusting a proxy on the same host
+
+Findling runs in a container, so requests from a proxy on the same host reach it from
+the Docker network's gateway, not from `127.0.0.1`. Once the stack is running, look
+the address up, put it in `.env` and run `docker compose up -d` again:
+
+```sh
+docker network inspect findling_default --format '{{(index .IPAM.Config 0).Gateway}}'
+```
+
+If sign-in is refused with "Passwords are only sent over HTTPS" although you use
+HTTPS, this address is wrong; it can change when the Docker network is recreated
+(`docker compose down`). Keep `PUBLISH_ADDRESS=127.0.0.1`, so only this machine can
+reach the port the proxy uses.
 
 If Caddy runs in Docker on the same compose network, use its container network
 instead (its subnet in CIDR form, e.g. `["192.0.2.0/24"]` with your own range) and publish Findling only on that network.
@@ -60,8 +75,9 @@ Traefik, nginx and others work the same way: terminate TLS, forward
 
 - **Tailscale:** `tailscale serve --bg https / http://127.0.0.1:8080` gives the
   instance a `https://<machine>.<tailnet>.ts.net` address with a trusted
-  certificate, reachable only from your tailnet. Add
-  `FINDLING_AUTH__TRUSTED_PROXIES=["127.0.0.1"]`.
+  certificate, reachable only from your tailnet. Add the Docker gateway to
+  `FINDLING_AUTH__TRUSTED_PROXIES`
+  ([Trusting a proxy on the same host](#trusting-a-proxy-on-the-same-host)).
 - **WireGuard or another VPN without HTTPS:** set `PUBLISH_ADDRESS` to the VPN
   interface's address and `FINDLING_AUTH__ALLOW_INSECURE_HTTP=true`, because the
   VPN already encrypts the traffic. The offline PWA needs HTTPS, though; browsers
@@ -89,6 +105,26 @@ open_networks = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
   connectors: `- ./connectors:/connectors:ro` in `compose.yaml`. Scaffolding
   (`findling connector new --local`) then needs the writable mount again.
 - Keep `config/` read-only (the default): Findling never writes its own config.
+
+## The image
+
+`compose.yaml` runs the published image `ghcr.io/aortmannm/findling` (amd64 and
+arm64), by default `latest`, the newest release. To stay on one release, set it in
+`.env`:
+
+```sh
+FINDLING_VERSION=0.2.3
+```
+
+To build the image from your checkout instead (to run `main` or your own changes),
+add `compose.build.yaml`, which builds and runs `findling:local`:
+
+```sh
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
+```
+
+To make that the default for every `docker compose` command, set
+`COMPOSE_FILE=compose.yaml:compose.build.yaml` in `.env`.
 
 ## Where the data lives
 
@@ -120,8 +156,10 @@ the index and syncs every source again in full; search fills up as it goes.
 
 ## Upgrading
 
-To update, pull the new version (or copy the new `compose.yaml` over the old
-one) and run `docker compose up -d --build`. The data folders above are a
+To update, get the new `compose.yaml` (`git pull`, or copy it over the old one)
+and run `docker compose pull && docker compose up -d`. If you build the image
+yourself ([The image](#the-image)), run the build command from there instead.
+The data folders above are a
 stable contract: an update never moves them, and a test fails if `compose.yaml`
 changes one. Your `.env`, `config/` and `data/` stay as they are, and the
 Meilisearch limits (`MEILI_MAX_INDEXING_MEMORY`, `MEILI_MAX_INDEXING_THREADS`)
@@ -148,7 +186,7 @@ containers first, or both stacks would use the same folders and port:
 ```sh
 docker compose down        # with the old compose.yaml still in place
 # copy in the new compose.yaml, then:
-docker compose up -d --build
+docker compose up -d
 ```
 
 If you already replaced the file, stop the old stack by its name instead:
@@ -165,7 +203,7 @@ the names, for example `recallo_recallo-data` and `recallo_meili-data`:
 docker compose -p recallo down     # or -p findling; keeps the volumes
 docker run --rm -v recallo_recallo-data:/from -v "$PWD/data:/to" busybox:1.38.0 cp -a /from/. /to/
 docker run --rm -v recallo_meili-data:/from -v "$PWD/meili:/to" busybox:1.38.0 cp -a /from/. /to/
-docker compose up -d --build
+docker compose up -d
 ```
 
 Delete the old volumes (`docker volume rm …`) once search and sign-in work.

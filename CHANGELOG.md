@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **`compose.yaml` runs the published image** (minor) instead of building one:
+  `ghcr.io/aortmannm/findling`, `latest` or the release in `FINDLING_VERSION`.
+  Update with `docker compose pull && docker compose up -d`. To keep building from
+  your checkout, add the new `compose.build.yaml` (docs/DEPLOY.md, "The image").
+
+### Fixed
+
+- **Setup docs that didn't work in Docker** (patch). A password on plain
+  `http://127.0.0.1:8080` needs `FINDLING_AUTH__ALLOW_INSECURE_HTTP=true`, and a proxy
+  on the same host has to be trusted by the Docker gateway's address, not `127.0.0.1`.
+
 ## [0.2.3] - 2026-12-23
 
 ### Fixed
