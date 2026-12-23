@@ -17,6 +17,8 @@ test("after a failed model load, trying again loads it again", async () => {
 
 test("download progress counts the bytes of every model file together", () => {
   assert.equal(downloadShare(new Map()), 0);
+  // The small files come first; alone they would show 100 % and then drop back.
+  assert.equal(downloadShare(new Map([["config.json", { loaded: 1_000, total: 1_000 }]])), 0);
   const files = new Map([
     ["config.json", { loaded: 1_000, total: 1_000 }],
     ["onnx/model.onnx", { loaded: 50_000, total: 199_000 }],

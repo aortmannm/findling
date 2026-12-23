@@ -309,6 +309,7 @@ class BundleOut(BaseModel):
     items: list[OfflineItemOut]
     deleted: list[OfflineDeleteOut]
     more: bool
+    remaining: int = Field(description="Changes still to fetch after this page.")
 
 
 class AskIn(BaseModel):
@@ -783,6 +784,7 @@ def create_app(
             ],
             deleted=[OfflineDeleteOut(**d) for d in bundle.deleted],
             more=bundle.more,
+            remaining=bundle.remaining,
         )
 
     @app.get("/api/v1/offline/model/{path:path}")

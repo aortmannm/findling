@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+### Added
+
+- **`remaining` in `/api/v1/offline/bundle`** (minor): how many changes are still to
+  fetch after the page.
+
+### Fixed
+
+- **The offline copy arrives without reopening the app** (patch). A download that hangs
+  after a network change or a pause in the background is given up after 20 seconds
+  without data and continued; before, it blocked every later sync until a restart.
+- **The Offline page shows the download as it happens** (patch): the item count rises
+  with every page, with a progress bar and the number still to go.
+- **The language model's progress no longer jumps to 100 % and back** (patch). On a new
+  device its download also waits for the first sync of the items.
+
 ## [0.4.0] - 2026-12-23
 
 ### Removed
@@ -652,7 +669,8 @@ contains these changes.
   `connector new`, `connector list`.
 - `compose.yaml` with `ollama` and `tika` profiles, Dockerfile, CI.
 
-[Unreleased]: https://github.com/aortmannm/seekloft/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/aortmannm/seekloft/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/aortmannm/seekloft/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/aortmannm/seekloft/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/aortmannm/seekloft/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/aortmannm/seekloft/compare/v0.2.3...v0.3.0

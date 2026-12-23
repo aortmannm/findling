@@ -74,6 +74,7 @@ class Bundle:
     items: list[dict[str, Any]]
     deleted: list[dict[str, str]]
     more: bool
+    remaining: int  # changes still to fetch after this page
 
 
 class OfflineStore:
@@ -180,7 +181,13 @@ class OfflineStore:
                 items.append(data)
             since = seq
         return Bundle(
-            format=FORMAT, epoch=current, seq=since, items=items, deleted=deleted, more=more
+            format=FORMAT,
+            epoch=current,
+            seq=since,
+            items=items,
+            deleted=deleted,
+            more=more,
+            remaining=self.state.offline_count_since(since, allowed) if more else 0,
         )
 
     def _vectors(self, texts: list[str]) -> list[list[float]]:

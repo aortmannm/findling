@@ -13,6 +13,9 @@ import * as offline from "./offline.ts";
 import { withTimeout } from "./searchFlow.ts";
 
 const SYNC_EVERY_MS = 10 * 60 * 1000;
+/** A sync that broke off is tried again after this long, doubling up to the maximum. */
+const RETRY_MS = 5_000;
+const RETRY_MAX_MS = 60_000;
 /** Longer than a query embedding ever takes once the model is loaded. */
 const EMBED_TIMEOUT_MS = 1_500;
 
@@ -23,6 +26,10 @@ class OfflineCopy {
   synced = $state<string | undefined>(undefined);
   /** A sync is running (on a new device, the first one fetches the whole copy). */
   syncing = $state(false);
+  /** Changes the running sync still has to fetch; 0 when done or not known. */
+  remaining = $state(0);
+  /** The last sync broke off; it is tried again. */
+  interrupted = $state(false);
   modelState = $state<ModelState>("off");
   /** Why the model failed to load, if it did. */
   modelError = $state<string | null>(null);
@@ -37,6 +44,9 @@ class OfflineCopy {
   persistent = $state<boolean | null>(null);
   readonly secure = typeof window !== "undefined" && window.isSecureContext;
   #started = false;
+  #retry: ReturnType<typeof setTimeout> | undefined;
+  #retryMs = RETRY_MS;
+  #lastRefresh = 0;
   #counting: Promise<void> | undefined;
 
   /**
@@ -70,10 +80,17 @@ class OfflineCopy {
       void this.keepStorage();
       this.kept = await offline.pins();
       this.synced = await offline.lastSynced();
+      connection.onReconnect(() => void this.refresh());
+      // Timers stand still while the app is in the background: catch up on return.
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState !== "visible") return;
+        if (this.interrupted || Date.now() - this.#lastRefresh > SYNC_EVERY_MS) void this.refresh();
+      });
+      // On a new device the items come first: the model's 235 MB would starve them.
+      if (this.stored === 0) await this.refresh();
+      else void this.refresh();
       this.loadModelIfDue();
       onConnectionChange(() => this.loadModelIfDue());
-      connection.onReconnect(() => void this.refresh());
-      await this.refresh();
     })();
     setInterval(() => void this.refresh(), SYNC_EVERY_MS);
   }
@@ -94,14 +111,29 @@ class OfflineCopy {
   }
 
   async refresh(): Promise<void> {
+    clearTimeout(this.#retry);
+    this.#lastRefresh = Date.now();
     this.syncing = true;
     try {
-      this.stored = await offline.sync();
+      this.stored = await offline.sync(({ stored, remaining }) => {
+        this.stored = stored;
+        this.remaining = remaining;
+        this.#retryMs = RETRY_MS;
+      });
       this.synced = await offline.lastSynced();
-    } catch {
-      // offline or the copy is disabled: keep what is stored
+      this.interrupted = false;
+    } catch (error) {
+      // Keep what is stored. A refusal (signed out, copy disabled) won't change by itself.
+      this.interrupted = !(error instanceof offline.SyncRefused && error.status < 500);
+      // With the server unreachable, the reconnect starts the next sync.
+      if (this.interrupted && connection.reachable) {
+        clearTimeout(this.#retry);
+        this.#retry = setTimeout(() => void this.refresh(), this.#retryMs);
+        this.#retryMs = Math.min(this.#retryMs * 2, RETRY_MAX_MS);
+      }
     } finally {
       this.syncing = false;
+      this.remaining = 0;
     }
   }
 
