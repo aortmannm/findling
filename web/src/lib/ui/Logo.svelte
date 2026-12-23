@@ -1,5 +1,5 @@
 <script lang="ts">
-// The Seekloft mark (a boulder with a magnifier ring) and the outlined wordmark.
+// The Seekloft mark (a house whose attic window is a magnifier) and the outlined wordmark.
 // Sources: docs/assets/seekloft-mark.svg and seekloft-lockup.svg.
 let { size = 28, wordmark = true }: { size?: number; wordmark?: boolean } = $props();
 const width = $derived(wordmark ? 232.3 : 64);
@@ -7,9 +7,9 @@ const width = $derived(wordmark ? 232.3 : 64);
 
 <span class="logo">
   <svg height={size} width={(size * width) / 64} viewBox="0 0 {width} 64" aria-hidden="true">
-    <path class="stone" d="M9 45C5 34 11 20 23 14C34 8 49 10 55 21C61 32 58 45 50 51C41 57 16 57 9 45Z" />
-    <path class="facet" d="M23 14C34 8 49 10 55 21C46 17 34 16 23 14Z" opacity="0.18" />
-    <circle cx="35" cy="33" r="10" fill="none" stroke="#ff5a36" stroke-width="5.5" />
+    <path class="house" d="M32 10L55 29V53H9V29Z" stroke-width="7" stroke-linejoin="round" />
+    <circle cx="30" cy="33" r="9" fill="none" stroke="#ff5a36" stroke-width="5.5" />
+    <path d="M37.5 40.5L45 48" stroke="#ff5a36" stroke-width="6" stroke-linecap="round" />
     {#if wordmark}
       <path
         class="word"
@@ -26,27 +26,21 @@ const width = $derived(wordmark ? 232.3 : 64);
     display: inline-flex;
     align-items: center;
   }
-  .stone {
+  .house {
     fill: #26313a;
+    stroke: #26313a;
   }
   .word {
     fill: var(--fg);
   }
-  .facet {
-    fill: #ffffff;
-  }
-  :global(:root[data-theme="dark"]) .stone {
+  :global(:root[data-theme="dark"]) .house {
     fill: #c9d0d5;
-  }
-  :global(:root[data-theme="dark"]) .facet {
-    fill: #14181c;
+    stroke: #c9d0d5;
   }
   @media (prefers-color-scheme: dark) {
-    :global(:root:not([data-theme="light"])) .stone {
+    :global(:root:not([data-theme="light"])) .house {
       fill: #c9d0d5;
-    }
-    :global(:root:not([data-theme="light"])) .facet {
-      fill: #14181c;
+      stroke: #c9d0d5;
     }
   }
 </style>
