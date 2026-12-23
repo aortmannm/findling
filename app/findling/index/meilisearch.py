@@ -438,7 +438,8 @@ class MeilisearchIndex:
         hits: list[SearchHit] = []
         semantic = 0
         for h in raw:
-            keyword = bool(h.get("_matchesPosition"))
+            # Without a query nothing matches a word, but every hit was asked for.
+            keyword = not query.text.strip() or bool(h.get("_matchesPosition"))
             if not keyword:
                 vector = h.get("_rankingScoreDetails", {}).get("vectorSort", {})
                 similarity = vector.get("similarity", h.get("_rankingScore", 0.0))

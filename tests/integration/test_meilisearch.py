@@ -330,3 +330,27 @@ def test_date_range_filter_and_undated_items(index: MeilisearchIndex) -> None:
     assert sorted(found(SearchFilters())) == ["jan", "mar", "undated"]
     everything = SearchFilters(date_from=datetime(2000, 1, 1, tzinfo=UTC))
     assert found(everything, "", newest_first=True) == ["mar", "jan"]
+
+
+def test_a_range_without_a_query_lists_every_item_in_it(index: MeilisearchIndex) -> None:
+    for n in range(6):
+        when = datetime(2026, 1, 1 + n, tzinfo=UTC)
+        index.replace_item(
+            "notes", str(n), [replace(chunk(str(n), 0, "Zelt", "Zelt", [1, 0, 0]), date=when)]
+        )
+    index.wait_for_tasks()
+    # The search box's limits on hits found only by meaning don't apply to a listing.
+    listing = SearchQuery(
+        "",
+        limit=4,
+        filters=SearchFilters(date_from=datetime(2026, 1, 1, tzinfo=UTC)),
+        newest_first=True,
+        max_semantic=3,
+        visible=ALL,
+    )
+    first = index.search(listing)
+    assert [h.item_id for h in first.hits] == ["5", "4", "3", "2"]
+    assert (first.totals, first.has_more) == ({"notes": 6}, True)
+    second = index.search(replace(listing, offset=4))
+    assert [h.item_id for h in second.hits] == ["1", "0"]
+    assert not second.has_more

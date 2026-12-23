@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A time range without a query lists every item in it** (patch). Each page showed
+  at most three hits, because the limit for hits found only by meaning
+  (`search.max_semantic`) was applied to the listing, and the totals were too high.
+
 ## [0.2.2] - 2026-12-21
 
 ### Fixed
