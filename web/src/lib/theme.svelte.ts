@@ -15,7 +15,7 @@ export const THEMES: { value: ThemeChoice; label: string; icon: "monitor" | "sun
   { value: "dark", label: "Dark", icon: "moon" },
 ];
 
-const KEY = "findling.theme";
+const KEY = "seekloft.theme";
 /** The browser bar colour per theme: tokens.css --bg. */
 const BAR = { light: "#f5f6f7", dark: "#0f1316" } as const;
 

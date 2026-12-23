@@ -14,7 +14,7 @@ from email.utils import format_datetime
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from findling.testing import FakeService
+from seekloft.testing import FakeService
 
 type Answer = tuple[str, list[Any]]
 

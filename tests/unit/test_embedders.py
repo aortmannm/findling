@@ -3,8 +3,8 @@ import json
 import httpx
 import pytest
 
-from findling.embed.ollama import OllamaEmbedder
-from findling.embed.openai import OpenAIEmbedder
+from seekloft.embed.ollama import OllamaEmbedder
+from seekloft.embed.openai import OpenAIEmbedder
 
 
 def vectors_for(texts: list[str]) -> list[list[float]]:

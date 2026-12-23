@@ -6,12 +6,12 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from findling.api.app import create_app
-from findling.auth.settings import EVERYONE, AuthSettings
-from findling.runtime import Runtime
+from seekloft.api.app import create_app
+from seekloft.auth.settings import EVERYONE, AuthSettings
+from seekloft.runtime import Runtime
 from tests.unit.conftest import ADMIN_PASSWORD
 
-CSRF = {"X-Findling-CSRF": "1"}
+CSRF = {"X-Seekloft-CSRF": "1"}
 PUBLIC = ("203.0.113.5", 40000)  # documentation address standing in for the internet
 HOME = ("192.168.1.20", 40000)  # privacy:allow - a standard private range, not an address
 TAILNET = ("100.101.102.103", 40000)
@@ -21,7 +21,7 @@ def client_at(runtime: Runtime, address: tuple[str, int], **headers: str) -> Tes
     app = create_app(lambda: runtime, background_sync=False)
     # HTTPS, as through a TLS proxy: accounts mode refuses plain HTTP from afar.
     return TestClient(
-        app, client=address, headers={**CSRF, **headers}, base_url="https://findling.example"
+        app, client=address, headers={**CSRF, **headers}, base_url="https://seekloft.example"
     )
 
 
@@ -41,7 +41,7 @@ def test_nothing_works_before_the_wizard(home: TestClient) -> None:
     assert home.get("/api/v1/search", params={"q": "x"}).status_code == 401
 
 
-def test_a_private_first_visitor_sets_up_findling_then_the_wizard_closes(
+def test_a_private_first_visitor_sets_up_seekloft_then_the_wizard_closes(
     home: TestClient,
 ) -> None:
     """No code from the home network; afterwards changes need an admin or a code."""
@@ -134,7 +134,7 @@ def test_changing_the_mode_without_login_needs_a_new_setup_code(
 ) -> None:
     configure(home, mode="open")
     assert configure(home, mode="accounts", username="anna", password=ADMIN_PASSWORD) == 403
-    fresh = runtime.auth.new_setup_code()  # `findling auth setup-code` on the server
+    fresh = runtime.auth.new_setup_code()  # `seekloft auth setup-code` on the server
     assert (
         configure(home, mode="accounts", code=fresh, username="anna", password=ADMIN_PASSWORD)
         == 200

@@ -4,9 +4,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from findling.connectors.markdown import MarkdownConfig, MarkdownConnector
-from findling.sdk import Item
-from findling.testing import ConnectorConformance
+from seekloft.connectors.markdown import MarkdownConfig, MarkdownConnector
+from seekloft.sdk import Item
+from seekloft.testing import ConnectorConformance
 from tests.fakes.markdown import FakeNotesFolder
 
 

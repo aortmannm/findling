@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from findling.mail.message import html_to_text, parse, without_quotes
+from seekloft.mail.message import html_to_text, parse, without_quotes
 from tests.fakes.gmail import raw_mail
 
 REPLY_EN = """Sounds good, Thursday works for me.

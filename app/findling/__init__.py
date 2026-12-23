@@ -1,8 +1,18 @@
-"""Findling: local search across your self-hosted services."""
+"""Deprecated: Findling is now called Seekloft.
 
-from importlib.metadata import PackageNotFoundError, version
+Connectors written before the rename import ``findling.sdk`` and friends. They get the
+same ``seekloft`` modules, with a deprecation warning. This package goes away after a
+deprecation period; change such imports to ``seekloft``.
+"""
 
-try:
-    __version__ = version("findling")
-except PackageNotFoundError:  # a source tree that is not installed
-    __version__ = "0.0.0"
+import warnings
+
+from seekloft.legacy import alias_package
+
+warnings.warn(
+    "The 'findling' package is now called 'seekloft'; change 'import findling…' to "
+    "'import seekloft…'. The old name will go.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+alias_package(__name__)

@@ -5,9 +5,9 @@ from datetime import UTC, datetime
 import httpx
 from fastapi.testclient import TestClient
 
-from findling.answer.base import Passage
-from findling.answer.ollama import OllamaAnswerer
-from findling.runtime import Runtime
+from seekloft.answer.base import Passage
+from seekloft.answer.ollama import OllamaAnswerer
+from seekloft.runtime import Runtime
 from tests.support import ListConnector
 
 

@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from findling.sdk.http import HttpClient, ReadOnlyViolationError, RetryPolicy
+from seekloft.sdk.http import HttpClient, ReadOnlyViolationError, RetryPolicy
 
 BASE = "http://service.example"
 

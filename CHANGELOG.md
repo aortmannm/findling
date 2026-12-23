@@ -6,17 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
 ### Changed
 
+- **Findling is now called Seekloft** (minor, **BREAKING** for the containers). The
+  image is `ghcr.io/aortmannm/seekloft`, and the compose project, service and
+  containers are called `seekloft`. **Migration:** run `docker compose down` with the
+  old `compose.yaml` before you copy in the new one; the data folders stay the same.
+  The package, command, `SEEKLOFT_*` variables, `seekloft.toml`, entry-point groups,
+  headers and the apps use the new name too. The Findling and Recallo names of these
+  are still accepted for a deprecation period, no re-index is needed, and nobody is
+  signed out. See "Upgrading from Findling or Recallo" in docs/DEPLOY.md.
 - **`compose.yaml` runs the published image** (minor) instead of building one:
-  `ghcr.io/aortmannm/findling`, `latest` or the release in `FINDLING_VERSION`.
+  `ghcr.io/aortmannm/seekloft`, `latest` or the release in `SEEKLOFT_VERSION`.
   Update with `docker compose pull && docker compose up -d`. To keep building from
   your checkout, add the new `compose.build.yaml` (docs/DEPLOY.md, "The image").
 
 ### Fixed
 
 - **Setup docs that didn't work in Docker** (patch). A password on plain
-  `http://127.0.0.1:8080` needs `FINDLING_AUTH__ALLOW_INSECURE_HTTP=true`, and a proxy
+  `http://127.0.0.1:8080` needs `SEEKLOFT_AUTH__ALLOW_INSECURE_HTTP=true`, and a proxy
   on the same host has to be trusted by the Docker gateway's address, not `127.0.0.1`.
 
 ## [0.2.3] - 2026-12-23
@@ -613,10 +623,11 @@ contains these changes.
   `connector new`, `connector list`.
 - `compose.yaml` with `ollama` and `tika` profiles, Dockerfile, CI.
 
-[Unreleased]: https://github.com/aortmannm/findling/compare/v0.2.3...HEAD
-[0.2.3]: https://github.com/aortmannm/findling/compare/v0.2.2...v0.2.3
-[0.2.2]: https://github.com/aortmannm/findling/compare/v0.2.1...v0.2.2
-[0.2.1]: https://github.com/aortmannm/findling/compare/v0.2.0...v0.2.1
-[0.2.0]: https://github.com/aortmannm/findling/compare/v0.1.1...v0.2.0
-[0.1.1]: https://github.com/aortmannm/findling/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/aortmannm/findling/releases/tag/v0.1.0
+[Unreleased]: https://github.com/aortmannm/seekloft/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/aortmannm/seekloft/compare/v0.2.3...v0.3.0
+[0.2.3]: https://github.com/aortmannm/seekloft/compare/v0.2.2...v0.2.3
+[0.2.2]: https://github.com/aortmannm/seekloft/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/aortmannm/seekloft/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/aortmannm/seekloft/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/aortmannm/seekloft/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/aortmannm/seekloft/releases/tag/v0.1.0

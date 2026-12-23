@@ -13,7 +13,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from findling.mail.imap import ReadOnlyImap
+from seekloft.mail.imap import ReadOnlyImap
 
 
 class _Server:

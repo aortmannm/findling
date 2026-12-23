@@ -9,7 +9,7 @@ spike, not by guessing.
 |---|---|
 | **Connectors** | One per service. Read-only. Full sync once, then incremental updates. Each yields `Item`s (see [CONNECTORS.md](CONNECTORS.md)) |
 | **Ingest** | Extracts text (Tika or `pypdf`/`python-docx`, OCR only when a PDF has no text layer), splits it into chunks, hashes each chunk so unchanged text is never re-embedded |
-| **Embedder** | Default: **built in**, a small multilingual model running in-process on the CPU (`fastembed`/ONNX, `paraphrase-multilingual-mpnet-base-v2` with int8 weights, chosen by the [benchmark](BENCHMARKS.md)), so Findling works without any model server. Optional: Ollama (e.g. `bge-m3` on a GPU) or any OpenAI-compatible `/v1/embeddings` server. Findling computes all vectors itself and hands them to the index |
+| **Embedder** | Default: **built in**, a small multilingual model running in-process on the CPU (`fastembed`/ONNX, `paraphrase-multilingual-mpnet-base-v2` with int8 weights, chosen by the [benchmark](BENCHMARKS.md)), so Seekloft works without any model server. Optional: Ollama (e.g. `bge-m3` on a GPU) or any OpenAI-compatible `/v1/embeddings` server. Seekloft computes all vectors itself and hands them to the index |
 | **Index** | Meilisearch with hybrid search: keyword (typo-tolerant) and vector, combined with a semantic ratio. Holds items and chunks with their deep links |
 | **API** | FastAPI, versioned under `/api/v1`: `search` (as-you-type), `hooks/<source>` (webhooks), `status`, `health`, the setup API (`connectors`, `connectors/<type>/check`, `discover`); `ask` (optional LLM answer with cited sources, streamed), `offline/bundle` and `offline/model` (the phone copy), `items/<source>/<id>/original`. Errors: one shape with stable codes ([API.md](API.md)) |
 | **Web app** | Static SvelteKit build served by the API. One search box, results grouped by source, filters by source and time range (kept in the URL, so back and bookmarks work). Installable PWA |
@@ -79,12 +79,12 @@ Each stored format carries a version, so an update can change it safely:
 
 - **SQLite files** (`state.sqlite`, `auth.sqlite`): `PRAGMA user_version` counts
   the migrations applied. Each store keeps an ordered `_MIGRATIONS` list
-  (`findling.migrations`); at start the missing ones run in one transaction, so a
-  failed upgrade leaves the file as it was. A file from a newer Findling is
+  (`seekloft.migrations`); at start the missing ones run in one transaction, so a
+  failed upgrade leaves the file as it was. A file from a newer Seekloft is
   refused. Migration 1 is the schema from before versioning, so old files are
   adopted as they are. To change a schema, append a migration; never edit one
   that has shipped. No Alembic: two small files don't need it.
-- **Index documents:** `INDEX_SCHEMA` (`findling.index.base`) is stored in the
+- **Index documents:** `INDEX_SCHEMA` (`seekloft.index.base`) is stored in the
   state database. When an update bumps it, the index is emptied and every source
   syncs again in full, as after a new embedder.
 - **Offline bundle:** `offline.FORMAT`, part of the epoch (see below).
@@ -109,7 +109,7 @@ server can't be reached.
 - **Semantic search offline:** the query is embedded on the phone with
   `paraphrase-multilingual-MiniLM-L12-v2` through transformers.js, the same ONNX
   file the server used for the stored vectors, so both sides produce the same
-  vectors. Findling serves the model files (about 235 MB, downloaded once) and the
+  vectors. Seekloft serves the model files (about 235 MB, downloaded once) and the
   ONNX WebAssembly runtime itself; no third-party host is involved. There is no
   switch: the installed app fetches the model by itself unless the browser reports
   mobile data or data saver (it retries when the connection changes), and a browser
@@ -174,7 +174,7 @@ The web app stays the product; the wrapper only does what a web page can't.
 - Every connector uses a **dedicated read-only account or token** where the
   service supports it.
 - The index is a copy of private data. Each owner decides whether their instance
-  faces the internet or only a VPN, so Findling is built to be internet-facing:
+  faces the internet or only a VPN, so Seekloft is built to be internet-facing:
   every API path needs a signed-in user or an API token (default deny).
 - Secret stores (password managers) have no connector and never will.
 - **Accounts (settled):** users with Argon2id passwords; the first admin is
@@ -187,7 +187,7 @@ The web app stays the product; the wrapper only does what a web page can't.
   an owner and is private (the owner only), shared with chosen users, or visible
   to everyone with an account. Admins manage every source but find only what is
   shared with them, like anyone else. One function
-  (`findling.auth.access.SourceAccessPolicy.visible`) decides it, and
+  (`seekloft.auth.access.SourceAccessPolicy.visible`) decides it, and
   `SearchQuery.visible` is a required field that every index backend applies to
   keyword and vector hits alike, so search, Ask and any future route can't skip
   it. The offline bundle carries only the visible sources; its epoch covers the
@@ -211,7 +211,7 @@ The web app stays the product; the wrapper only does what a web page can't.
 | Server, connectors | Python 3.13, FastAPI, Pydantic, uv | Connectors are the community's entry point, and Python is what most self-hosters write API scripts in; most service clients exist for it; best text-extraction and in-process embedding libraries. Speed is not a reason against it: the index and the model do the heavy work |
 | Web app / PWA | SvelteKit (static build), TypeScript | Small, fast bundles matter for an offline app on a phone; no Node server at runtime |
 | Index | Meilisearch | Hybrid keyword + vector search with typo tolerance in one engine, simple to run |
-| Models | Built-in ONNX by default, Ollama optional | Trying Findling must not require a GPU or a model server |
+| Models | Built-in ONNX by default, Ollama optional | Trying Seekloft must not require a GPU or a model server |
 
 Considered and rejected: **TypeScript everywhere** (shared types, one
 language, but weaker text extraction and embedding ecosystem), **Go or Rust**
@@ -224,7 +224,7 @@ One `compose.yaml`, `docker compose up -d`:
 
 | Container | Default | Role |
 |---|---|---|
-| `findling` | yes | API, web app, connectors, built-in embedder. Multi-arch image (amd64, arm64), published to GHCR for each release tag (docs/RELEASING.md) |
+| `seekloft` | yes | API, web app, connectors, built-in embedder. Multi-arch image (amd64, arm64), published to GHCR for each release tag (docs/RELEASING.md) |
 | `meilisearch` | yes | The index, official image, data in `meili/` |
 | `ollama` | profile `ollama` | Larger embedding models on a GPU, and the "Ask" model |
 | `tika` | profile `tika` | Extra file types and OCR |
@@ -236,9 +236,9 @@ mode for tiny setups is possible later through the SQLite index backend.
 ## Extension points
 
 The core only knows interfaces. Each one is a plugin type, registered through
-Python entry points (`findling.connectors`, `findling.extractors`,
-`findling.embedders`, `findling.index`, `findling.answerers`), so a third-party
-package can add one without changing Findling itself.
+Python entry points (`seekloft.connectors`, `seekloft.extractors`,
+`seekloft.embedders`, `seekloft.index`, `seekloft.answerers`), so a third-party
+package can add one without changing Seekloft itself.
 
 | Interface | Built-in | Possible later |
 |---|---|---|

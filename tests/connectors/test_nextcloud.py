@@ -1,8 +1,8 @@
 """Nextcloud connector: the conformance suite plus WebDAV-specific behaviour."""
 
-from findling.connectors.nextcloud import NextcloudConfig, NextcloudConnector
-from findling.sdk import Checkpoint, Delete, Item
-from findling.testing import ConnectorConformance
+from seekloft.connectors.nextcloud import NextcloudConfig, NextcloudConnector
+from seekloft.sdk import Checkpoint, Delete, Item
+from seekloft.testing import ConnectorConformance
 from tests.fakes.nextcloud import APP_PASSWORD, USER, FakeNextcloud
 
 

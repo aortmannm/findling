@@ -28,7 +28,7 @@ export interface StatusSource {
   shared_with: string[];
   /** The caller may change it: its owner, or an admin. */
   can_manage: boolean;
-  /** Owner or visibility come from findling.toml. */
+  /** Owner or visibility come from seekloft.toml. */
   pinned: boolean;
 }
 
@@ -45,10 +45,10 @@ export interface Status {
 const BUSY_MS = 2_000;
 const IDLE_MS = 15_000;
 
-const SOURCES = "findling.sources";
-const PINNABLE = "findling.pinnable";
-const LABELS = "findling.sourceLabels";
-const ROLE = "findling.role";
+const SOURCES = "seekloft.sources";
+const PINNABLE = "seekloft.pinnable";
+const LABELS = "seekloft.sourceLabels";
+const ROLE = "seekloft.role";
 
 function remembered<T = string[]>(key: string, empty: string = "[]"): T {
   try {

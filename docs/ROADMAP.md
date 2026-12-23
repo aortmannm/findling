@@ -4,7 +4,7 @@
 - [x] `pyproject.toml` (uv), FastAPI app, Meilisearch client
 - [x] Connector SDK: protocol, config model, HTTP helpers, cursor store, entry-point loading
 - [x] Ingest: extract, chunk, hash
-- [x] Connector conformance test suite and `findling connector new` scaffold
+- [x] Connector conformance test suite and `seekloft connector new` scaffold
 - [x] Embedder: built-in ONNX (default, CPU) plus Ollama and OpenAI-compatible clients
 - [x] `compose.yaml` with profiles `ollama` and `tika`; multi-arch image build in CI
 - [x] Privacy guard: `tools/privacy-guard.sh` as pre-commit and pre-push hook
@@ -42,7 +42,7 @@
 
 ## Before going public
 - [x] Safe login for internet-facing instances: accounts, sessions, optional TOTP, scoped API tokens, brute-force backoff, CSRF, security headers
-- [x] Local connectors: a `connectors/` folder loaded at start and on reload, `findling connector new --local|test|reload`, per-source on/off, contained load errors
+- [x] Local connectors: a `connectors/` folder loaded at start and on reload, `seekloft connector new --local|test|reload`, per-source on/off, contained load errors
 - [x] First-start wizard: no login, password, or password + two-factor codes (Authy and other TOTP apps); the first visitor sets it up (a setup code from the log unless on a private network); later changes need an admin or a setup code
 - [x] CI runs on every pull request and every push to `main`
 - [x] No homelab details in tracked files (privacy guard green)

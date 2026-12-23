@@ -1,22 +1,22 @@
-# Findling + Meilisearch, CPU only:          docker compose up -d
+# Seekloft + Meilisearch, CPU only:          docker compose up -d
 # plus Ollama (bigger models, GPU, "Ask"):  docker compose --profile ollama up -d
 # plus Apache Tika (more formats, OCR):     docker compose --profile tika up -d
 #
-# Copy .env.example to .env first. Connectors are configured in config/findling.toml
-# (see findling.example.toml).
+# Copy .env.example to .env first. Connectors are configured in config/seekloft.toml
+# (see seekloft.example.toml).
 #
 # All state lives in folders next to this file: data/ (accounts, sync state, offline
 # copies), meili/ (the search index), config/ and connectors/. These paths are a
 # stable contract: an update never moves them (tests/unit/test_compose.py), so
 # replacing this file on an existing install keeps its data (docs/DEPLOY.md).
-name: findling
+name: seekloft
 
 services:
-  findling:
-    # The published image (amd64, arm64). Pin a release with FINDLING_VERSION in .env;
+  seekloft:
+    # The published image (amd64, arm64). Pin a release with SEEKLOFT_VERSION in .env;
     # to build from this checkout instead, add compose.build.yaml (docs/DEPLOY.md).
-    image: ghcr.io/aortmannm/findling:${FINDLING_VERSION:-latest}
-    container_name: findling
+    image: ghcr.io/aortmannm/seekloft:${SEEKLOFT_VERSION:-latest}
+    container_name: seekloft
     restart: unless-stopped
     ports:
       # Only this machine by default: put a TLS reverse proxy in front for internet
@@ -26,14 +26,14 @@ services:
       - path: .env
         required: false
     environment:
-      FINDLING_HOST: 0.0.0.0
-      FINDLING_PORT: 8080
-      FINDLING_INDEX__URL: http://meilisearch:7700
-      FINDLING_INDEX__API_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
+      SEEKLOFT_HOST: 0.0.0.0
+      SEEKLOFT_PORT: 8080
+      SEEKLOFT_INDEX__URL: http://meilisearch:7700
+      SEEKLOFT_INDEX__API_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
     volumes:
-      - ${FINDLING_DATA_PATH:-./data}:/data
+      - ${SEEKLOFT_DATA_PATH:-${FINDLING_DATA_PATH:-./data}}:/data
       - ./config:/config:ro
-      # Your own connectors (docs/LOCAL_CONNECTORS.md). Code here runs with Findling's
+      # Your own connectors (docs/LOCAL_CONNECTORS.md). Code here runs with Seekloft's
       # rights; add ":ro" once you are done writing connectors.
       - ./connectors:/connectors
     depends_on:
@@ -42,20 +42,20 @@ services:
       meilisearch:
         condition: service_healthy
 
-  # Findling runs as user 10001. Docker creates a missing ./data as root, and a
+  # Seekloft runs as user 10001. Docker creates a missing ./data as root, and a
   # cloned folder belongs to you, so this one-shot step hands data/ to that user
   # (only the files that aren't already its) and exits.
   data-permissions:
     image: busybox:1.38.0
-    container_name: findling-data-permissions
+    container_name: seekloft-data-permissions
     restart: "no"
     volumes:
-      - ${FINDLING_DATA_PATH:-./data}:/data
+      - ${SEEKLOFT_DATA_PATH:-${FINDLING_DATA_PATH:-./data}}:/data
     command: ["find", "/data", "!", "-user", "10001", "-exec", "chown", "10001:10001", "{}", "+"]
 
   meilisearch:
     image: getmeili/meilisearch:v1.60.1
-    container_name: findling-meilisearch
+    container_name: seekloft-meilisearch
     restart: unless-stopped
     environment:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
@@ -66,7 +66,7 @@ services:
       # nothing otherwise (docs/DEPLOY.md, "Upgrading").
       MEILI_UPGRADE_DB: "true"
       # Indexing would otherwise take two thirds of the RAM and every core, and
-      # compete with Findling's embedding on a small box (.env.example).
+      # compete with Seekloft's embedding on a small box (.env.example).
       MEILI_MAX_INDEXING_MEMORY: ${MEILI_MAX_INDEXING_MEMORY:-1GiB}
       MEILI_MAX_INDEXING_THREADS: ${MEILI_MAX_INDEXING_THREADS:-2}
     volumes:
@@ -80,7 +80,7 @@ services:
   ollama:
     profiles: [ollama]
     image: ollama/ollama:0.40.22
-    container_name: findling-ollama
+    container_name: seekloft-ollama
     restart: unless-stopped
     volumes:
       - ${OLLAMA_MODELS_PATH:-./ollama}:/root/.ollama
@@ -96,5 +96,5 @@ services:
   tika:
     profiles: [tika]
     image: apache/tika:4.3.0-1-full
-    container_name: findling-tika
+    container_name: seekloft-tika
     restart: unless-stopped

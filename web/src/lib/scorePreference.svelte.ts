@@ -1,6 +1,6 @@
 /** The owner's choice to show match scores on search results (this browser only). */
 
-const KEY = "findling.showScores";
+const KEY = "seekloft.showScores";
 
 function read(): boolean {
   try {

@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from findling.connectors.homepage import HomepageConfig, HomepageConnector, HomepageError
-from findling.sdk import Item
-from findling.testing import ConnectorConformance
+from seekloft.connectors.homepage import HomepageConfig, HomepageConnector, HomepageError
+from seekloft.sdk import Item
+from seekloft.testing import ConnectorConformance
 from tests.fakes.homepage import FakeHomepage
 
 

@@ -51,7 +51,7 @@ import java.net.URISyntaxException
 import java.util.concurrent.Executors
 
 /**
- * Findling in a WebView. Findling's own pages stay inside; every other link goes to
+ * Seekloft in a WebView. Seekloft's own pages stay inside; every other link goes to
  * Android, which opens the default browser (or an app that claims the link) without a
  * picker. A web app can't do that, which is why this app exists.
  */
@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity() {
         showWeb(url, null)
     }
 
-    // --- Findling in the WebView -------------------------------------------------------
+    // --- Seekloft in the WebView -------------------------------------------------------
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun showWeb(url: String, state: Bundle?) {
@@ -206,7 +206,7 @@ class MainActivity : ComponentActivity() {
         view.webViewClient = Client()
         view.webChromeClient = Chrome()
         view.setDownloadListener { link, userAgent, disposition, mime, _ -> download(link, userAgent, disposition, mime) }
-        // The page's channel to the app, injected for Findling's own origin only.
+        // The page's channel to the app, injected for Seekloft's own origin only.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(view, BRIDGE, setOf(originRule(url))) { _, message, _, isMainFrame, _ ->
                 val data = message.data
@@ -275,7 +275,7 @@ class MainActivity : ComponentActivity() {
         }
 
     private fun download(url: String, userAgent: String, disposition: String?, mime: String?) {
-        // Files from Findling itself only; the offline copy uses the message channel.
+        // Files from Seekloft itself only; the offline copy uses the message channel.
         if (route(url, server ?: return) != Route.INSIDE) return
         val name = safeFileName(URLUtil.guessFileName(url, disposition, mime))
         val request = DownloadManager.Request(Uri.parse(url))

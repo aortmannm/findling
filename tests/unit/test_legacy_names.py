@@ -1,4 +1,4 @@
-"""An installation from before the rename (Recallo) keeps working after an update."""
+"""An installation from before a rename (Findling, Recallo) keeps working after an update."""
 
 import importlib
 import logging
@@ -9,86 +9,104 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from findling import legacy
-from findling.config import load_settings
-from findling.index.meilisearch import MeilisearchIndex
-from findling.runtime import Runtime
-from findling.sdk import ConnectorConfig
+from seekloft import legacy, plugins
+from seekloft.config import load_settings
+from seekloft.index.meilisearch import MeilisearchIndex
+from seekloft.runtime import Runtime
+from seekloft.sdk import ConnectorConfig
+
+both_names = pytest.mark.parametrize("old", ["findling", "recallo"])
 
 
 @pytest.fixture
 def old_install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
     # set, then delete: monkeypatch restores what adopt_env() adds to os.environ
-    for name in ("FINDLING_CONFIG", "FINDLING_PORT", "RECALLO_PORT"):
+    for name in ("SEEKLOFT_CONFIG", "SEEKLOFT_PORT", "FINDLING_PORT", "RECALLO_PORT"):
         monkeypatch.setenv(name, "")
         monkeypatch.delenv(name)
     return tmp_path
 
 
+@both_names
 def test_old_environment_variables_still_apply_and_are_logged(
-    old_install: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    old_install: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, old: str
 ) -> None:
-    monkeypatch.setenv("RECALLO_PORT", "9001")
+    monkeypatch.setenv(f"{old.upper()}_PORT", "9001")
     assert load_settings().port == 9001
     with caplog.at_level(logging.WARNING):
         legacy.report()
-    assert "RECALLO_PORT" in caplog.text
-    assert "rename them to FINDLING_*" in caplog.text
+    assert f"{old.upper()}_PORT" in caplog.text
+    assert "rename them to SEEKLOFT_*" in caplog.text
 
 
-def test_the_new_name_wins_over_the_old_one() -> None:
-    env = {"RECALLO_PORT": "9001", "FINDLING_PORT": "9002", "RECALLO_HOST": "192.0.2.1"}
-    assert legacy.adopt_env(env) == ["RECALLO_HOST"]
-    assert env["FINDLING_PORT"] == "9002"
-    assert env["FINDLING_HOST"] == "192.0.2.1"
+def test_the_newest_name_wins() -> None:
+    env = {
+        "RECALLO_PORT": "9001",
+        "FINDLING_PORT": "9002",
+        "SEEKLOFT_PORT": "9003",
+        "RECALLO_HOST": "192.0.2.1",
+        "FINDLING_HOST": "192.0.2.2",
+    }
+    assert legacy.adopt_env(env) == ["FINDLING_HOST"]
+    assert env["SEEKLOFT_PORT"] == "9003"
+    assert env["SEEKLOFT_HOST"] == "192.0.2.2"
     legacy.report()  # drop the notes of this test
 
 
 def test_an_old_variable_shadowed_by_a_new_one_is_reported(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    legacy.adopt_env({"RECALLO_DATA_DIR": "/srv/data", "FINDLING_DATA_DIR": "/data"})
+    legacy.adopt_env({"FINDLING_DATA_DIR": "/srv/data", "SEEKLOFT_DATA_DIR": "/data"})
     with caplog.at_level(logging.WARNING):
         legacy.report()
-    assert "RECALLO_DATA_DIR is ignored because FINDLING_DATA_DIR is set" in caplog.text
+    assert "FINDLING_DATA_DIR is ignored because SEEKLOFT_DATA_DIR is set" in caplog.text
 
 
-def test_old_config_file_is_read_when_there_is_no_new_one(
+def test_old_config_files_are_read_when_there_is_no_newer_one(
     old_install: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    (old_install / "recallo.toml").write_text("port = 9003\n")
-    assert load_settings().port == 9003
-    (old_install / "findling.toml").write_text("port = 9004\n")
-    assert load_settings().port == 9004
+    for name, port in (("recallo", 9003), ("findling", 9004), ("seekloft", 9005)):
+        (old_install / f"{name}.toml").write_text(f"port = {port}\n")
+        assert load_settings().port == port
     with caplog.at_level(logging.WARNING):
         legacy.report()
-    assert "rename it to findling.toml" in caplog.text
+    assert "Reading findling.toml: rename it to seekloft.toml" in caplog.text
 
 
-def test_old_session_cookie_and_csrf_header_are_accepted(client: TestClient) -> None:
-    session = client.cookies.get("findling_session")
+@both_names
+def test_old_session_cookie_and_csrf_header_are_accepted(client: TestClient, old: str) -> None:
+    session = client.cookies.get("seekloft_session")
     client.cookies.clear()
-    client.cookies.set("recallo_session", session or "")
+    client.cookies.set(f"{old}_session", session or "")
     response = client.post(
         "/api/v1/auth/tokens",
         json={"name": "x", "scopes": ["search"]},
-        headers={"X-Findling-CSRF": "", "X-Recallo-CSRF": "1"},
+        headers={"X-Seekloft-CSRF": "", f"X-{old.capitalize()}-CSRF": "1"},
     )
     assert response.status_code == 200
 
 
-def test_webhooks_accept_the_old_secret_header(client: TestClient, runtime: Runtime) -> None:
+@both_names
+def test_webhooks_accept_the_old_secret_header(
+    client: TestClient, runtime: Runtime, old: str
+) -> None:
     runtime.connectors["notes"].config = ConnectorConfig(webhook_secret="hook-secret")
     response = client.post(
-        "/api/v1/hooks/notes", json={}, headers={"X-Recallo-Secret": "hook-secret"}
+        "/api/v1/hooks/notes", json={}, headers={f"X-{old.capitalize()}-Secret": "hook-secret"}
     )
     assert "no webhook support" in response.json()["error"]["message"]  # past the secret check
 
 
 @pytest.mark.parametrize(
     ("existing", "expected"),
-    [({"recallo"}, "recallo"), ({"recallo", "findling"}, "findling"), (set(), "findling")],
+    [
+        ({"recallo"}, "recallo"),
+        ({"findling"}, "findling"),
+        ({"recallo", "findling"}, "findling"),
+        ({"recallo", "findling", "seekloft"}, "seekloft"),
+        (set(), "seekloft"),
+    ],
 )
 def test_an_index_from_before_the_rename_is_kept(existing: set[str], expected: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
@@ -100,13 +118,28 @@ def test_an_index_from_before_the_rename_is_kept(existing: set[str], expected: s
     assert index._uid == expected
 
 
-def test_old_imports_give_the_same_objects() -> None:
-    sys.modules.pop("recallo", None)
+@both_names
+def test_old_imports_give_the_same_objects(old: str) -> None:
+    sys.modules.pop(old, None)
     with pytest.deprecated_call():
-        importlib.import_module("recallo")
-    from recallo.sdk import Connector as OldConnector  # type: ignore[import-untyped]
+        importlib.import_module(old)
+    old_sdk = importlib.import_module(f"{old}.sdk")
 
-    from findling.sdk import Connector
+    from seekloft.sdk import Connector
 
-    assert OldConnector is Connector
-    assert importlib.import_module("findling.sdk").__spec__.name == "findling.sdk"  # type: ignore[union-attr]
+    assert old_sdk.Connector is Connector
+    assert importlib.import_module("seekloft.sdk").__spec__.name == "seekloft.sdk"  # type: ignore[union-attr]
+
+
+def test_plugins_registered_under_the_old_groups_are_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[str] = []
+
+    def entry_points(group: str) -> list[object]:
+        asked.append(group)
+        return []
+
+    monkeypatch.setattr(plugins, "entry_points", entry_points)
+    plugins.entry_points_of("seekloft.connectors")
+    assert asked == ["seekloft.connectors", "findling.connectors", "recallo.connectors"]

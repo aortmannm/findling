@@ -8,17 +8,17 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from findling.config import ConnectorSection
-from findling.connectors.registry import discover
-from findling.runtime import Runtime
-from findling.scaffold import new_local_connector
-from findling.scheduler import Scheduler
+from seekloft.config import ConnectorSection
+from seekloft.connectors.registry import discover
+from seekloft.runtime import Runtime
+from seekloft.scaffold import new_local_connector
+from seekloft.scheduler import Scheduler
 
 GOOD = """
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
-from findling.sdk import ConnectorConfig, Item, SnapshotConnector
+from seekloft.sdk import ConnectorConfig, Item, SnapshotConnector
 
 
 class ShelfConnector(SnapshotConnector[ConnectorConfig]):
@@ -58,7 +58,7 @@ def test_local_files_and_packages_are_loaded(tmp_path: Path) -> None:
 
 def test_a_broken_file_is_reported_and_the_rest_still_loads(tmp_path: Path) -> None:
     write(tmp_path, "shelf.py", GOOD.replace("{title}", "Dune"))
-    write(tmp_path, "typo.py", "from findling.sdk import Itme\n")
+    write(tmp_path, "typo.py", "from seekloft.sdk import Itme\n")
     write(tmp_path, "syntax.py", "def broken(:\n")
     write(tmp_path, "empty.py", "X = 1\n")
     write(tmp_path, "paperless.py", GOOD.replace('"shelf"', '"paperless"'))  # name taken
@@ -122,24 +122,24 @@ def test_switching_sources_is_for_those_who_manage_them(
 ) -> None:
     runtime.settings.connectors = {"notes": _section("list")}
     client.post("/api/v1/admin/users", json={"username": "kim", "password": "kim's long password"})
-    with TestClient(client.app, headers={"X-Findling-CSRF": "1"}) as kim:
+    with TestClient(client.app, headers={"X-Seekloft-CSRF": "1"}) as kim:
         kim.post("/api/v1/auth/login", json={"username": "kim", "password": "kim's long password"})
         assert kim.post("/api/v1/sources/notes/enabled", json={"enabled": False}).status_code == 404
         assert kim.post("/api/v1/connectors/reload").status_code == 403
 
 
 def test_scaffolded_local_connector_passes_its_tests(tmp_path: Path) -> None:
-    """`findling connector new --local` then `findling connector test`, like in the container."""
+    """`seekloft connector new --local` then `seekloft connector test`, like in the container."""
     new_local_connector("bookmarks", tmp_path)
     assert discover(tmp_path).types["bookmarks"].__name__ == "BookmarksConnector"
     env = {
         **os.environ,
-        "FINDLING_CONNECTORS_DIR": str(tmp_path),
-        "FINDLING_CONFIG": str(tmp_path / "none.toml"),
+        "SEEKLOFT_CONNECTORS_DIR": str(tmp_path),
+        "SEEKLOFT_CONFIG": str(tmp_path / "none.toml"),
     }
     (tmp_path / "none.toml").write_text("")
     result = subprocess.run(
-        [sys.executable, "-m", "findling.cli", "connector", "test", "bookmarks"],
+        [sys.executable, "-m", "seekloft.cli", "connector", "test", "bookmarks"],
         env=env,
         capture_output=True,
         text=True,

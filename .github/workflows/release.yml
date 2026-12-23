@@ -30,7 +30,7 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME but pyproject.toml says $version"; exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/findling" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/seekloft" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -88,18 +88,18 @@ jobs:
       - name: Signed release APK
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          FINDLING_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          FINDLING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          FINDLING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SEEKLOFT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SEEKLOFT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SEEKLOFT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "::error::secret ANDROID_KEYSTORE_BASE64 is missing (docs/RELEASING.md)"; exit 1
           fi
-          export FINDLING_KEYSTORE="$RUNNER_TEMP/release.jks"
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$FINDLING_KEYSTORE"
+          export SEEKLOFT_KEYSTORE="$RUNNER_TEMP/release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$SEEKLOFT_KEYSTORE"
           gradle --no-daemon testReleaseUnitTest assembleRelease
-          rm -f "$FINDLING_KEYSTORE"
-          apk="findling-${GITHUB_REF_NAME#v}.apk"
+          rm -f "$SEEKLOFT_KEYSTORE"
+          apk="seekloft-${GITHUB_REF_NAME#v}.apk"
           mv app/build/outputs/apk/release/app-release.apk "$apk"
           sha256sum "$apk" > "$apk.sha256"
           echo "APK=$apk" >> "$GITHUB_ENV"
@@ -110,5 +110,5 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-              --title "Findling ${GITHUB_REF_NAME#v}" --notes "See CHANGELOG.md."
+              --title "Seekloft ${GITHUB_REF_NAME#v}" --notes "See CHANGELOG.md."
           gh release upload "$GITHUB_REF_NAME" "$APK" "$APK.sha256" --clobber

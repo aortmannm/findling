@@ -118,7 +118,7 @@ test("hits without a score (older server) show no score", async ({ page }) => {
 
 test("the account setting hides scores", async ({ page }) => {
   hits = [hit("1", "Kitchen order", 0.8)];
-  await page.addInitScript(() => localStorage.setItem("findling.showScores", "0"));
+  await page.addInitScript(() => localStorage.setItem("seekloft.showScores", "0"));
   await searchFor(page, "invoice");
   await expect(page.locator("li.hit .score")).toHaveCount(0);
 });
