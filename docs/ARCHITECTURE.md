@@ -103,8 +103,8 @@ server can't be reached.
   when no sync is running, so a first import isn't slowed by a second model and
   the copy catches up once the index is current. An item enters the bundle with
   its vector. `offline.max_age_days` keeps only recent items in the copy.
-- **Keyword search offline:** MiniSearch in the browser (prefix and small typos;
-  all words must match). The time filter works offline too, with the same rules:
+- **Keyword search offline:** an index of its own (`web/src/lib/textIndex.ts`: a sorted
+  word list and typed arrays, BM25+) with prefixes and small typos; all words must match. The time filter works offline too, with the same rules:
   items outside the range are dropped before scoring.
 - **Semantic search offline:** the query is embedded on the phone with
   `paraphrase-multilingual-MiniLM-L12-v2` through transformers.js, the same ONNX
@@ -128,9 +128,15 @@ server can't be reached.
   the page is idle after start, every ten minutes, and on return from the
   background when a sync is due. A page that brings no data for 20 seconds is given
   up and tried again from the last stored page; `remaining` in each answer drives the
-  progress shown on the Offline page. The in-memory search index
-  over the copy is built only when it is needed (the first local search, or the
-  device going offline), in small chunks, so a large copy never blocks start-up.
+  progress shown on the Offline page.
+- **Search index over the copy:** built by a web worker after a sync and stored in
+  IndexedDB, so a cold start offline only loads it. Items changed since the build are
+  marked and indexed when the index is opened; after 1,000 of them it is built anew.
+  Item texts stay in IndexedDB and are read for the hits only.
+- **When the copy answers:** when the device is offline, the server is known to be
+  unreachable, or a search gets no answer within 1.5 s. Such a timeout marks the server
+  unreachable until a background probe succeeds: behind a VPN a phone reports a network
+  even in airplane mode, and requests hang instead of failing.
 - **Fast start:** the service worker serves hashed build files
   (`/_app/immutable/`) from its cache without a round trip; pages go to the
   network first but fall back to the cached shell after 1.5 s. The server marks

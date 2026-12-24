@@ -97,12 +97,26 @@ Target: p95 below 150 ms. Met.
 ## Offline search on the phone
 
 The web app with the server switched off (Playwright, Chromium), searching its
-IndexedDB copy with MiniSearch plus `paraphrase-multilingual-MiniLM-L12-v2` running
+IndexedDB copy by keyword plus `paraphrase-multilingual-MiniLM-L12-v2` running
 in the browser, int8 item vectors. Same 24 queries.
 
 | Recall@1 | Recall@3 |
 |---|---|
 | 0.79 | 0.83 |
+
+The keyword index over a copy of 33,000 items (9.3 million words, 207,000 different
+ones; invented text), measured in Node on a server CPU:
+
+| | MiniSearch (until 0.5.0) | Own index |
+|---|---|---|
+| Build | 13 s | 2.8 s |
+| Memory | 438 MB | 45 MB |
+| Load a stored index | 2.3 s | 0.16 s |
+
+Both find the same number of items for 200 of 200 random queries, and their top tens agree
+to 99.9%. In Chromium with the page's CPU slowed down four times and a server that
+never answers, the first search takes 1.9 s (1.5 s of it waiting for the server), the next
+ones 0.2 s including the typing delay.
 
 Equal to the model's own score on the server (vector search only), so int8
 storage and the keyword blend cost nothing here.

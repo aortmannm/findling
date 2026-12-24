@@ -62,6 +62,16 @@ class Connection {
     this.#scheduleRetry();
   }
 
+  /**
+   * The server left a request unanswered. Behind a VPN the device claims to be online even
+   * in airplane mode, so such a request hangs instead of failing. Taken as unreachable
+   * until a probe says otherwise.
+   */
+  unanswered(): void {
+    this.serverUnreachable();
+    void this.probe();
+  }
+
   /** Register a callback for when the server becomes reachable again. */
   onReconnect(fn: () => void): () => void {
     this.#listeners.push(fn);

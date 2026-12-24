@@ -19,7 +19,12 @@ import {
   updateTally,
   view,
 } from "#lib/paging.ts";
-import { SERVER_TIMEOUT_MS, type Sources, searchAnywhere } from "#lib/searchFlow.ts";
+import {
+  FALLBACK_TIMEOUT_MS,
+  SERVER_TIMEOUT_MS,
+  type Sources,
+  searchAnywhere,
+} from "#lib/searchFlow.ts";
 import BackToTop from "#lib/BackToTop.svelte";
 import ResultsFooter from "#lib/ResultsFooter.svelte";
 import TimeRangeFilter from "#lib/TimeRangeFilter.svelte";
@@ -123,7 +128,10 @@ const searchSources: Sources = {
   hasLocal: () => offlineCopy.stored > 0,
   online: () => navigator.onLine,
   reachable: () => connection.maybeReachable,
-  timeoutMs: SERVER_TIMEOUT_MS,
+  get timeoutMs() {
+    return offlineCopy.stored > 0 ? FALLBACK_TIMEOUT_MS : SERVER_TIMEOUT_MS;
+  },
+  onTimeout: () => connection.unanswered(),
 };
 
 const shown = $derived(result ? view(result, loaded, tally, only) : null);
@@ -233,6 +241,7 @@ function run(text: string): void {
   timer = setTimeout(async () => {
     inflight = new AbortController();
     const signal = inflight.signal;
+    const started = performance.now();
     loading = true;
     clearTimeout(slowTimer);
     slowTimer = setTimeout(() => {
@@ -241,7 +250,7 @@ function run(text: string): void {
     try {
       await offlineCopy.counted(); // the copy is known before deciding where to search
       searched = currentFilter();
-      const answer = await searchAnywhere(text, searchSources, signal);
+      const answer = await searchAnywhere(text, searchSources, signal, started);
       result = answer.result;
       loaded = new Map();
       asked = new Set();

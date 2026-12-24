@@ -3,29 +3,16 @@
  * with delta bundles, and searched in the browser when the server can't be reached.
  */
 
-import { type DBSchema, type IDBPDatabase, openDB } from "idb";
-import MiniSearch from "minisearch";
 import type { Hit } from "./api.ts";
 import { displayType } from "./displayType.ts";
 import { apiFetch } from "./http.ts";
+import { type Database, database, type OfflineItem, type Pin, stamp } from "./offlineDb.ts";
+import { changed, type OpenPart, openIndex } from "./offlineIndex.ts";
+import { score } from "./textIndex.ts";
 import { type Bounds, inRange } from "./timeRange.ts";
 
-export interface OfflineItem {
-  key: string; // "<source>:<id>"
-  source: string;
-  id: string;
-  kind: string;
-  title: string;
-  text: string;
-  url: string | null;
-  updated: string;
-  /** When the thing happened; missing in copies made before the server sent it. */
-  date?: string | null;
-  tags: string[];
-  /** Missing in copies made before the server sent it. */
-  extra?: Record<string, unknown>;
-  vector: Int8Array;
-}
+export type { OfflineItem, Pin } from "./offlineDb.ts";
+export { keepCurrent } from "./offlineIndex.ts";
 
 interface BundleItem extends Omit<OfflineItem, "key" | "vector"> {
   vector: string; // base64 int8
@@ -45,79 +32,16 @@ interface Bundle {
   remaining?: number;
 }
 
-export interface Pin {
-  key: string; // "<source>:<id>"
-  title: string;
-  filename: string;
-  blob: Blob;
-  pinned: string;
-}
-
-interface Schema extends DBSchema {
-  items: { key: string; value: OfflineItem };
-  meta: { key: string; value: string | number };
-  pins: { key: string; value: Pin };
-}
-
 const SNIPPET = 160;
 
-let db: Promise<IDBPDatabase<Schema>> | undefined;
-let index: MiniSearch<OfflineItem> | undefined;
-let byKey = new Map<string, OfflineItem>();
-
-function database(): Promise<IDBPDatabase<Schema>> {
-  db ??= openDB<Schema>("seekloft", 2, {
-    upgrade(d, oldVersion) {
-      if (oldVersion < 1) {
-        d.createObjectStore("items", { keyPath: "key" });
-        d.createObjectStore("meta");
-      }
-      if (oldVersion < 2) d.createObjectStore("pins", { keyPath: "key" });
-    },
-  });
-  return db;
-}
-
-function newIndex(): MiniSearch<OfflineItem> {
-  return new MiniSearch<OfflineItem>({
-    idField: "key",
-    fields: ["title", "text", "tags"],
-    storeFields: [],
-    searchOptions: { boost: { title: 3 }, prefix: true },
-  });
-}
-
-/** How many items are stored. Cheap: the copy is read into memory only when searched. */
+/** How many items are stored. Cheap: nothing is read into memory. */
 export async function load(): Promise<number> {
   return (await database()).count("items");
 }
 
-let building: Promise<void> | undefined;
-/** Set when a sync writes items while no index exists, so a build in flight redoes its read. */
-let stale = false;
-
-/**
- * The in-memory index over the stored copy, built on first use. With thousands of
- * items this takes seconds on a phone, so it is built in small chunks that leave the
- * page responsive, and never at start-up while the server answers.
- */
-export function prepare(): Promise<void> {
-  building ??= (async () => {
-    let all: OfflineItem[];
-    let fresh: MiniSearch<OfflineItem>;
-    do {
-      stale = false;
-      all = await (await database()).getAll("items");
-      fresh = newIndex();
-      await fresh.addAllAsync(all, { chunkSize: 200 });
-    } while (stale);
-    byKey = new Map(all.map((i) => [i.key, i]));
-    index = fresh;
-  })();
-  building.catch(() => {
-    building = undefined;
-  });
-  return building;
+/** Load the search index into memory, so the first offline search doesn't wait for it. */
+export async function prepare(): Promise<void> {
+  await openIndex();
 }
 
 function decode(base64: string): Int8Array {
@@ -243,20 +167,24 @@ async function runSync(
       await d.put("meta", bundle.user, "user");
     }
     if (step === "replace") {
-      await d.clear("items");
-      byKey.clear();
-      if (index) index = newIndex();
+      const all = d.transaction(["items", "index", "changed", "meta"], "readwrite");
+      void all.objectStore("items").clear();
+      void all.objectStore("index").clear();
+      void all.objectStore("changed").clear();
+      void all.objectStore("meta").delete("build");
+      void all.objectStore("meta").put(stamp(), "copyId");
+      await all.done;
+      changed();
       epoch = bundle.epoch;
       await dropPinsOutside(d, bundle.sources);
     }
     const allowed = new Set(bundle.sources);
-    if (!index) stale = true;
-    const tx = d.transaction(["items", "meta"], "readwrite");
+    const now = stamp();
+    const tx = d.transaction(["items", "changed", "meta"], "readwrite");
     for (const gone of bundle.deleted) {
       const key = `${gone.source}:${gone.id}`;
-      if (index && byKey.has(key)) index.discard(key);
-      byKey.delete(key);
       await tx.objectStore("items").delete(key);
+      await tx.objectStore("changed").put(now, key);
     }
     for (const raw of bundle.items) {
       if (!allowed.has(raw.source)) continue;
@@ -265,12 +193,8 @@ async function runSync(
         key: `${raw.source}:${raw.id}`,
         vector: decode(raw.vector),
       };
-      if (index) {
-        if (byKey.has(item.key)) index.discard(item.key);
-        byKey.set(item.key, item);
-        index.add(item);
-      }
       await tx.objectStore("items").put(item);
+      await tx.objectStore("changed").put(now, item.key);
     }
     seq = bundle.seq;
     await tx.objectStore("meta").put(bundle.epoch, "epoch");
@@ -278,6 +202,7 @@ async function runSync(
     await tx.objectStore("meta").put(COPY_VERSION, "copy");
     await tx.objectStore("meta").put(new Date().toISOString(), "synced");
     await tx.done;
+    if (bundle.items.length > 0 || bundle.deleted.length > 0) changed();
     const stored = await d.count("items");
     onPage?.({ stored, remaining: bundle.remaining ?? 0 });
     if (!bundle.more) return stored;
@@ -286,7 +211,7 @@ async function runSync(
 }
 
 /** Kept originals of sources the user may no longer see are deleted with the copy. */
-async function dropPinsOutside(d: IDBPDatabase<Schema>, sources: string[]): Promise<void> {
+async function dropPinsOutside(d: Database, sources: string[]): Promise<void> {
   const keep = new Set(sources);
   for (const key of await d.getAllKeys("pins")) {
     if (!keep.has(pinSource(key))) await d.delete("pins", key);
@@ -328,11 +253,6 @@ function snippet(text: string, terms: string[]): string {
   );
 }
 
-/** An item's date: its own, else when it changed (copies from before `date` lack it). */
-function itemDate(item: OfflineItem): string | null {
-  return item.date === undefined ? item.updated : item.date;
-}
-
 /** Narrows an offline search, with the same rules as the server's filters. */
 export interface OfflineFilter {
   bounds: Bounds | null;
@@ -340,12 +260,18 @@ export interface OfflineFilter {
   undated: boolean;
 }
 
+/** An item by where it is in the index. */
+interface Place {
+  part: OpenPart;
+  at: number;
+  score: number;
+}
+
 /**
- * Search the offline copy. Keyword scores (MiniSearch, normalised to the best hit)
- * and, when a query vector is given, cosine similarity to each item's vector are
- * blended, with meaning weighted higher, like the server's hybrid search. Items
- * outside the time range are left out before scoring. An empty query with a range
- * lists the items in it, newest first.
+ * Search the offline copy. Keyword scores (normalised to the best hit) and, when a query
+ * vector is given, cosine similarity to each item's vector are blended, with meaning
+ * weighted higher, like the server's hybrid search. Items outside the time range are
+ * left out before scoring. An empty query with a range lists the items in it, newest first.
  */
 export async function search(
   query: string,
@@ -355,69 +281,97 @@ export async function search(
 ): Promise<Hit[]> {
   const ranged =
     filter.bounds !== null && (filter.bounds.from !== null || filter.bounds.to !== null);
-  if (!query.trim() && !ranged) return [];
-  await prepare();
-  if (!index) return [];
-  const passes = (item: OfflineItem): boolean =>
-    inRange(itemDate(item), filter.bounds, filter.undated);
-  const scores = new Map<string, number>();
-  if (!query.trim()) {
-    const newest = [...byKey.values()]
-      .filter(passes)
-      .sort((a, b) => (Date.parse(itemDate(b) ?? "") || 0) - (Date.parse(itemDate(a) ?? "") || 0));
+  const asked = query.trim() !== "";
+  if (!asked && !ranged) return [];
+  const parts = await openIndex();
+  const places: Place[] = parts.flatMap((part) =>
+    part.keys.flatMap((_, at) =>
+      part.gone[at] || !inRange(part.dates[at], filter.bounds, filter.undated)
+        ? []
+        : [{ part, at, score: 0 }],
+    ),
+  );
+  if (!asked) {
+    const time = ({ part, at }: Place): number => Date.parse(part.dates[at] ?? "") || 0;
+    const newest = places.sort((a, b) => time(b) - time(a)).slice(0, limit);
     // Not ranked: like the server, every hit of a date listing scores 1.
-    for (const item of newest.slice(0, limit)) scores.set(item.key, 1);
+    return read(
+      newest.map((place) => ({ ...place, score: 1 })),
+      [],
+    );
   }
   // Every word must match (prefix, small typos). Without a query vector, fall back to
   // any word; with one, meaning covers that case better than partial matches.
-  const allowed = (r: { id: unknown }): boolean => {
-    const item = byKey.get(r.id as string);
-    return item !== undefined && passes(item);
-  };
-  let keyword = query.trim()
-    ? index.search(query, { combineWith: "AND", fuzzy: 0.15, filter: allowed })
-    : [];
-  if (query.trim() && keyword.length === 0 && !queryVector) {
-    keyword = index.search(query, { combineWith: "OR", fuzzy: 0.15, filter: allowed });
-  }
-  const top = keyword[0]?.score ?? 1;
+  let best = scoreWords(parts, places, query, "all");
+  if (best === 0 && !queryVector) best = scoreWords(parts, places, query, "any");
   const keywordWeight = queryVector ? 0.35 : 1;
-  for (const r of keyword) scores.set(r.id as string, (r.score / top) * keywordWeight);
-  if (queryVector && query.trim()) {
-    for (const item of byKey.values()) {
-      if (!passes(item)) continue;
-      let dot = 0;
-      for (let i = 0; i < item.vector.length; i++)
-        dot += (item.vector[i] ?? 0) * (queryVector[i] ?? 0);
-      const similarity = dot / 127;
-      if (similarity > 0.25) scores.set(item.key, (scores.get(item.key) ?? 0) + similarity * 0.65);
+  for (const place of places) {
+    if (best > 0) place.score *= keywordWeight / best;
+    if (queryVector) {
+      const similarity = similarityTo(place, queryVector);
+      if (similarity > 0.25) place.score += similarity * 0.65;
     }
   }
-  const terms = query.split(/\s+/).filter(Boolean);
-  return [...scores.entries()]
-    .sort((a, b) => b[1] - a[1]) // stable: the newest-first list keeps its order
-    .slice(0, limit)
-    .flatMap(([key, score]) => {
-      const item = byKey.get(key);
-      if (!item) return [];
-      const shown = displayType(item.kind, item.title, item.extra);
-      return [
-        {
-          source: item.source,
-          id: item.id,
-          kind: item.kind,
-          type_label: shown.label,
-          file_type: shown.fileType,
-          doc_type: shown.docType,
-          title: item.title,
-          snippet: snippet(item.text, terms),
-          url: item.url,
-          updated: item.updated,
-          date: item.date ?? null,
-          score,
-        },
-      ];
-    });
+  const top = places
+    .filter((place) => place.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+  return read(top, query.split(/\s+/).filter(Boolean));
+}
+
+/** Set every place's keyword score; returns the best one. */
+function scoreWords(
+  parts: OpenPart[],
+  places: Place[],
+  query: string,
+  match: "all" | "any",
+): number {
+  const scores = score(
+    parts.map((part) => part.search),
+    query,
+    match,
+  );
+  const byPart = new Map(parts.map((part, p) => [part, scores[p]]));
+  let best = 0;
+  for (const place of places) {
+    place.score = byPart.get(place.part)?.[place.at] ?? 0;
+    if (place.score > best) best = place.score;
+  }
+  return best;
+}
+
+function similarityTo({ part, at }: Place, vector: Float32Array): number {
+  const { vectors, dimensions } = part;
+  const start = at * dimensions;
+  let dot = 0;
+  for (let i = 0; i < dimensions; i++) dot += (vectors[start + i] ?? 0) * (vector[i] ?? 0);
+  return dot / 127;
+}
+
+/** The hits at `places`; an item deleted a moment ago is left out. */
+async function read(places: Place[], terms: string[]): Promise<Hit[]> {
+  const store = (await database()).transaction("items").store;
+  const items = await Promise.all(places.map(({ part, at }) => store.get(part.keys[at] ?? "")));
+  return items.flatMap((item, i) => {
+    if (!item) return [];
+    const shown = displayType(item.kind, item.title, item.extra);
+    return [
+      {
+        source: item.source,
+        id: item.id,
+        kind: item.kind,
+        type_label: shown.label,
+        file_type: shown.fileType,
+        doc_type: shown.docType,
+        title: item.title,
+        snippet: snippet(item.text, terms),
+        url: item.url,
+        updated: item.updated,
+        date: item.date ?? null,
+        score: places[i]?.score ?? 0,
+      },
+    ];
+  });
 }
 
 /** Download an item's original file from its service (through Seekloft) and keep it. */

@@ -15,6 +15,7 @@ function sources(over: Partial<Sources> = {}): Sources {
     online: () => true,
     reachable: () => true,
     timeoutMs: 20,
+    onTimeout: () => {},
     ...over,
   };
 }
@@ -52,6 +53,29 @@ test("when the server was recently unreachable, the copy is used immediately", a
 test("a server that hangs is given up after the timeout", async () => {
   const answer = await searchAnywhere("q", sources({ server: (_q, signal) => hangUntil(signal) }));
   assert.equal(answer.mode, "offline");
+});
+
+test("after one search timed out, the next one doesn't wait for the server", async () => {
+  let reachable = true;
+  let asked = 0;
+  const s = sources({
+    reachable: () => reachable,
+    onTimeout: () => {
+      reachable = false;
+    },
+    server: (_q, signal) => {
+      asked++;
+      return hangUntil(signal);
+    },
+  });
+  await searchAnywhere("q", s);
+  assert.equal((await searchAnywhere("q2", s)).mode, "offline");
+  assert.equal(asked, 1);
+});
+
+test("the time shown for an offline answer includes the wait for the server", async () => {
+  const s = sources({ server: (_q, signal) => hangUntil(signal), timeoutMs: 60 });
+  assert.ok((await searchAnywhere("q", s)).result.took_ms >= 55);
 });
 
 test("network errors, proxy errors and 403 fall back to the copy", async () => {
