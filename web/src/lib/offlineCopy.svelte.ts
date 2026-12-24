@@ -73,9 +73,10 @@ class OfflineCopy {
     this.#started = true;
     void (async () => {
       await this.counted();
-      // Without a confirmed server, the next search is local: build the index now.
-      if (this.stored > 0 && !connection.reachable) void offline.prepare();
-      window.addEventListener("offline", () => void offline.prepare());
+      // Without a confirmed server, the next search is local: load the index now.
+      const prepare = (): void => void offline.prepare().catch(() => undefined);
+      if (this.stored > 0 && !connection.reachable) prepare();
+      window.addEventListener("offline", prepare);
       await offline.nextIdle(2_000);
       void this.keepStorage();
       this.kept = await offline.pins();
@@ -122,6 +123,8 @@ class OfflineCopy {
       });
       this.synced = await offline.lastSynced();
       this.interrupted = false;
+      // Not awaited: the copy is complete, only its index is still being built.
+      void offline.keepCurrent().catch(() => undefined);
     } catch (error) {
       // Keep what is stored. A refusal (signed out, copy disabled) won't change by itself.
       this.interrupted = !(error instanceof offline.SyncRefused && error.status < 500);

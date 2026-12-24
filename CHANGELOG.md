@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-24
+
+### Fixed
+
+- **Offline searches no longer wait for the server each time** (patch). Behind a VPN a
+  phone claims to be online even in airplane mode, so every search waited 3 seconds for an
+  answer. Now only the first one waits, 1.5 seconds, and the app checks in the background
+  when the server is back.
+- **The first offline search no longer builds the search index** (patch). The index is
+  built in the background after a sync and kept on the device, also across restarts. It
+  needs about a tenth of the memory; matches and ranking stay the same. After this update
+  it is built once.
+- **The time shown for an offline search is the time it took** (patch), including the
+  wait for the server.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added
@@ -669,7 +684,8 @@ contains these changes.
   `connector new`, `connector list`.
 - `compose.yaml` with `ollama` and `tika` profiles, Dockerfile, CI.
 
-[Unreleased]: https://github.com/aortmannm/seekloft/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/aortmannm/seekloft/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/aortmannm/seekloft/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/aortmannm/seekloft/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/aortmannm/seekloft/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/aortmannm/seekloft/compare/v0.3.0...v0.3.1

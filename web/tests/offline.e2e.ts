@@ -1,6 +1,7 @@
 /**
  * The Offline page while the copy downloads: the count rises with every page, and a
- * request that hangs is continued without reopening the app.
+ * request that hangs is continued without reopening the app. And searching when the server
+ * stops answering, as in airplane mode behind a VPN.
  *
  * Run after build:  npx playwright test tests/offline.e2e.ts --trace off
  */
@@ -102,4 +103,34 @@ test("shows the running download and continues after a request hangs", async ({ 
   await expect(main.getByText("Offline copy on this device: 2 items")).toBeVisible();
   await page.clock.fastForward(6_000); // and tried again
   await expect(main.getByText("Offline copy on this device: 3 items")).toBeVisible();
+});
+
+test("only the first search waits for a server that no longer answers", async ({ page }) => {
+  let hanging = false;
+  let searches = 0;
+  await page.route("**/api/v1/**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/v1/search") searches++;
+    if (hanging) return; // never answered
+    if (url.pathname === "/api/v1/auth/me")
+      return route.fulfill({ json: { username: "testuser", role: "admin" } });
+    if (url.pathname === "/api/v1/status") return route.fulfill({ json: { ok: true, sources: [] } });
+    if (url.pathname === "/api/v1/health") return route.fulfill({ json: { ok: true } });
+    if (url.pathname === "/api/v1/offline/bundle")
+      return route.fulfill({ json: bundle(2, ["bicycle", "kayak"], 0) });
+    return route.fulfill({ status: 404, json: { error: { code: "not_found" } } });
+  });
+  const indexBuilt = page
+    .waitForEvent("worker", (worker) => worker.url().includes("offlineIndex"))
+    .then((worker) => worker.waitForEvent("close"));
+  await page.goto(baseUrl);
+  await indexBuilt;
+
+  hanging = true;
+  const input = page.getByRole("searchbox").or(page.getByRole("combobox")).first();
+  await input.fill("bicycle");
+  await expect(page.getByText("Note bicycle")).toBeVisible();
+  await input.fill("kayak");
+  await expect(page.getByText("Note kayak")).toBeVisible({ timeout: 1_000 });
+  expect(searches).toBe(1);
 });

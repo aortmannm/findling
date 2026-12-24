@@ -22,18 +22,26 @@ export interface Sources {
   reachable: () => boolean;
   /** Give the server this long; a phone in a dead spot must not wait forever. */
   timeoutMs: number;
+  /** The server gave no answer in time: the next search shouldn't wait for it again. */
+  onTimeout: () => void;
 }
 
 export const SERVER_TIMEOUT_MS = 3_000;
+/** With an offline copy to fall back to, waiting any longer isn't worth it. */
+export const FALLBACK_TIMEOUT_MS = 1_500;
 
-/** Search the server, falling back to the offline copy; rejects with AbortError if `signal` fires. */
+/**
+ * Search the server, falling back to the offline copy; rejects with AbortError if `signal`
+ * fires. An offline answer's time counts from `started`, the wait for the server included.
+ */
 export async function searchAnywhere(
   query: string,
   sources: Sources,
   signal?: AbortSignal,
+  started = performance.now(),
 ): Promise<Answer> {
   if ((!sources.online() || !sources.reachable()) && sources.hasLocal())
-    return local(query, sources, signal);
+    return local(query, sources, started, signal);
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), sources.timeoutMs);
   const combined = signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal;
@@ -41,8 +49,9 @@ export async function searchAnywhere(
     return { result: await sources.server(query, combined), mode: "server" };
   } catch (error) {
     if (signal?.aborted) throw abortError();
+    if (timeout.signal.aborted) sources.onTimeout();
     if (!unreachable(error, timeout.signal) || !sources.hasLocal()) throw error;
-    return local(query, sources, signal);
+    return local(query, sources, started, signal);
   } finally {
     clearTimeout(timer);
   }
@@ -56,10 +65,15 @@ function unreachable(error: unknown, timeout: AbortSignal): boolean {
   return error instanceof ServerError && (error.status >= 500 || error.status === 403);
 }
 
-async function local(query: string, sources: Sources, signal?: AbortSignal): Promise<Answer> {
+async function local(
+  query: string,
+  sources: Sources,
+  started: number,
+  signal?: AbortSignal,
+): Promise<Answer> {
   const result = await sources.local(query);
   if (signal?.aborted) throw abortError();
-  return { result, mode: "offline" };
+  return { result: { ...result, took_ms: performance.now() - started }, mode: "offline" };
 }
 
 function abortError(): DOMException {
